@@ -10,7 +10,7 @@ import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
-import { fmtQty, rm } from '@/lib/format';
+import { fmtQty, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
 import { ROUTINE_LABEL, daysLeftLabel, suggestedBuyQty } from '@/lib/predict';
 import type { EventType } from '@/lib/types';
 
@@ -23,7 +23,14 @@ const EVENT_LABEL: Record<EventType, string> = {
   opened: 'Opened a new one',
 };
 
-function rateLabel(rate: number, unit: string): string {
+function rateLabel(rate: number, unit: string, item?: { usesPerUnit?: number; portionName?: string }): string {
+  const per = item ? portionsOf(item) : 0;
+  if (per) {
+    // Portions read better: "2 slices per day".
+    const p = rate * per;
+    if (p >= 1) return `${fmtQty(Math.round(p * 10) / 10)} ${portionWord(item!, p)} per day`;
+    if (p * 7 >= 1) return `${fmtQty(Math.round(p * 7 * 10) / 10)} ${portionWord(item!, p * 7)} per week`;
+  }
   const perUnit = 1 / rate;
   if (perUnit >= 1.5) return `1 ${unit} every ${Math.round(perUnit)} days`;
   if (rate >= 1) return `${fmtQty(Math.round(rate * 10) / 10)} ${unit} per day`;
@@ -118,7 +125,13 @@ export function ItemDetailPage() {
           <div>
             <p className="text-sm text-ink-3">In stock</p>
             <p className="text-3xl font-semibold tracking-tight">
-              {fmtQty(item.qty)} <span className="text-lg font-medium text-ink-2">{item.unit}</span>
+              {portionsOf(item) ? (
+                <span className="text-2xl">{stockLabel(item)}</span>
+              ) : (
+                <>
+                  {fmtQty(item.qty)} <span className="text-lg font-medium text-ink-2">{item.unit}</span>
+                </>
+              )}
             </p>
           </div>
           <div className="flex flex-col items-end gap-1">
@@ -165,7 +178,7 @@ export function ItemDetailPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                if (confirm(`Throw away the remaining ${fmtQty(item.qty)} ${item.unit}? It will be counted as waste.`))
+                if (confirm(`Throw away the remaining ${stockLabel(item)}? It will be counted as waste.`))
                   commitWithUndo(expireItem(item, { memberId: me?.id }), `${item.name} thrown away`);
               }}
             >
@@ -192,7 +205,7 @@ export function ItemDetailPage() {
                       : 'set “lasts about” or finish one'
               }
             />
-            <Stat label="Routine" value={item.routine ? ROUTINE_LABEL[item.routine] : '–'} hint={item.usesPerUnit ? `${item.usesPerUnit} uses per ${item.unit}` : undefined} />
+            <Stat label="Routine" value={item.routine ? ROUTINE_LABEL[item.routine] : '–'} hint={portionsOf(item) ? `${item.usesPerUnit} ${portionWord({ portionName: item.portionName || 'use' }, 2)} per ${item.unit}` : undefined} />
             <Stat
               label="Use within"
               value={f.openExpiry ? formatDate(f.openExpiry, true) : item.paoMonths ? `${item.paoMonths}M after opening` : '–'}
@@ -200,7 +213,7 @@ export function ItemDetailPage() {
             />
           </>
         ) : (
-          <Stat label="Usage" value={f.ratePerDay ? rateLabel(f.ratePerDay, item.unit) : 'Not enough data'} hint={f.rateSource === 'estimate' ? 'from your estimate' : f.rateSource === 'blend' ? 'learning from usage' : f.rateSource === 'history' ? 'from usage history' : 'Tap Used / Finished to learn'} />
+          <Stat label="Usage" value={f.ratePerDay ? rateLabel(f.ratePerDay, item.unit, item) : 'Not enough data'} hint={f.rateSource === 'estimate' ? 'from your estimate' : f.rateSource === 'blend' ? 'learning from usage' : f.rateSource === 'history' ? 'from usage history' : 'Tap Used / Finished to learn'} />
         )}
         <Stat label="Runs out" value={f.runOutDate ? formatDate(f.runOutDate) : '–'} hint={f.runOutDate ? relativeDays(f.runOutDate) : undefined} />
         <Stat label="Buy by" value={f.buyBy ? formatDate(f.buyBy) : '–'} hint={f.buyBy ? relativeDays(f.buyBy) : undefined} />
@@ -255,7 +268,7 @@ export function ItemDetailPage() {
                 <span className="font-medium">{EVENT_LABEL[e.type]}</span>{' '}
                 {e.type !== 'opened' && (<span className="text-ink-2">
                   {e.type === 'adjusted' ? (e.qty > 0 ? '+' : '') : e.type === 'bought' ? '+' : '−'}
-                  {fmtQty(Math.abs(e.qty))} {item.unit}
+                  {e.type === 'used' || e.type === 'adjusted' ? usedLabel(item, Math.abs(e.qty)) : `${fmtQty(Math.abs(e.qty))} ${item.unit}`}
                 </span>)}
               </p>
             </div>

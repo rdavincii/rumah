@@ -7,7 +7,7 @@ import { ItemThumb } from '@/components/ItemCard';
 import { Button, Card, Empty, Input, cx } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { addToShopping, snoozeItem } from '@/lib/actions';
-import { fmtQty, rm } from '@/lib/format';
+import { fmtQty, rm, stockLabel } from '@/lib/format';
 import { suggestedBuyQty } from '@/lib/predict';
 import type { Item, ShoppingEntry } from '@/lib/types';
 
@@ -60,7 +60,7 @@ export function ShoppingPage() {
         store: item.defaultStore || 'Anywhere',
         price: item.defaultPrice,
         suggested: true,
-        reason: f.status === 'out' ? 'Out of stock' : `${fmtQty(item.qty)} ${item.unit} left`,
+        reason: f.status === 'out' ? 'Out of stock' : `${stockLabel(item)} left`,
       });
     }
     return out;

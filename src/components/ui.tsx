@@ -210,7 +210,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const inputCls =
-  'h-11 w-full rounded-xl border border-line bg-bg px-3 text-[15px] outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-ink-3';
+  'h-11 w-full rounded-xl border border-line bg-bg px-3 text-base outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-ink-3';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputCls, props.className)} />;

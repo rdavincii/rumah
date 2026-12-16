@@ -1,7 +1,8 @@
+import { setAppBadge } from './push';
 // Daily push reminders. The phone can't wake itself up, so the Google Sheet
 // does it: each device uploads a small snapshot of the forecast (what to buy
-// by when, what's expiring), and an Apps Script timer sends a push through
-// ntfy (https://ntfy.sh) once a day, even if nobody opens Rumah.
+// by when, what's expiring), and an Apps Script timer sends a Web Push
+// notification straight to Rumah once a day, even if nobody opens it.
 import { useEffect } from 'react';
 import { appStore, useApp, useForecasts, type ItemWithForecast } from '@/app/state';
 import { api } from './api';
@@ -54,6 +55,9 @@ function hash(s: string): string {
 export function useForecastUpload() {
   const forecasts = useForecasts();
   const { config, tables } = useApp();
+  // Home Screen icon badge: how many things need buying (works without a Sheet).
+  const toBuy = forecasts.filter(({ f }) => f.needsRestock).length;
+  useEffect(() => setAppBadge(toBuy), [toBuy]);
   useEffect(() => {
     if (config.mode !== 'sheets' || !config.url) return;
     const onList = new Set(tables.shopping.filter((s) => s.itemId && !s.checked).map((s) => s.itemId!));

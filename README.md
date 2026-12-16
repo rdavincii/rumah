@@ -59,7 +59,7 @@ On first launch choose **Just this device** to try it with sample data, or **Con
 If you change `Code.gs` later:
 
 1. Paste the new code and **Save**.
-2. Select the function **`authorize`** and click **Run**. Approve any new permissions: Google Drive (item photos), triggers (daily reminders) and external requests (ntfy and Gemini).
+2. Select the function **`authorize`** and click **Run**. Approve any new permissions: Google Drive (item photos), triggers (daily reminders) and external requests (push notifications and Gemini).
 3. Go to **Deploy, then Manage deployments, then Edit**, choose **Version: New version**, then **Deploy**. The URL stays the same.
 
 > [!TIP]
@@ -69,19 +69,24 @@ If you change `Code.gs` later:
 
 In Sheets mode, photos are saved in a Drive folder called **Rumah Photos**, shared as "anyone with the link can view", so everyone in the household sees them. On a device-only setup, a small copy is kept in the app instead.
 
-### Daily push notifications (ntfy)
+### Daily notifications
 
-iPhone web apps can't wake themselves up. Instead, the Sheet sends one push a day through the free [ntfy](https://ntfy.sh) app, and this works even when Rumah is closed.
+Rumah sends its own notifications. You don't need another app. The phone can't wake itself up, so the Google Sheet sends one push a day, and it arrives even when Rumah is closed.
 
-1. In Rumah, open **Settings, then Notifications**, turn on **Daily reminder** and pick a time.
-2. Install **ntfy** from the App Store and allow notifications.
-3. In ntfy, tap **+** and subscribe to the topic shown in Settings. Every household member can subscribe to the same topic.
-4. Tap **Send a test**.
+On iPhone this needs **iOS 16.4 or newer**, and Rumah has to be **on the Home Screen**:
 
-The reminder lists what to buy, items that are expiring or past their after-opening date, and chores that are due. Nothing is sent on days with nothing due. Each device uploads a small forecast snapshot to a hidden **Forecast** tab, so open Rumah now and then to keep it current.
+1. In Safari, open Rumah, tap **Share**, then **Add to Home Screen**.
+2. Open Rumah **from the Home Screen icon** (not from Safari).
+3. Go to **Settings, then Notifications**, tap **Turn on for this iPhone** and allow notifications.
+4. Pick a time and tap **Send a test**.
 
-> [!NOTE]
-> The topic name works like a password: anyone who knows it can read your reminders. Keep it private.
+Each person turns it on on their own phone. The reminder lists what to buy, items that are expiring or past their after-opening date, and chores that are due. Nothing is sent on days with nothing due. The Home Screen icon also shows a badge with the number of things to buy.
+
+How it works:
+
+- Each device uploads a small forecast snapshot to a hidden **Forecast** tab, so open Rumah now and then to keep it current.
+- Devices are listed in a hidden **PushDevices** tab.
+- The Sheet signs and encrypts each message with the standard Web Push protocol. Its key pair is created automatically and stored in Script Properties (`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`). If you delete these, every device has to turn notifications on again.
 
 ## 3. How predictions work
 
@@ -94,6 +99,17 @@ The reminder lists what to buy, items that are expiring or past their after-open
   - **Low**: at or below the "Low at" amount, or within the warning days.
   - **Buy soon**: within the warning days + 7.
 - *Out* and *Low* items appear on the shopping list automatically. You can hide one for 3 or 7 days.
+
+### Loaves, bottles and other things used a bit at a time
+
+An item can be split into portions in its edit form, under **Split into smaller portions?**. For example, *1 loaf has 14 slices*, or *1 bottle has 120 pumps*.
+
+- **Used** then takes 1 slice (or whatever **Each "Used" tap takes** is set to), not the whole loaf.
+- Stock shows as *1 loaf + 9 slices*. You can enter it as full loaves + slices left in the open one.
+- **Low at** is in slices.
+- Forecasts and the shopping list still count whole loaves.
+
+For skincare, either use **Tap Used** with pumps, or keep **Days in use** (below), where the portions count is only used to estimate how long a bottle lasts.
 
 ### Skincare and other "days in use" items
 

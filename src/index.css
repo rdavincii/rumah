@@ -67,9 +67,24 @@ body,
   min-height: 100%;
 }
 
+/* No double-tap or pinch zoom: it's an app, not a page. */
+html {
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   @apply bg-bg text-ink font-sans antialiased;
   -webkit-tap-highlight-color: transparent;
+  touch-action: pan-x pan-y;
+}
+
+/* iOS zooms into any field with text under 16px when it's focused. */
+input,
+select,
+textarea {
+  font-size: max(16px, 1em);
 }
 
 input,

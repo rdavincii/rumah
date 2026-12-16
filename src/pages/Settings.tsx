@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, Check, Cloud, Copy, Download, Eraser, Pencil, Plus, RefreshCw, Send, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Check, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
 import { Avatar, Button, Card, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select, Sheet } from '@/components/ui';
 import { commitWithUndo, toast } from '@/components/toast';
 import { api, type NotifySettings } from '@/lib/api';
+import { currentSubscription, deviceLabel, pushSupport, subscribePush, unsubscribePush } from '@/lib/push';
 import { formatDate } from '@/lib/dates';
 import { newId, normalizeTables, tablesToOps } from '@/lib/ops';
 import { buildSampleData, memberColor, sampleDataOps } from '@/lib/seed';
@@ -367,53 +368,69 @@ function ConnectSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Daily push reminders through the free ntfy app, sent by the Google Sheet. */
+/** Daily reminders sent by the Google Sheet straight to Rumah (Web Push). No other app needed. */
 function NotificationsCard() {
-  const { config } = useApp();
+  const { config, tables } = useApp();
+  const me = useMe();
   const [n, setN] = useState<NotifySettings | null>(null);
+  const [thisId, setThisId] = useState<string | null>(null);
+  const [endpoint, setEndpoint] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sheets = config.mode === 'sheets' && !!config.url;
   const cfg = { url: config.url, passcode: config.passcode };
+  const support = pushSupport();
 
   useEffect(() => {
     if (!sheets) return;
+    // Load the Sheet's key now, so "Turn on" can ask for permission immediately on tap (iOS requires that).
     api
       .getNotify(cfg)
       .then((r) => setN(r.notify))
-      .catch((e: Error) => setError(e.message.includes('Unknown action') ? 'Update Code.gs in your Sheet to use notifications (see README).' : e.message));
+      .catch((e: Error) =>
+        setError(e.message.includes('Unknown action') || e.message.includes('publicKey') ? 'Update Code.gs in your Sheet to use notifications (see README).' : e.message),
+      );
+    void currentSubscription().then(async (s) => {
+      setEndpoint(s?.endpoint ?? null);
+      setThisId(s ? await endpointId(s.endpoint) : null);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheets, config.url]);
 
   if (!sheets) {
     return (
       <Card className="p-4 text-sm text-ink-3">
-        Daily push reminders are sent by your Google Sheet, so they need a connected Sheet (see Data below).
+        Daily reminders are sent by your Google Sheet, so they need a connected Sheet (see Data below). The app icon still shows how many things to buy.
       </Card>
     );
   }
 
-  const save = async (patch: Partial<NotifySettings>, label = 'Saving…') => {
+  if (support === 'needs-home-screen') {
+    return (
+      <Card className="p-4 text-sm">
+        <div className="mb-2 flex items-center gap-2 font-medium">
+          <Bell size={18} className="text-accent" /> Add Rumah to your Home Screen first
+        </div>
+        <ol className="list-decimal space-y-1.5 pl-5 text-ink-2">
+          <li>
+            In Safari, tap <b>Share</b> <Share size={13} className="inline -translate-y-0.5" />, then <b>Add to Home Screen</b>.
+          </li>
+          <li>Open Rumah from the new Home Screen icon.</li>
+          <li>Come back here and turn notifications on.</li>
+        </ol>
+        <p className="mt-2 text-xs text-ink-3">iPhone only allows notifications for apps on the Home Screen (iOS 16.4 or newer).</p>
+      </Card>
+    );
+  }
+  if (support === 'unsupported') {
+    return <Card className="p-4 text-sm text-ink-3">This browser can&apos;t receive notifications. On iPhone, update to iOS 16.4 or newer.</Card>;
+  }
+
+  const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label);
     setError(null);
     try {
-      const r = await api.setNotify(cfg, patch);
-      setN(r.notify);
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const test = async () => {
-    setBusy('Sending…');
-    setError(null);
-    try {
-      const r = await api.testNotify(cfg);
-      toast(r.sent ? 'Sent. Check your iPhone.' : 'Sent');
+      await fn();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -421,13 +438,43 @@ function NotificationsCard() {
     }
   };
 
-  const copy = (t: string) => {
-    void navigator.clipboard?.writeText(t).then(() => toast('Copied'));
-  };
+  const turnOn = () =>
+    run('Turning on…', async () => {
+      if (!n) throw new Error('Still loading. Try again in a moment.');
+      const sub = await subscribePush(n.publicKey); // must be the first await after the tap
+      const r = await api.savePushDevice(cfg, sub.toJSON(), me?.id, deviceLabel(me?.name));
+      let s = r.notify;
+      if (!s.enabled) s = (await api.setNotify(cfg, { enabled: true })).notify;
+      setN(s);
+      setEndpoint(sub.endpoint);
+      setThisId(r.id);
+      toast('Notifications on for this device');
+    });
 
-  if (!n) {
-    return <Card className="p-4 text-sm text-ink-3">{error ?? 'Loading…'}</Card>;
-  }
+  const turnOff = () =>
+    run('Turning off…', async () => {
+      const ep = (await unsubscribePush()) ?? endpoint;
+      if (ep) setN((await api.removePushDevice(cfg, ep)).notify);
+      setEndpoint(null);
+      setThisId(null);
+      toast('Notifications off for this device');
+    });
+
+  const test = () =>
+    run('Sending…', async () => {
+      const r = await api.testNotify(cfg, endpoint ?? undefined);
+      toast(r.sent ? 'Sent. It should arrive in a few seconds.' : 'Nothing sent');
+    });
+
+  const save = (patch: { enabled?: boolean; hour?: number }) =>
+    run('Saving…', async () => {
+      setN((await api.setNotify(cfg, patch)).notify);
+    });
+
+  if (!n) return <Card className="p-4 text-sm text-ink-3">{error ?? 'Loading…'}</Card>;
+
+  const on = !!thisId && n.devices.some((d) => d.id === thisId);
+  const memberName = (id: string) => tables.members.find((m) => m.id === id)?.name;
 
   return (
     <Card className="p-4">
@@ -435,54 +482,74 @@ function NotificationsCard() {
         <Bell size={18} className="text-accent" />
         <div className="flex-1">
           <p className="font-medium">Daily reminder</p>
-          <p className="text-xs text-ink-3">What to buy, what&apos;s expiring and chores due. Works even when Rumah is closed.</p>
+          <p className="text-xs text-ink-3">What to buy, what&apos;s expiring and chores due. Arrives even when Rumah is closed.</p>
         </div>
-        <Toggle checked={n.enabled} disabled={!!busy} onChange={(v) => void save({ enabled: v })} />
       </div>
 
-      {n.enabled && (
+      {!on ? (
+        <div className="mt-4">
+          <Button className="w-full" onClick={() => void turnOn()} disabled={!!busy}>
+            <Bell size={16} /> Turn on for this {deviceLabel().toLowerCase() === 'iphone' ? 'iPhone' : 'device'}
+          </Button>
+          {support === 'denied' && (
+            <p className="mt-2 text-xs text-warn">Notifications are blocked. Turn them on in iPhone Settings › Notifications › Rumah.</p>
+          )}
+        </div>
+      ) : (
         <div className="mt-4 space-y-3 border-t border-line pt-4 text-sm">
-          <Field label="Send at">
-            <Select value={n.hour} onChange={(e) => void save({ hour: Number(e.target.value) })} disabled={!!busy}>
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>
-                  {new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' })}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <ol className="list-decimal space-y-2 pl-5 text-ink-2">
-            <li>
-              Install{' '}
-              <a className="font-medium text-accent underline" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noreferrer">
-                ntfy
-              </a>{' '}
-              from the App Store (free) and allow notifications.
-            </li>
-            <li>
-              Tap <b>+</b> and subscribe to this topic (everyone in the household can):
-              <div className="mt-1.5 flex items-center gap-2">
-                <code className="flex-1 truncate rounded-lg bg-muted px-2.5 py-1.5 text-[13px]">{n.topic}</code>
-                <Button size="sm" variant="outline" onClick={() => copy(n.topic)}>
-                  <Copy size={14} /> Copy
-                </Button>
-              </div>
-            </li>
-            <li>
-              <Button size="sm" onClick={() => void test()} disabled={!!busy}>
-                <Send size={14} /> Send a test
-              </Button>
-            </li>
-          </ol>
-          <p className="text-xs text-ink-3">
-            The topic name works like a password: anyone who knows it can read the reminders. Nothing is sent on days with nothing due.
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <span>Send every day</span>
+            <Toggle checked={n.enabled} disabled={!!busy} onChange={(v) => void save({ enabled: v })} />
+          </div>
+          {n.enabled && (
+            <Field label="At">
+              <Select value={n.hour} onChange={(e) => void save({ hour: Number(e.target.value) })} disabled={!!busy}>
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' })}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void test()} disabled={!!busy}>
+              <Send size={14} /> Send a test
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void turnOff()} disabled={!!busy}>
+              <BellOff size={14} /> Turn off here
+            </Button>
+          </div>
+          <p className="text-xs text-ink-3">Nothing is sent on days when nothing is due. The time is shared by everyone in the household.</p>
+        </div>
+      )}
+
+      {n.devices.length > 0 && (
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="mb-1 text-xs font-medium text-ink-3">Getting reminders</p>
+          <ul className="space-y-1 text-sm text-ink-2">
+            {n.devices.map((d) => (
+              <li key={d.id} className="flex items-center gap-2">
+                <Check size={14} className="text-ok" />
+                <span className="flex-1 truncate">
+                  {d.label || memberName(d.memberId) || 'Device'}
+                  {d.id === thisId ? ' (this one)' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {busy && <p className="mt-2 text-xs text-ink-3">{busy}</p>}
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
     </Card>
   );
+}
+
+/** Same id the Sheet uses for a device: base64url(SHA-256(endpoint)), first 16 chars. */
+async function endpointId(endpoint: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint)));
+  return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 16);
 }
 
 function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {

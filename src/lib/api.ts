@@ -45,7 +45,9 @@ async function call<T>(
       throw new ApiError(
         action === 'uploadPhoto'
           ? `Photo upload took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`
-          : `Gemini took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`,
+          : action === 'parseReceipt' || action === 'identifyProduct'
+            ? `Gemini took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`
+            : `Google Sheets took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`,
         'network',
       );
     }
@@ -85,17 +87,25 @@ export const api = {
   uploadPhoto: (cfg: RemoteConfig, image: string, mimeType: string, name: string) =>
     call<{ ok: true; url: string; fileId: string }>(cfg, 'uploadPhoto', { image, mimeType, name }, 60_000),
   getNotify: (cfg: RemoteConfig) => call<{ ok: true; notify: NotifySettings }>(cfg, 'getNotify'),
-  setNotify: (cfg: RemoteConfig, notify: Partial<NotifySettings>) =>
-    call<{ ok: true; notify: NotifySettings }>(cfg, 'setNotify', { notify }),
-  testNotify: (cfg: RemoteConfig) => call<{ ok: true; sent: string }>(cfg, 'testNotify', {}, 30_000),
+  setNotify: (cfg: RemoteConfig, notify: Partial<Pick<NotifySettings, 'enabled' | 'hour'>>) =>
+    call<{ ok: true; notify: NotifySettings }>(cfg, 'setNotify', { notify }, 30_000),
+  /** Register this phone's push subscription with the Sheet. */
+  savePushDevice: (cfg: RemoteConfig, subscription: PushSubscriptionJSON, memberId: string | undefined, label: string) =>
+    call<{ ok: true; id: string; notify: NotifySettings }>(cfg, 'savePushDevice', { subscription, memberId, label }, 30_000),
+  removePushDevice: (cfg: RemoteConfig, endpoint: string) =>
+    call<{ ok: true; notify: NotifySettings }>(cfg, 'removePushDevice', { endpoint }, 30_000),
+  /** Send today's reminder now, to one device (endpoint) or all. */
+  testNotify: (cfg: RemoteConfig, endpoint?: string) =>
+    call<{ ok: true; title: string; sent: number; failed: number; errors?: string[] }>(cfg, 'testNotify', { endpoint }, 45_000),
   saveForecast: (cfg: RemoteConfig, rows: ReminderRow[]) => call<{ ok: true }>(cfg, 'saveForecast', { rows }, 30_000),
 };
 
-/** Daily reminder settings stored in the Sheet's Script Properties. */
+/** Daily reminder settings stored in the Sheet. */
 export interface NotifySettings {
-  topic: string;
   enabled: boolean;
   /** Hour of day (0-23) in the Sheet's time zone. */
   hour: number;
-  server: string;
+  /** The Sheet's VAPID public key (base64url), used to subscribe this device. */
+  publicKey: string;
+  devices: { id: string; memberId: string; label: string; createdAt: string }[];
 }

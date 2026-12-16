@@ -2,9 +2,9 @@ import { CheckCheck, ListPlus, Minus, PackageOpen, ShoppingCart, Trash2 } from '
 import { useNavigate } from 'react-router-dom';
 import { appStore, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { addToShopping, deleteItemOps, finishItem, consumeItem, finishUnit, openItem } from '@/lib/actions';
+import { addToShopping, deleteItemOps, finishItem, consumeItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
-import { fmtQty } from '@/lib/format';
+import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
 import { usePendingPhoto } from '@/lib/photos';
 import { daysLeftLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import type { Item, Member } from '@/lib/types';
@@ -61,11 +61,11 @@ export function useQuickActions() {
   const ctx = { memberId: me?.id };
   return {
     used: (item: Item) => {
-      const step = item.useStep > 0 ? item.useStep : 1;
-      commitWithUndo(consumeItem(item, ctx), `Used ${fmtQty(Math.min(step, item.qty))} ${item.unit} of ${item.name}`);
+      const amount = Math.min(tapAmount(item), item.qty);
+      commitWithUndo(consumeItem(item, ctx), `Used ${usedLabel(item, amount)} of ${item.name}. ${stockLabel({ ...item, qty: item.qty - amount })} left.`);
     },
     finished: (item: Item) => {
-      if (item.qty > (item.useStep || 1) && !confirm(`Mark all ${fmtQty(item.qty)} ${item.unit} of ${item.name} as finished?`)) return;
+      if (item.qty > tapAmount(item) && !confirm(`Mark all ${stockLabel(item)} of ${item.name} as finished?`)) return;
       commitWithUndo(finishItem(item, ctx), `${item.name} finished. Added to shopping.`);
     },
     /** Days-in-use items: start a new one. */
@@ -105,7 +105,7 @@ export function QuickActions({ item, f, compact }: { item: Item; f?: Forecast; c
   return (
     <div className={cx('grid grid-cols-3 gap-2', compact && 'gap-1.5')} onClick={(e) => e.stopPropagation()}>
       <Button size={size} onClick={() => q.used(item)} disabled={out}>
-        Used <Minus size={15} />
+        {portionsOf(item) ? `Used ${usedLabel(item, tapAmount(item))}` : 'Used'} <Minus size={15} />
       </Button>
       <Button size={size} onClick={() => q.finished(item)} disabled={out}>
         Finished <CheckCheck size={15} />
@@ -133,7 +133,7 @@ export function ItemCard({ item, f }: ItemWithForecast) {
             <ProgressBar value={stockLevel(item, f)} tone={barTone(f)} />
           </div>
           <p className="mt-1.5 text-xs text-ink-3">
-            {fmtQty(item.qty)} {item.unit} left
+            {stockLabel(item)} left
           </p>
         </div>
       </div>
@@ -192,7 +192,7 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
           <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-ink-3">
             {owner && <Avatar member={owner} size={14} />}
             <span className="truncate">
-              {fmtQty(item.qty)} {item.unit}
+              {stockLabel(item)}
               {duration && item.routine ? ` · ${item.routine === 'both' ? 'AM+PM' : item.routine.toUpperCase()}` : ''}
               {f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
               {location ? ` · ${location}` : ''}

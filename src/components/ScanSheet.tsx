@@ -9,7 +9,7 @@ import { startJob } from '@/lib/jobs';
 import { lookupBarcode } from '@/lib/off';
 import { prepareImage } from '@/lib/photos';
 import { guessCategory } from '@/lib/receipt';
-import { fmtQty } from '@/lib/format';
+import { stockLabel } from '@/lib/format';
 import type { Category, Item } from '@/lib/types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ItemThumb, useQuickActions } from './ItemCard';
@@ -166,7 +166,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{live.name}</p>
                   <p className="text-xs text-ink-3">
-                    {fmtQty(live.qty)} {live.unit} in stock
+                    {stockLabel(live)} in stock
                   </p>
                 </div>
                 <Button

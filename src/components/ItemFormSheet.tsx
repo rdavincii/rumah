@@ -6,7 +6,8 @@ import type { ItemDraft } from '@/app/sheets';
 import { adjustItem, deleteItemOps } from '@/lib/actions';
 import { CATEGORIES } from '@/lib/categories';
 import { isoDate } from '@/lib/dates';
-import { newId } from '@/lib/ops';
+import { newId, round } from '@/lib/ops';
+import { portionWord, singular } from '@/lib/format';
 import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
 import { isDurationItem } from '@/lib/predict';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
@@ -16,6 +17,7 @@ import { toast } from './toast';
 
 const UNITS = ['pcs', 'pack', 'bottle', 'box', 'can', 'jar', 'tube', 'roll', 'kg', 'g', 'L', 'ml', 'egg', 'loaf', 'piece', 'stick', 'tub'];
 const PAO_OPTIONS = [3, 6, 9, 12, 18, 24, 36];
+const PORTIONS = ['slice', 'piece', 'pump', 'use', 'scoop', 'sheet', 'tablet', 'capsule', 'sachet', 'serving', 'pod', 'egg'];
 /** Categories where "days in use" tracking is offered up front. */
 const PERSONAL: Category[] = ['skincare', 'bath', 'toiletries'];
 
@@ -50,7 +52,16 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const [openedOn, setOpenedOn] = useState(base.openedAt ? isoDate(base.openedAt) : existing ? '' : isoDate());
   const [pao, setPao] = useState<number | undefined>(base.paoMonths);
   const [routine, setRoutine] = useState<Routine | ''>(base.routine ?? '');
-  const [usesPerUnit, setUsesPerUnit] = useState<number | undefined>(base.usesPerUnit);
+  // Portions: 1 loaf has 14 slices. "Used" then takes slices, and stock is entered as loaves + slices.
+  const [per, setPer] = useState<number | undefined>(base.usesPerUnit);
+  const [portionName, setPortionName] = useState(base.portionName ?? '');
+  const portions = per && per > 1 ? per : 0;
+  const pName = (n: number) => portionWord({ portionName }, n);
+  const stock = useMemo(() => {
+    const total = portions ? Math.max(0, Math.round((qty ?? 0) * portions)) : 0;
+    const full = portions ? Math.floor(total / portions) : 0;
+    return { full, rest: total - full * portions };
+  }, [qty, portions]);
   // Photo: a new one waiting to be saved, or the current URL (cleared = removed).
   const [photo, setPhoto] = useState<Blob | null>(draftPhoto ?? null);
   const [imageUrl, setImageUrl] = useState(base.imageUrl ?? '');
@@ -77,7 +88,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       category,
       locationId,
       unit: unit.trim() || 'pcs',
-      lowThreshold: low ?? 0,
+      lowThreshold: round(low ?? 0),
       useStep: step && step > 0 ? step : 1,
       lifetimeDays: lifetime ?? '',
       bufferDays: buffer ?? '',
@@ -93,7 +104,8 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       openedAt,
       paoMonths: duration ? pao ?? '' : '',
       routine: duration ? routine : '',
-      usesPerUnit: duration ? usesPerUnit ?? '' : '',
+      usesPerUnit: portions || '',
+      portionName: portions ? singular(portionName) : '',
     };
     const ops: Op[] = [];
     const ctx = { memberId: me?.id };
@@ -101,14 +113,14 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
     if (existing) {
       id = existing.id;
       ops.push({ t: 'upsert', table: 'items', row: { id, ...fields } });
-      if (qty !== undefined && qty !== existing.qty) ops.push(...adjustItem(existing, qty, ctx));
+      if (qty !== undefined && round(qty) !== existing.qty) ops.push(...adjustItem(existing, round(qty), ctx));
       if (openedAt && openedAt !== existing.openedAt) ops.push(...openedEventOps(id, openedAt, existing.openedAt, tables.events, me?.id));
       commit(ops);
       toast(`Saved ${fields.name}`);
     } else {
       id = newId();
       const now = new Date().toISOString();
-      ops.push({ t: 'upsert', table: 'items', row: { id, ...fields, qty: qty ?? 0, createdAt: now } });
+      ops.push({ t: 'upsert', table: 'items', row: { id, ...fields, qty: round(qty ?? 0), createdAt: now } });
       if ((qty ?? 0) > 0) {
         // Starting stock counts as the first "bought" so the usage rate has a start point.
         ops.push({ t: 'upsert', table: 'events', row: { id: newId(), itemId: id, type: 'bought', qty: qty ?? 0, memberId: me?.id, at: now } });
@@ -240,11 +252,8 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           </Select>
         </Field>
       </div>
-      <div className="grid grid-cols-3 gap-3">
-        <Field label={existing ? 'In stock' : 'Have now'}>
-          <NumberInput value={qty} onChange={setQty} min={0} />
-        </Field>
-        <Field label="Unit">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Unit" hint="What you buy: loaf, bottle, pack…">
           <Input list="rumah-units" value={unit} onChange={(e) => setUnit(e.target.value)} />
           <datalist id="rumah-units">
             {UNITS.map((u) => (
@@ -252,13 +261,64 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
             ))}
           </datalist>
         </Field>
-        <Field label="Low at">
-          <NumberInput value={low} onChange={setLow} min={0} />
+        {!portions && (
+          <Field label={existing ? 'In stock' : 'Have now'} hint={`${unit || 'units'}`}>
+            <NumberInput value={qty} onChange={setQty} min={0} />
+          </Field>
+        )}
+      </div>
+
+      <div className="mb-4 rounded-2xl border border-line p-3">
+        <p className="mb-2 text-sm font-medium">Split into smaller portions?</p>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="shrink-0 text-ink-2">1 {unit || 'unit'} has</span>
+          <div className="w-20 shrink-0">
+            <NumberInput value={per} onChange={setPer} min={0} placeholder="14" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <Input
+              list="rumah-portions"
+              value={portionName}
+              onChange={(e) => setPortionName(e.target.value)}
+              placeholder="slice"
+              aria-label="Portion name"
+            />
+          </div>
+          <datalist id="rumah-portions">
+            {PORTIONS.map((p) => (
+              <option key={p} value={p} />
+            ))}
+          </datalist>
+        </div>
+        <p className="mt-2 text-xs text-ink-3">
+          {portions
+            ? `"Used" takes 1 ${pName(1)} at a time, not the whole ${unit || 'unit'}.`
+            : `e.g. 1 loaf has 14 slices, 1 bottle has 120 pumps. Leave empty to count whole ones.`}
+        </p>
+        {portions && (
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <Field label={existing ? 'In stock' : 'Have now'} hint={`full ${unit || 'units'}`}>
+              <NumberInput value={stock.full} onChange={(n) => setQty((n ?? 0) + stock.rest / portions)} min={0} />
+            </Field>
+            <Field label={`+ ${pName(2)} left`} hint={`in the open ${unit || 'one'}`}>
+              <NumberInput value={stock.rest} onChange={(n) => setQty(stock.full + (n ?? 0) / portions)} min={0} />
+            </Field>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Low at" hint={portions ? `${pName(2)} left` : `${unit || 'units'} left`}>
+          <NumberInput
+            value={portions && low != null ? Math.round(low * portions) : low}
+            onChange={(n) => setLow(n == null ? n : portions ? n / portions : n)}
+            min={0}
+          />
+        </Field>
+        <Field label="Expiry date" hint="Printed use-by date, if any.">
+          <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
         </Field>
       </div>
-      <Field label="Expiry date" hint="Printed use-by date, if any.">
-        <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
-      </Field>
 
       {showPersonal && (
         <div className="mb-4 rounded-2xl border border-line p-3">
@@ -309,14 +369,12 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
                   ]}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="1 lasts about" hint="days, until Rumah learns">
-                  <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder="e.g. 60" />
-                </Field>
-                <Field label="Or uses per bottle" hint={routine ? 'pumps / applications' : 'needs a routine'}>
-                  <NumberInput value={usesPerUnit} onChange={setUsesPerUnit} min={0} placeholder="e.g. 120" />
-                </Field>
-              </div>
+              <Field
+                label={`1 ${unit || 'unit'} lasts about`}
+                hint={portions && routine ? `days. Blank = ${portions} ${pName(2)} ÷ routine` : 'days, until Rumah learns'}
+              >
+                <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder={portions && routine ? 'auto' : 'e.g. 60'} />
+              </Field>
             </div>
           )}
         </div>
@@ -330,10 +388,10 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         <>
           {!duration && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label='"Used" takes' hint={`${unit} per tap`}>
+              <Field label='Each "Used" tap takes' hint={portions ? `${pName(2)} per tap` : `${unit || 'units'} per tap`}>
                 <NumberInput value={step} onChange={setStep} min={0} />
               </Field>
-              <Field label="1 unit lasts about" hint="days (until real data)">
+              <Field label={`1 ${unit || 'unit'} lasts about`} hint="days (until real data)">
                 <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder="e.g. 30" />
               </Field>
             </div>

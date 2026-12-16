@@ -27,7 +27,7 @@ var HEADERS = {
   locations: ['id', 'name'],
   items: ['id', 'name', 'brand', 'category', 'locationId', 'unit', 'qty', 'lowThreshold', 'useStep', 'lifetimeDays',
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
-    'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit'],
+    'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
@@ -84,7 +84,12 @@ function doPost(e) {
       case 'setNotify':
         return json_({ ok: true, notify: setNotify_(body.notify || {}) });
       case 'testNotify':
-        return json_({ ok: true, sent: sendReminders_(true) });
+        return json_(Object.assign({ ok: true }, sendReminders_(true, body.endpoint)));
+      case 'savePushDevice':
+        return json_({ ok: true, id: savePushDevice_(body.subscription, body.memberId, body.label), notify: notifySettings_() });
+      case 'removePushDevice':
+        removePushDevice_(body.endpoint || body.id || '');
+        return json_({ ok: true, notify: notifySettings_() });
       case 'saveForecast':
         saveForecast_(body.rows || []);
         return json_({ ok: true });
@@ -513,24 +518,26 @@ function photoFolder_() {
   return folder;
 }
 
-// ---------------------------------------------------------------- Notifications (ntfy)
+// ---------------------------------------------------------------- Notifications (Web Push)
+//
+// Rumah sends its own push notifications to iPhones (iOS 16.4+, app added to the Home Screen)
+// and other browsers using the standard Web Push protocol: VAPID (RFC 8292) to identify this
+// script, aes128gcm payload encryption (RFC 8291). Apps Script has no elliptic-curve crypto, so
+// P-256 and AES-GCM are implemented below with BigInt. Randomness comes from Utilities.getUuid()
+// (Java's SecureRandom).
 
 var FORECAST_SHEET = 'Forecast';
 var FORECAST_HEADERS = ['id', 'name', 'owner', 'buyBy', 'runOut', 'expiry', 'openExpiry', 'restock', 'status', 'onList'];
+var DEVICES_SHEET = 'PushDevices';
+var DEVICES_HEADERS = ['id', 'endpoint', 'p256dh', 'auth', 'memberId', 'label', 'createdAt', 'lastSent'];
 
 function notifySettings_() {
   var props = PropertiesService.getScriptProperties();
-  var topic = props.getProperty('NTFY_TOPIC');
-  if (!topic) {
-    // Random, hard-to-guess topic: on ntfy.sh anyone who knows the name can read it.
-    topic = 'rumah-' + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
-    props.setProperty('NTFY_TOPIC', topic);
-  }
   return {
-    topic: topic,
     enabled: props.getProperty('NOTIFY_ENABLED') === 'true',
     hour: Number(props.getProperty('NOTIFY_HOUR') || 8),
-    server: props.getProperty('NTFY_SERVER') || 'https://ntfy.sh',
+    publicKey: vapidKeys_().publicKey,
+    devices: readDevices_().map(function (d) { return { id: d.id, memberId: d.memberId, label: d.label, createdAt: d.createdAt }; }),
   };
 }
 
@@ -538,7 +545,6 @@ function setNotify_(patch) {
   var props = PropertiesService.getScriptProperties();
   if (patch.enabled !== undefined) props.setProperty('NOTIFY_ENABLED', patch.enabled ? 'true' : 'false');
   if (patch.hour !== undefined) props.setProperty('NOTIFY_HOUR', String(Math.max(0, Math.min(23, Math.round(Number(patch.hour) || 0)))));
-  if (patch.topic) props.setProperty('NTFY_TOPIC', String(patch.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64));
   var s = notifySettings_();
   installReminderTrigger_(s.enabled, s.hour);
   return s;
@@ -556,6 +562,60 @@ function installReminderTrigger_(enabled, hour) {
     .inTimezone(SpreadsheetApp.getActive().getSpreadsheetTimeZone())
     .create();
 }
+
+// ---- Devices (one row per phone / browser that turned notifications on)
+
+function devicesSheet_() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(DEVICES_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(DEVICES_SHEET);
+    sh.getRange(1, 1, 1, DEVICES_HEADERS.length).setValues([DEVICES_HEADERS]);
+    sh.getRange(1, 1, sh.getMaxRows(), DEVICES_HEADERS.length).setNumberFormat('@');
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function readDevices_() {
+  var sh = devicesSheet_();
+  if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, DEVICES_HEADERS.length).getDisplayValues().map(function (row, i) {
+    var o = { row: i + 2 };
+    DEVICES_HEADERS.forEach(function (k, j) { o[k] = row[j]; });
+    return o;
+  }).filter(function (d) { return d.endpoint; });
+}
+
+function deviceId_(endpoint) {
+  return b64u_(sha256_(utf8_(endpoint))).slice(0, 16);
+}
+
+function savePushDevice_(sub, memberId, label) {
+  if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) throw new Error('Invalid push subscription.');
+  if (!/^https:\/\//.test(sub.endpoint)) throw new Error('Invalid push endpoint.');
+  var id = deviceId_(sub.endpoint);
+  var row = [id, sub.endpoint, sub.keys.p256dh, sub.keys.auth, memberId || '', String(label || '').slice(0, 60), new Date().toISOString(), ''];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = devicesSheet_();
+    var existing = readDevices_().filter(function (d) { return d.id === id; })[0];
+    if (existing) sh.getRange(existing.row, 1, 1, row.length).setValues([row]);
+    else sh.appendRow(row);
+  } finally {
+    lock.releaseLock();
+  }
+  return id;
+}
+
+function removePushDevice_(endpointOrId) {
+  var id = /^https:/.test(endpointOrId) ? deviceId_(endpointOrId) : endpointOrId;
+  var sh = devicesSheet_();
+  readDevices_().filter(function (d) { return d.id === id; }).reverse().forEach(function (d) { sh.deleteRow(d.row); });
+}
+
+// ---- Forecast snapshot uploaded by the app
 
 /** Store the app's latest forecast so the daily trigger knows what's due (no need to recompute it here). */
 function saveForecast_(rows) {
@@ -589,13 +649,20 @@ function readForecast_() {
   });
 }
 
+// ---- Building and sending the reminder
+
 /** Time-trigger entry point (installed from the app's Settings > Notifications). */
 function sendDailyReminders() {
-  if (notifySettings_().enabled) sendReminders_(false);
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('NOTIFY_ENABLED') !== 'true' || !readDevices_().length) return;
+  sendReminders_(false);
 }
 
-/** Build today's reminder and push it. Returns a short description of what was sent ('' if nothing). */
-function sendReminders_(test) {
+/**
+ * Build today's reminder and push it to every device (or only `onlyEndpoint`, for "Send a test").
+ * Returns { title, sent, failed } ; title is '' when nothing was due.
+ */
+function sendReminders_(test, onlyEndpoint) {
   var tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
   var day = function (offset) { return Utilities.formatDate(new Date(Date.now() + offset * 86400000), tz, 'yyyy-MM-dd'); };
   var today = day(0);
@@ -638,39 +705,315 @@ function sendReminders_(test) {
   if (chores.length) parts.push(chores.length + (chores.length === 1 ? ' chore' : ' chores'));
 
   if (!lines.length) {
-    if (!test) return '';
+    if (!test) return { title: '', sent: 0, failed: 0 };
     lines.push('Notifications are working. Nothing is due today.');
   }
   if (test && !rows.length) lines.push('(Open Rumah once so it can upload your forecast.)');
-  var title = (test ? 'Rumah test: ' : 'Rumah: ') + (parts.length ? parts.join(', ') : 'all good');
-  pushNtfy_(title, lines.join('\n'));
-  return title;
+  var title = (test ? 'Test: ' : '') + (parts.length ? parts.join(', ') : 'All good');
+  var url = buy.length ? '#/shopping' : chores.length && !expiring.length ? '#/chores' : '#/';
+  var result = pushToDevices_({ title: title, body: lines.join('\n'), url: url, tag: test ? 'rumah-test' : 'rumah-daily' }, onlyEndpoint);
+  result.title = title;
+  return result;
 }
 
-function pushNtfy_(title, message) {
-  var s = notifySettings_();
-  var headers = { Title: title.replace(/[^\x20-\x7E]/g, ''), Tags: 'house', Priority: 'default' };
-  var appUrl = prop_('APP_URL') || 'https://rdavincii.github.io/rumah/';
-  if (appUrl) headers.Click = appUrl;
-  var res = UrlFetchApp.fetch(s.server.replace(/\/+$/, '') + '/' + encodeURIComponent(s.topic), {
+/** Send one notification to all devices (or one). Removes devices the push service says are gone. */
+function pushToDevices_(message, onlyEndpoint) {
+  var devices = readDevices_();
+  if (onlyEndpoint) devices = devices.filter(function (d) { return d.endpoint === onlyEndpoint; });
+  if (!devices.length) throw new Error(onlyEndpoint ? 'This device isn\'t registered. Turn notifications off and on again.' : 'No devices have notifications turned on yet.');
+  var payload = JSON.stringify(message);
+  var sent = 0;
+  var errors = [];
+  var sh = devicesSheet_();
+  devices.slice().reverse().forEach(function (d) {
+    var res = webPush_(d, payload);
+    if (res.code >= 200 && res.code < 300) {
+      sent++;
+      sh.getRange(d.row, DEVICES_HEADERS.indexOf('lastSent') + 1).setValue(new Date().toISOString());
+    } else if (res.code === 404 || res.code === 410) {
+      sh.deleteRow(d.row); // unsubscribed or expired
+      errors.push((d.label || 'A device') + ' was no longer subscribed and was removed');
+    } else {
+      errors.push((d.label || 'device') + ': ' + res.code + ' ' + res.body.slice(0, 160));
+    }
+  });
+  if (!sent && errors.length) throw new Error('Push failed. ' + errors.join('; '));
+  return { sent: sent, failed: errors.length, errors: errors };
+}
+
+/** Encrypt and POST one Web Push message. Returns { code, body }. */
+function webPush_(device, text) {
+  var keys = vapidKeys_();
+  var origin = device.endpoint.match(/^https:\/\/[^/]+/)[0];
+  var jwt = vapidJwt_(origin, keys.d);
+  var body = encryptPayload_(utf8_(text).slice(0, 3000), b64uDecode_(device.p256dh), b64uDecode_(device.auth));
+  var res = UrlFetchApp.fetch(device.endpoint, {
     method: 'post',
-    contentType: 'text/plain; charset=utf-8',
-    payload: message,
-    headers: headers,
+    contentType: 'application/octet-stream',
+    payload: toSigned_(body),
+    headers: {
+      TTL: '86400',
+      Urgency: 'normal',
+      'Content-Encoding': 'aes128gcm',
+      Authorization: 'vapid t=' + jwt + ', k=' + keys.publicKey,
+    },
     muteHttpExceptions: true,
   });
-  if (res.getResponseCode() >= 300) throw new Error('ntfy error ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  return { code: res.getResponseCode(), body: res.getContentText() || '' };
+}
+
+/** This script's VAPID key pair, created on first use and kept in Script Properties. */
+function vapidKeys_() {
+  var props = PropertiesService.getScriptProperties();
+  var priv = props.getProperty('VAPID_PRIVATE_KEY');
+  var pub = props.getProperty('VAPID_PUBLIC_KEY');
+  if (!priv || !pub) {
+    var d = randomScalar_();
+    pub = b64u_(ecPublicBytes_(d));
+    priv = b64u_(bigToBytes_(d, 32));
+    props.setProperty('VAPID_PRIVATE_KEY', priv);
+    props.setProperty('VAPID_PUBLIC_KEY', pub);
+  }
+  return { d: bytesToBig_(b64uDecode_(priv)), publicKey: pub };
+}
+
+function vapidJwt_(audience, d) {
+  var subject = prop_('VAPID_SUBJECT') || prop_('APP_URL') || 'https://rdavincii.github.io/rumah/';
+  var header = b64u_(utf8_(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  var claims = b64u_(utf8_(JSON.stringify({ aud: audience, exp: Math.floor(Date.now() / 1000) + 3600, sub: subject })));
+  var input = header + '.' + claims;
+  return input + '.' + b64u_(ecdsaSign_(sha256_(utf8_(input)), d));
+}
+
+/** RFC 8291 aes128gcm body: header (salt, record size, sender key) + one encrypted record. */
+function encryptPayload_(plain, uaPublic, authSecret) {
+  if (uaPublic.length !== 65 || uaPublic[0] !== 4) throw new Error('Bad device key.');
+  var asPriv = randomScalar_();
+  var asPublic = ecPublicBytes_(asPriv);
+  var uaPoint = { x: bytesToBig_(uaPublic.slice(1, 33)), y: bytesToBig_(uaPublic.slice(33, 65)) };
+  if (!ecOnCurve_(uaPoint)) throw new Error('Bad device key.');
+  var shared = bigToBytes_(ecMul_(asPriv, uaPoint).x, 32);
+  var salt = randomBytes_(16);
+  var prkKey = hmac_(authSecret, shared);
+  var ikm = hmac_(prkKey, concat_(utf8_('WebPush: info'), [0], uaPublic, asPublic, [1]));
+  var prk = hmac_(salt, ikm);
+  var cek = hmac_(prk, concat_(utf8_('Content-Encoding: aes128gcm'), [0, 1])).slice(0, 16);
+  var nonce = hmac_(prk, concat_(utf8_('Content-Encoding: nonce'), [0, 1])).slice(0, 12);
+  var record = aesGcmEncrypt_(cek, nonce, concat_(plain, [2]));
+  var rs = 4096;
+  return concat_(salt, [(rs >>> 24) & 255, (rs >>> 16) & 255, (rs >>> 8) & 255, rs & 255], [65], asPublic, record);
+}
+
+// ---- Bytes (unsigned 0-255 arrays internally; Apps Script's Utilities uses signed bytes)
+
+function toSigned_(a) { return a.map(function (b) { return b > 127 ? b - 256 : b; }); }
+function toUnsigned_(a) { var out = []; for (var i = 0; i < a.length; i++) out.push(a[i] & 255); return out; }
+function utf8_(s) { return toUnsigned_(Utilities.newBlob(s).getBytes()); }
+function concat_() { var out = []; for (var i = 0; i < arguments.length; i++) out = out.concat(Array.prototype.slice.call(arguments[i])); return out; }
+function b64u_(bytes) { return Utilities.base64EncodeWebSafe(toSigned_(bytes)).replace(/=+$/, ''); }
+function b64uDecode_(s) {
+  s = String(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  while (s.length % 4) s += '=';
+  return toUnsigned_(Utilities.base64DecodeWebSafe(s));
+}
+function sha256_(bytes) { return toUnsigned_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, toSigned_(bytes))); }
+function hmac_(key, data) { return toUnsigned_(Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, toSigned_(data), toSigned_(key))); }
+function randomBytes_(n) {
+  var out = [];
+  while (out.length < n) out = out.concat(sha256_(utf8_(Utilities.getUuid() + Utilities.getUuid() + Date.now() + Math.random())));
+  return out.slice(0, n);
+}
+function bytesToBig_(bytes) {
+  var hex = bytes.map(function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
+  return BigInt('0x' + (hex || '0'));
+}
+function bigToBytes_(n, len) {
+  var hex = n.toString(16);
+  while (hex.length < len * 2) hex = '0' + hex;
+  var out = [];
+  for (var i = 0; i < len; i++) out.push(parseInt(hex.substr(i * 2, 2), 16));
+  return out;
+}
+
+// ---- P-256 (affine coordinates; fast enough for a few signatures a day)
+
+var EC_ = null;
+function ec_() {
+  if (EC_) return EC_;
+  if (typeof BigInt === 'undefined') throw new Error('Notifications need the V8 runtime (Project Settings > Enable Chrome V8 runtime).');
+  EC_ = {
+    p: BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
+    n: BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+    b: BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b'),
+    G: {
+      x: BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
+      y: BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'),
+    },
+    zero: BigInt(0),
+    one: BigInt(1),
+    two: BigInt(2),
+    three: BigInt(3),
+  };
+  return EC_;
+}
+function mod_(a, m) { var r = a % m; return r < ec_().zero ? r + m : r; }
+function inv_(a, m) {
+  var c = ec_();
+  var lm = c.one, hm = c.zero, low = mod_(a, m), high = m;
+  while (low > c.one) {
+    var r = high / low;
+    var nm = hm - lm * r, nw = high - low * r;
+    hm = lm; high = low; lm = nm; low = nw;
+  }
+  return mod_(lm, m);
+}
+function ecOnCurve_(P) {
+  var c = ec_();
+  return mod_(P.y * P.y - (P.x * P.x * P.x - c.three * P.x + c.b), c.p) === c.zero;
+}
+function ecAdd_(P, Q) {
+  var c = ec_();
+  if (!P) return Q;
+  if (!Q) return P;
+  var l;
+  if (P.x === Q.x) {
+    if (mod_(P.y + Q.y, c.p) === c.zero) return null;
+    l = mod_((c.three * P.x * P.x - c.three) * inv_(c.two * P.y, c.p), c.p);
+  } else {
+    l = mod_((Q.y - P.y) * inv_(Q.x - P.x, c.p), c.p);
+  }
+  var x = mod_(l * l - P.x - Q.x, c.p);
+  return { x: x, y: mod_(l * (P.x - x) - P.y, c.p) };
+}
+function ecMul_(k, P) {
+  var c = ec_();
+  var R = null;
+  var bits = k.toString(2);
+  for (var i = 0; i < bits.length; i++) {
+    R = ecAdd_(R, R);
+    if (bits[i] === '1') R = ecAdd_(R, P);
+  }
+  return R;
+}
+function ecPublicBytes_(d) {
+  var P = ecMul_(d, ec_().G);
+  return concat_([4], bigToBytes_(P.x, 32), bigToBytes_(P.y, 32));
+}
+function randomScalar_() {
+  var c = ec_();
+  for (;;) {
+    var k = bytesToBig_(randomBytes_(32));
+    if (k > c.zero && k < c.n) return k;
+  }
+}
+/** ECDSA P-256 signature over a SHA-256 digest, as raw r||s (the JWT ES256 format). */
+function ecdsaSign_(digest, d) {
+  var c = ec_();
+  var z = bytesToBig_(digest);
+  for (;;) {
+    var k = randomScalar_();
+    var r = mod_(ecMul_(k, c.G).x, c.n);
+    if (r === c.zero) continue;
+    var s = mod_(inv_(k, c.n) * (z + r * d), c.n);
+    if (s === c.zero) continue;
+    return concat_(bigToBytes_(r, 32), bigToBytes_(s, 32));
+  }
+}
+
+// ---- AES-128-GCM (single message, no associated data)
+
+var AES_ = null;
+function aes_() {
+  if (AES_) return AES_;
+  var sbox = [], xtime = function (a) { return ((a << 1) ^ (a & 128 ? 0x1b : 0)) & 255; };
+  // Build the S-box from the multiplicative inverse in GF(2^8).
+  var p = 1, q = 1;
+  do {
+    p = p ^ xtime(p);
+    q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255;
+    if (q & 128) q ^= 0x09;
+    var x = q ^ ((q << 1) | (q >> 7)) ^ ((q << 2) | (q >> 6)) ^ ((q << 3) | (q >> 5)) ^ ((q << 4) | (q >> 4));
+    sbox[p] = (x ^ 0x63) & 255;
+  } while (p !== 1);
+  sbox[0] = 0x63;
+  AES_ = { sbox: sbox, xtime: xtime };
+  return AES_;
+}
+function aesExpand_(key) {
+  var A = aes_(), w = key.slice(), rcon = 1;
+  for (var i = 16; i < 176; i += 4) {
+    var t = w.slice(i - 4, i);
+    if (i % 16 === 0) {
+      t = [A.sbox[t[1]] ^ rcon, A.sbox[t[2]], A.sbox[t[3]], A.sbox[t[0]]];
+      rcon = A.xtime(rcon);
+    }
+    for (var j = 0; j < 4; j++) w[i + j] = w[i - 16 + j] ^ t[j];
+  }
+  return w;
+}
+function aesBlock_(w, input) {
+  var A = aes_(), s = input.slice(), r, i, c;
+  for (i = 0; i < 16; i++) s[i] ^= w[i];
+  for (r = 1; r <= 10; r++) {
+    for (i = 0; i < 16; i++) s[i] = A.sbox[s[i]];
+    s = [s[0], s[5], s[10], s[15], s[4], s[9], s[14], s[3], s[8], s[13], s[2], s[7], s[12], s[1], s[6], s[11]];
+    if (r < 10) {
+      for (c = 0; c < 16; c += 4) {
+        var a0 = s[c], a1 = s[c + 1], a2 = s[c + 2], a3 = s[c + 3], all = a0 ^ a1 ^ a2 ^ a3;
+        s[c] ^= all ^ A.xtime(a0 ^ a1);
+        s[c + 1] ^= all ^ A.xtime(a1 ^ a2);
+        s[c + 2] ^= all ^ A.xtime(a2 ^ a3);
+        s[c + 3] ^= all ^ A.xtime(a3 ^ a0);
+      }
+    }
+    for (i = 0; i < 16; i++) s[i] ^= w[r * 16 + i];
+  }
+  return s;
+}
+function gfMul_(X, Y) {
+  var c = ec_();
+  var R = BigInt('0xe1000000000000000000000000000000');
+  var Z = c.zero, V = Y;
+  for (var i = 127; i >= 0; i--) {
+    if ((X >> BigInt(i)) & c.one) Z ^= V;
+    V = V & c.one ? (V >> c.one) ^ R : V >> c.one;
+  }
+  return Z;
+}
+function aesGcmEncrypt_(key, iv, plain) {
+  var w = aesExpand_(key);
+  var zero16 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  var H = bytesToBig_(aesBlock_(w, zero16));
+  var counter = function (n) { return concat_(iv, [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]); };
+  var out = [];
+  for (var off = 0, n = 2; off < plain.length; off += 16, n++) {
+    var ks = aesBlock_(w, counter(n));
+    for (var i = 0; i < 16 && off + i < plain.length; i++) out.push(plain[off + i] ^ ks[i]);
+  }
+  var Y = ec_().zero;
+  for (var o = 0; o < out.length; o += 16) {
+    var block = out.slice(o, o + 16);
+    while (block.length < 16) block.push(0);
+    Y = gfMul_(Y ^ bytesToBig_(block), H);
+  }
+  var bitLen = out.length * 8;
+  Y = gfMul_(Y ^ bytesToBig_(concat_([0, 0, 0, 0, 0, 0, 0, 0], bigToBytes_(BigInt(bitLen), 8))), H);
+  var ek = aesBlock_(w, counter(1));
+  var S = bigToBytes_(Y, 16);
+  var tag = S.map(function (b, i) { return b ^ ek[i]; });
+  return concat_(out, tag);
 }
 
 /**
  * Run once from the editor after pasting a new version of this file, so
  * Google asks for the new permissions (Drive for photos, triggers for
- * daily reminders, external requests for ntfy/Gemini).
+ * daily reminders, external requests for push notifications and Gemini).
  */
 function authorize() {
   DriveApp.getRootFolder();
   ScriptApp.getProjectTriggers();
-  UrlFetchApp.getRequest('https://ntfy.sh');
+  UrlFetchApp.getRequest('https://web.push.apple.com');
+  vapidKeys_();
   Logger.log('Permissions OK. Now Deploy > Manage deployments > Edit > Version: New version > Deploy.');
 }
 

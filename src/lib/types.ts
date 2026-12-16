@@ -67,8 +67,14 @@ export interface Item {
   paoMonths?: number;
   /** Daily routine, used to estimate how long a unit lasts before there's history. */
   routine?: Routine;
-  /** Rough number of uses in one unit (e.g. 120 pumps), with `routine` gives an estimate. */
+  /**
+   * How many portions one unit splits into (14 slices in a loaf, 120 pumps in a bottle).
+   * When set, "Used" takes portions instead of whole units, and stock shows as e.g. "1 loaf + 9 slices".
+   * Days-in-use items also use it with `routine` to estimate how long one lasts.
+   */
   usesPerUnit?: number;
+  /** Name of one portion, singular (e.g. "slice", "pump"). */
+  portionName?: string;
 }
 
 export type UsageMode = 'count' | 'duration';

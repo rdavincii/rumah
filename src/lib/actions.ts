@@ -12,10 +12,28 @@ export interface Ctx {
 
 const at = (ctx: Ctx) => (ctx.now ?? new Date()).toISOString();
 
-/** "Used" - consume one step (or `amount`). Never takes stock below zero. */
+/**
+ * How much one tap of "Used" takes, in units. For items split into portions
+ * (14 slices in a loaf) `useStep` counts portions, so one tap = 1/14 loaf.
+ */
+export function tapAmount(item: Item): number {
+  const step = item.useStep > 0 ? item.useStep : 1;
+  const per = item.usesPerUnit && item.usesPerUnit > 1 ? item.usesPerUnit : 0;
+  return per ? step / per : step;
+}
+
+/** "Used" - consume one step (or `amount`, in units). Never takes stock below zero. */
 export function consumeItem(item: Item, ctx: Ctx, amount?: number): Op[] {
-  const step = amount ?? (item.useStep > 0 ? item.useStep : 1);
-  const used = round(Math.min(step, Math.max(0, item.qty)));
+  const per = item.usesPerUnit && item.usesPerUnit > 1 ? item.usesPerUnit : 0;
+  let used: number;
+  if (per) {
+    // Work in whole portions so 14 taps of 1/14 leave exactly 0, not 0.0004.
+    const have = Math.round(Math.max(0, item.qty) * per);
+    const take = Math.min(have, Math.max(1, Math.round((amount ?? tapAmount(item)) * per)));
+    used = take >= have ? Math.max(0, item.qty) : round(item.qty - (have - take) / per);
+  } else {
+    used = round(Math.min(amount ?? tapAmount(item), Math.max(0, item.qty)));
+  }
   if (used <= 0) return [];
   return [
     { t: 'upsert', table: 'events', row: { id: newId(), itemId: item.id, type: 'used', qty: used, memberId: ctx.memberId, at: at(ctx) } },

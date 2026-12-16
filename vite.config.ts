@@ -42,7 +42,10 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         // App shell only. Household data lives in IndexedDB + Google Sheets.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['push-sw.js'],
         cleanupOutdatedCaches: true,
+        // Push notification handlers (public/push-sw.js).
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
