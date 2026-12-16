@@ -262,31 +262,58 @@ function applyOps_(ops) {
 
 var DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
 
+function modelVersion_(id) {
+  var m = String(id).match(/^gemini-([\d.]+)/);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+/**
+ * Model to use: GEMINI_MODEL if set to a current (3.x+) model, otherwise the
+ * newest available Flash model (looked up once and cached for 6 hours).
+ * Old values such as gemini-2.5-flash are ignored because Google retired them.
+ */
+function resolveModel_(key) {
+  var configured = prop_('GEMINI_MODEL');
+  if (configured && modelVersion_(configured) >= 3) return configured;
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get('gemini_model');
+  if (cached) return cached;
+  var picked = pickGeminiModel_(key, '') || DEFAULT_GEMINI_MODEL;
+  cache.put('gemini_model', picked, 21600);
+  return picked;
+}
+
+/** Thinking settings: Gemini 3+ uses thinkingLevel; 2.5 uses thinkingBudget. */
+function thinkingFor_(model, level) {
+  return modelVersion_(model) >= 3 ? { thinkingLevel: level } : { thinkingBudget: 0 };
+}
+
 /**
  * Calls Gemini with an image + prompt and returns the parsed JSON reply.
- * Uses GEMINI_MODEL if set, otherwise gemini-3.5-flash. If Google rejects
- * the model (retired / not found), it picks the newest available Flash model,
- * caches that choice for 6 hours and retries once.
+ * `level` is the thinking level ('minimal' for quick reads, 'low' for receipts).
+ * If Google rejects the model (retired / not found), it picks another Flash
+ * model, caches that choice and retries once.
  */
-function gemini_(prompt, imageBase64, mimeType, schema) {
+function gemini_(prompt, imageBase64, mimeType, schema, level) {
   var key = prop_('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY is not set in Script Properties.');
-  if (!imageBase64) throw new Error('No image received.');
   var cache = CacheService.getScriptCache();
-  var model = prop_('GEMINI_MODEL') || cache.get('gemini_model') || DEFAULT_GEMINI_MODEL;
+  var model = resolveModel_(key);
+  var useThinking = true;
 
-  var payload = {
-    contents: [{ parts: [{ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } }, { text: prompt }] }],
-    generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema },
-  };
   var call = function (m) {
+    var gen = { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema };
+    if (useThinking) gen.thinkingConfig = thinkingFor_(m, level || 'low');
     return UrlFetchApp.fetch(
       'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
       {
         method: 'post',
         contentType: 'application/json',
         headers: { 'x-goog-api-key': key },
-        payload: JSON.stringify(payload),
+        payload: JSON.stringify({
+          contents: [{ parts: (imageBase64 ? [{ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } }] : []).concat([{ text: prompt }]) }],
+          generationConfig: gen,
+        }),
         muteHttpExceptions: true,
       },
     );
@@ -295,6 +322,12 @@ function gemini_(prompt, imageBase64, mimeType, schema) {
   var res = call(model);
   var code = res.getResponseCode();
   var text = res.getContentText();
+  if (code === 400 && /thinking/i.test(text)) {
+    useThinking = false; // this model doesn't accept the setting; use its default
+    res = call(model);
+    code = res.getResponseCode();
+    text = res.getContentText();
+  }
   if (code === 404 || (code === 400 && /not found|deprecat|retired|no longer|not supported|use gemini/i.test(text))) {
     var better = pickGeminiModel_(key, model);
     if (better) {
@@ -307,8 +340,9 @@ function gemini_(prompt, imageBase64, mimeType, schema) {
   }
   if (code !== 200) throw new Error('Gemini error ' + code + ' (' + model + '): ' + text.slice(0, 300));
   var data = JSON.parse(text);
-  var part = data.candidates && data.candidates[0] && data.candidates[0].content &&
-    data.candidates[0].content.parts && data.candidates[0].content.parts[0];
+  var parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+  // Skip any thought-summary parts; the answer is the last text part.
+  var part = parts.filter(function (p) { return p.text && !p.thought; }).pop();
   if (!part || !part.text) throw new Error('Gemini returned no result. Try a clearer photo.');
   return JSON.parse(part.text);
 }
@@ -340,6 +374,7 @@ function pickGeminiModel_(key, exclude) {
 }
 
 function parseReceipt_(imageBase64, mimeType) {
+  if (!imageBase64) throw new Error('No image received.');
   var prompt =
     'You read shopping receipts from Malaysian shops (e.g. Lotus\'s, AEON, Mydin, 99 Speedmart, Jaya Grocer, ' +
     'Watsons, Guardian). Extract the store name, purchase date (YYYY-MM-DD), grand total in RM, and every ' +
@@ -368,11 +403,12 @@ function parseReceipt_(imageBase64, mimeType) {
       },
     },
     required: ['items'],
-  });
+  }, 'low');
 }
 
 /** Identify a product from a photo of its packaging (for barcodes the free databases don't know). */
 function identifyProduct_(imageBase64, mimeType) {
+  if (!imageBase64) throw new Error('No image received.');
   var prompt =
     'This is a photo of a household product bought in Malaysia (groceries, skincare, bath, cleaning, etc.). ' +
     'Read the packaging and return: name (short product name as a shopper would say it, without the brand, ' +
@@ -387,15 +423,29 @@ function identifyProduct_(imageBase64, mimeType) {
       category: { type: 'STRING' },
     },
     required: ['name', 'category'],
-  });
+  }, 'minimal');
 }
 
-/** Run from the editor to check Gemini works and see which model is used. */
+/** Run from the editor to check Gemini works, which model is used and how fast it is. */
 function checkGemini() {
   var key = prop_('GEMINI_API_KEY');
   if (!key) return Logger.log('GEMINI_API_KEY is not set.');
-  Logger.log('Configured: ' + (prop_('GEMINI_MODEL') || '(default) ' + DEFAULT_GEMINI_MODEL));
-  Logger.log('Newest available Flash: ' + pickGeminiModel_(key, ''));
+  var configured = prop_('GEMINI_MODEL');
+  if (configured && modelVersion_(configured) < 3) {
+    Logger.log('GEMINI_MODEL = ' + configured + ' is retired and will be ignored. You can delete it in Script Properties.');
+  }
+  CacheService.getScriptCache().remove('gemini_model');
+  var model = resolveModel_(key);
+  Logger.log('Model in use: ' + model);
+  var t = Date.now();
+  try {
+    var r = gemini_('Name three common Malaysian groceries.', null, null, {
+      type: 'OBJECT', properties: { words: { type: 'STRING' } }, required: ['words'],
+    }, 'minimal');
+    Logger.log('Test call OK in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s: ' + JSON.stringify(r));
+  } catch (e) {
+    Logger.log('Test call failed after ' + ((Date.now() - t) / 1000).toFixed(1) + ' s: ' + e.message);
+  }
 }
 
 // ---------------------------------------------------------------- Setup & self-test

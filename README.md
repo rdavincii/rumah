@@ -45,7 +45,7 @@ On first launch choose **Just this device** to try it with sample data, or **Con
    |---|---|
    | `PASSCODE` | a household passcode you choose (required) |
    | `GEMINI_API_KEY` | your key from <https://aistudio.google.com/apikey> (optional, only for receipt scanning) |
-   | `GEMINI_MODEL` | optional, defaults to `gemini-3.5-flash` |
+   | `GEMINI_MODEL` | optional; leave unset to use the newest Gemini Flash automatically |
 4. In the editor, select the function **`setup`** and click **Run**. Approve the permissions. This creates the tabs: Members, Locations, Items, Events, Purchases, Receipts, ShoppingList, Chores, ChoreLog.
 5. Optional: run **`selfTest`** to check that writes work.
 6. Click **Deploy, then New deployment, then the type gear, then Web app**:

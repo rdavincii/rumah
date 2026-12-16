@@ -64,8 +64,10 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
     if (!file || !unknown) return;
     setMessage(null);
     setBusy('Reading the packaging…');
+    const started = Date.now();
+    const tick = setInterval(() => setBusy(`Reading the packaging… ${Math.round((Date.now() - started) / 1000)} s`), 1000);
     try {
-      const img = await prepareImage(file, 1200);
+      const img = await prepareImage(file, 1024);
       const { product: p } = await api.identifyProduct({ url: config.url, passcode: config.passcode }, img.data, img.mime);
       const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
       const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
@@ -74,6 +76,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
     } catch (e) {
       setMessage((e as Error).message || 'Could not identify the product.');
     } finally {
+      clearInterval(tick);
       setBusy(null);
     }
   };
