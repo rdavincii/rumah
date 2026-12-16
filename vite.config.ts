@@ -9,6 +9,8 @@ import { fileURLToPath, URL } from 'node:url';
 // certificate so phones on the same Wi-Fi can use the camera (browsers only
 // allow camera access on HTTPS or localhost).
 export default defineConfig(({ mode }) => ({
+  // GitHub Pages serves from /<repo>/; the deploy workflow sets BASE_PATH.
+  base: process.env.BASE_PATH ?? '/',
   define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.1.0') },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
@@ -24,8 +26,8 @@ export default defineConfig(({ mode }) => ({
         name: 'Rumah',
         short_name: 'Rumah',
         description: 'Household inventory, groceries, chores and spending.',
-        start_url: '/',
-        scope: '/',
+        start_url: '.',
+        scope: '.',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#f6f5f1',
@@ -40,7 +42,6 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         // App shell only. Household data lives in IndexedDB + Google Sheets.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
       },
     }),
