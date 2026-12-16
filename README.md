@@ -56,14 +56,36 @@ On first launch choose **Just this device** to try it with sample data, or **Con
    - **First device**: the Sheet is empty, so you enter household names (and can add sample data).
    - **Other household members**: open the same app address, connect with the same URL and passcode, and pick their name.
 
-If you change `Code.gs` later, go to **Deploy, then Manage deployments, then Edit**, choose **Version: New version**, then **Deploy**. The URL stays the same.
+If you change `Code.gs` later:
+
+1. Paste the new code and **Save**.
+2. Select the function **`authorize`** and click **Run**. Approve any new permissions: Google Drive (item photos), triggers (daily reminders) and external requests (ntfy and Gemini).
+3. Go to **Deploy, then Manage deployments, then Edit**, choose **Version: New version**, then **Deploy**. The URL stays the same.
 
 > [!TIP]
 > You can edit the Sheet directly, for example to bulk-edit prices. Leave the `id` column alone. The app picks up changes on its next sync (within a minute, or when you switch back to the app).
 
+### Item photos
+
+In Sheets mode, photos are saved in a Drive folder called **Rumah Photos**, shared as "anyone with the link can view", so everyone in the household sees them. On a device-only setup, a small copy is kept in the app instead.
+
+### Daily push notifications (ntfy)
+
+iPhone web apps can't wake themselves up. Instead, the Sheet sends one push a day through the free [ntfy](https://ntfy.sh) app, and this works even when Rumah is closed.
+
+1. In Rumah, open **Settings, then Notifications**, turn on **Daily reminder** and pick a time.
+2. Install **ntfy** from the App Store and allow notifications.
+3. In ntfy, tap **+** and subscribe to the topic shown in Settings. Every household member can subscribe to the same topic.
+4. Tap **Send a test**.
+
+The reminder lists what to buy, items that are expiring or past their after-opening date, and chores that are due. Nothing is sent on days with nothing due. Each device uploads a small forecast snapshot to a hidden **Forecast** tab, so open Rumah now and then to keep it current.
+
+> [!NOTE]
+> The topic name works like a password: anyone who knows it can read your reminders. Keep it private.
+
 ## 3. How predictions work
 
-- Each item has an event log: *bought*, *used*, *finished*, *stock count* and *thrown away*.
+- Each item has an event log: *bought*, *used*, *finished*, *opened*, *stock count* and *thrown away*.
 - **Usage rate** = units consumed in the last 180 days ÷ days since the first logged event. A lower stock count also counts as usage. Thrown-away stock counts as waste, not usage.
 - When there is less than 3 weeks of history, the rate is blended with your manual "1 unit lasts about N days" estimate.
 - **Days left** = stock ÷ rate. **Buy by** = run-out date − warning days. The default is 2 days, set in Settings; each item can override it.
@@ -72,6 +94,16 @@ If you change `Code.gs` later, go to **Deploy, then Manage deployments, then Edi
   - **Low**: at or below the "Low at" amount, or within the warning days.
   - **Buy soon**: within the warning days + 7.
 - *Out* and *Low* items appear on the shopping list automatically. You can hide one for 3 or 7 days.
+
+### Skincare and other "days in use" items
+
+Skincare items default to **Days in use**, so there is nothing to tap every day. Any item can be switched in its edit form.
+
+- Tap **Open new** when you start a bottle. Tap **Finished one** when it runs out; if you have a spare, Rumah opens it automatically.
+- **One lasts** is the average of the last 5 bottles, measured from opened to finished. Before any bottles are finished, it uses your "1 lasts about N days" value, or *uses per bottle ÷ routine* (AM + PM = 2 uses a day). After the first finished bottle, both are blended.
+- **Days left** = what's left of the open bottle + spares × one lasts. The default warning is 7 days ahead.
+- **Use within** (PAO, the open-jar symbol, for example 12M) gives a use-by date after opening, with a warning 14 days before it.
+- **Used by** links an item to a person. In Inventory you can filter by person or by AM/PM routine, or group by **Who**.
 
 ## 4. Development
 

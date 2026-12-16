@@ -1,21 +1,23 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Package, Plus, Search } from 'lucide-react';
-import { useForecasts, useLocationsMap, type ItemWithForecast } from '@/app/state';
+import { Moon, Package, Plus, Search, Sun } from 'lucide-react';
+import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { PageHeader } from '@/components/Layout';
 import { ItemRow } from '@/components/ItemCard';
-import { Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
+import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
 import { CATEGORIES, categoryInfo } from '@/lib/categories';
 
 type Filter = 'all' | 'low' | 'expiring' | string;
-type Group = 'category' | 'location';
+type Group = 'category' | 'location' | 'owner';
 
 const STATUS_RANK = { out: 0, low: 1, soon: 2, ok: 3 } as const;
 
 export function InventoryPage() {
   const forecasts = useForecasts();
   const locations = useLocationsMap();
+  const members = useMembersMap();
+  const { tables } = useApp();
   const { openItemForm } = useSheets();
   const [params, setParams] = useSearchParams();
   const filter: Filter = params.get('filter') ?? 'all';
@@ -34,21 +36,29 @@ export function InventoryPage() {
     return CATEGORIES.filter((c) => s.has(c.id));
   }, [forecasts]);
 
+  const [owner, setOwner] = useState<string>('');
+  const [routine, setRoutine] = useState<'' | 'am' | 'pm'>('');
+  const hasRoutines = forecasts.some((x) => x.item.routine);
+  const hasOwners = forecasts.some((x) => x.item.ownerId);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return forecasts.filter(({ item, f }) => {
       if (q && !`${item.name} ${item.brand ?? ''}`.toLowerCase().includes(q)) return false;
+      // A person's view: their own things plus shared ones.
+      if (owner && item.ownerId && item.ownerId !== owner) return false;
+      if (routine && !(item.routine === routine || item.routine === 'both')) return false;
       if (filter === 'low') return f.status === 'out' || f.status === 'low';
       if (filter === 'expiring') return !!f.expiry;
       if (filter !== 'all') return item.category === filter;
       return true;
     });
-  }, [forecasts, query, filter]);
+  }, [forecasts, query, filter, owner, routine]);
 
   const groups = useMemo(() => {
     const map = new Map<string, ItemWithForecast[]>();
     for (const x of visible) {
-      const key = group === 'category' ? x.item.category : x.item.locationId ?? '';
+      const key = group === 'category' ? x.item.category : group === 'owner' ? x.item.ownerId ?? '' : x.item.locationId ?? '';
       const list = map.get(key);
       if (list) list.push(x);
       else map.set(key, [x]);
@@ -56,12 +66,17 @@ export function InventoryPage() {
     for (const list of map.values()) {
       list.sort((a, b) => STATUS_RANK[a.f.status] - STATUS_RANK[b.f.status] || a.item.name.localeCompare(b.item.name));
     }
-    const label = (k: string) => (group === 'category' ? categoryInfo(k).label : locations.get(k) ?? 'No location');
+    const label = (k: string) =>
+      group === 'category'
+        ? categoryInfo(k).label
+        : group === 'owner'
+          ? members.get(k)?.name ?? 'Shared'
+          : locations.get(k) ?? 'No location';
     const order = (k: string) => (group === 'category' ? CATEGORIES.findIndex((c) => c.id === k) : k ? 0 : 1);
     return [...map.entries()]
       .map(([k, items]) => ({ key: k, label: label(k), items }))
       .sort((a, b) => order(a.key) - order(b.key) || a.label.localeCompare(b.label));
-  }, [visible, group, locations]);
+  }, [visible, group, locations, members]);
 
   return (
     <>
@@ -94,16 +109,38 @@ export function InventoryPage() {
           </Chip>
         ))}
       </div>
+      {(hasOwners || hasRoutines) && (
+        <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+          {hasOwners &&
+            tables.members.map((m) => (
+              <Chip key={m.id} active={owner === m.id} onClick={() => setOwner(owner === m.id ? '' : m.id)}>
+                <Avatar member={m} size={16} /> {m.name}
+              </Chip>
+            ))}
+          {hasRoutines && (
+            <>
+              <Chip active={routine === 'am'} onClick={() => setRoutine(routine === 'am' ? '' : 'am')}>
+                <Sun size={14} /> AM routine
+              </Chip>
+              <Chip active={routine === 'pm'} onClick={() => setRoutine(routine === 'pm' ? '' : 'pm')}>
+                <Moon size={14} /> PM routine
+              </Chip>
+            </>
+          )}
+        </div>
+      )}
       <div className="mb-2">
         <Segmented
           value={group}
           onChange={setGroup}
           options={[
-            { value: 'category', label: 'By category' },
-            { value: 'location', label: 'By location' },
+            { value: 'category', label: 'Category' },
+            { value: 'location', label: 'Location' },
+            { value: 'owner', label: 'Who' },
           ]}
         />
       </div>
+      <SwipeHint show={forecasts.length > 0} />
 
       {groups.length === 0 ? (
         <Card className="mt-4">
@@ -117,12 +154,42 @@ export function InventoryPage() {
             </h2>
             <Card className="divide-y divide-line overflow-hidden">
               {g.items.map((x) => (
-                <ItemRow key={x.item.id} {...x} location={group === 'category' ? locations.get(x.item.locationId ?? '') : undefined} />
+                <ItemRow
+                  key={x.item.id}
+                  {...x}
+                  location={group === 'category' ? locations.get(x.item.locationId ?? '') : undefined}
+                  owner={group !== 'owner' && x.item.ownerId ? members.get(x.item.ownerId) : undefined}
+                />
               ))}
             </Card>
           </section>
         ))
       )}
     </>
+  );
+}
+
+const HINT_KEY = 'rumah.swipeHintSeen';
+
+/** One-time tip explaining the swipe gestures. */
+function SwipeHint({ show }: { show: boolean }) {
+  const [seen, setSeen] = useState(() => localStorage.getItem(HINT_KEY) === '1');
+  if (!show || seen) return null;
+  return (
+    <div className="mt-3 flex items-center gap-2 rounded-xl bg-accent-soft px-3 py-2 text-xs text-accent">
+      <span className="flex-1">
+        Tip: swipe an item <b>right</b> to add it to the shopping list, or <b>left</b> to delete it (you can Undo).
+      </span>
+      <button
+        type="button"
+        className="shrink-0 font-semibold"
+        onClick={() => {
+          localStorage.setItem(HINT_KEY, '1');
+          setSeen(true);
+        }}
+      >
+        Got it
+      </button>
+    </div>
   );
 }

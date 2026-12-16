@@ -1,0 +1,78 @@
+// Item photos. In Sheets mode they're uploaded to a "Rumah Photos" folder in
+// the Sheet owner's Google Drive (through Apps Script), so the whole
+// household sees them; the item stores the image URL. On a device-only
+// setup a small JPEG is stored directly on the item.
+import { useSyncExternalStore } from 'react';
+import { appStore } from '@/app/state';
+import { api } from './api';
+import { startJob } from './jobs';
+
+/** Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix. */
+export async function prepareImage(file: Blob, maxSide = 1600, quality = 0.82): Promise<{ data: string; mime: string }> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const url = canvas.toDataURL('image/jpeg', quality);
+  return { data: url.split(',')[1]!, mime: 'image/jpeg' };
+}
+
+// Photos still uploading, shown straight away from memory: itemId -> data URL.
+let pending: Record<string, string> = {};
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+function setPending(itemId: string, url: string | null) {
+  const next = { ...pending };
+  if (url) next[itemId] = url;
+  else delete next[itemId];
+  pending = next;
+  emit();
+}
+
+/** Local preview of a photo that's still uploading, if any. */
+export function usePendingPhoto(itemId: string | undefined): string | undefined {
+  const map = useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => pending,
+  );
+  return itemId ? map[itemId] : undefined;
+}
+
+/**
+ * Attach a photo to an item. Returns immediately; in Sheets mode the upload
+ * runs as a background job and the item's imageUrl is set when it finishes.
+ */
+export async function attachPhoto(itemId: string, itemName: string, file: Blob): Promise<void> {
+  const { config } = appStore.getState();
+  if (config.mode !== 'sheets' || !config.url) {
+    const small = await prepareImage(file, 480, 0.72);
+    appStore.commit([{ t: 'upsert', table: 'items', row: { id: itemId, imageUrl: `data:${small.mime};base64,${small.data}` } }]);
+    return;
+  }
+  const img = await prepareImage(file, 900, 0.8);
+  setPending(itemId, `data:${img.mime};base64,${img.data}`);
+  const cfg = { url: config.url, passcode: config.passcode };
+  startJob({
+    label: `Uploading photo of ${itemName}`,
+    work: () => api.uploadPhoto(cfg, img.data, img.mime, itemName),
+    onSuccess: (res) => {
+      appStore.commit([{ t: 'upsert', table: 'items', row: { id: itemId, imageUrl: res.url } }]);
+      // Keep the local preview a moment so the swap to the Drive copy isn't a flash of empty.
+      setTimeout(() => setPending(itemId, null), 4000);
+    },
+    onError: () => setPending(itemId, null),
+    doneLabel: () => `Photo of ${itemName} saved`,
+  });
+}
+
+export function removePhoto(itemId: string) {
+  setPending(itemId, null);
+  appStore.commit([{ t: 'upsert', table: 'items', row: { id: itemId, imageUrl: '' } }]);
+}

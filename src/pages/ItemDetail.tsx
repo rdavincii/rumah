@@ -5,13 +5,13 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { ItemThumb, QuickActions, StatusBadge } from '@/components/ItemCard';
-import { Avatar, Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
+import { Avatar, Badge, Button, Card, Empty, IconButton, ProgressBar, SectionTitle } from '@/components/ui';
 import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
 import { fmtQty, rm } from '@/lib/format';
-import { daysLeftLabel, suggestedBuyQty } from '@/lib/predict';
+import { ROUTINE_LABEL, daysLeftLabel, suggestedBuyQty } from '@/lib/predict';
 import type { EventType } from '@/lib/types';
 
 const EVENT_LABEL: Record<EventType, string> = {
@@ -20,6 +20,7 @@ const EVENT_LABEL: Record<EventType, string> = {
   bought: 'Bought',
   adjusted: 'Stock count',
   expired: 'Thrown away',
+  opened: 'Opened a new one',
 };
 
 function rateLabel(rate: number, unit: string): string {
@@ -40,6 +41,7 @@ export function ItemDetailPage() {
   const forecasts = useForecasts();
   const entry = forecasts.find((x) => x.item.id === id);
   const [showAll, setShowAll] = useState(false);
+  const [zoom, setZoom] = useState(false);
 
   const events = useMemo(
     () => tables.events.filter((e) => e.itemId === id).sort((a, b) => b.at.localeCompare(a.at)),
@@ -75,6 +77,8 @@ export function ItemDetailPage() {
   const avgPrice = purchases.length ? purchases.reduce((s, p) => s + p.unitPrice, 0) / purchases.length : null;
   const onList = tables.shopping.some((s) => s.itemId === item.id);
   const priceData = purchases.map((p) => ({ date: formatDate(p.date), price: p.unitPrice }));
+  const duration = f.mode === 'duration';
+  const owner = item.ownerId ? members.get(item.ownerId) : undefined;
 
   return (
     <>
@@ -88,14 +92,26 @@ export function ItemDetailPage() {
       </div>
 
       <div className="mt-2 flex items-center gap-4">
-        <ItemThumb item={item} size={72} />
+        <button type="button" onClick={() => item.imageUrl && setZoom(true)} className="shrink-0" aria-label="View photo">
+          <ItemThumb item={item} size={72} />
+        </button>
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold leading-tight tracking-tight">{item.name}</h1>
-          <p className="mt-1 text-sm text-ink-3">
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-3">
             {[item.brand, cat.label, locations.get(item.locationId ?? '')].filter(Boolean).join(' · ')}
+            {owner && (
+              <span className="inline-flex items-center gap-1">
+                · <Avatar member={owner} size={16} /> {owner.name}
+              </span>
+            )}
           </p>
         </div>
       </div>
+      {zoom && item.imageUrl && (
+        <div className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6" onClick={() => setZoom(false)}>
+          <img src={item.imageUrl} alt={item.name} referrerPolicy="no-referrer" className="max-h-full max-w-full rounded-2xl bg-white object-contain" />
+        </div>
+      )}
 
       <Card className="mt-5 p-4">
         <div className="mb-4 flex items-end justify-between">
@@ -110,7 +126,22 @@ export function ItemDetailPage() {
             <span className="text-sm text-ink-2">{daysLeftLabel(f)}</span>
           </div>
         </div>
-        <QuickActions item={item} />
+        {duration && item.qty > 0 && (
+          <div className="mb-4">
+            {item.openedAt ? (
+              <>
+                <div className="mb-1 flex justify-between text-xs text-ink-3">
+                  <span>Opened {formatDate(item.openedAt)} ({Math.floor(f.unit?.openedDays ?? 0)} days ago)</span>
+                  {f.unit?.daysPerUnit && <span>lasts ~{Math.round(f.unit.daysPerUnit)} days</span>}
+                </div>
+                <ProgressBar value={1 - (f.unit?.progress ?? 0)} tone={f.status === 'low' ? 'warn' : 'accent'} />
+              </>
+            ) : (
+              <p className="text-xs text-ink-3">Not opened yet. Tap “Open new” when you start using it.</p>
+            )}
+          </div>
+        )}
+        <QuickActions item={item} f={f} />
         <div className="mt-3 flex flex-wrap gap-2">
           {!onList && (
             <Button
@@ -146,7 +177,31 @@ export function ItemDetailPage() {
 
       <SectionTitle>Forecast</SectionTitle>
       <Card className="grid grid-cols-2 gap-px overflow-hidden bg-line">
-        <Stat label="Usage" value={f.ratePerDay ? rateLabel(f.ratePerDay, item.unit) : 'Not enough data'} hint={f.rateSource === 'estimate' ? 'from your estimate' : f.rateSource === 'blend' ? 'learning from usage' : f.rateSource === 'history' ? 'from usage history' : 'Tap Used / Finished to learn'} />
+        {duration ? (
+          <>
+            <Stat
+              label="One lasts"
+              value={f.unit?.daysPerUnit ? `~${Math.round(f.unit.daysPerUnit)} days` : 'Not known yet'}
+              hint={
+                f.rateSource === 'history'
+                  ? `average of ${Math.min(5, f.unit?.lifespans.length ?? 0)} finished`
+                  : f.rateSource === 'blend'
+                    ? 'learning from 1 finished'
+                    : f.rateSource === 'estimate'
+                      ? 'from your estimate'
+                      : 'set “lasts about” or finish one'
+              }
+            />
+            <Stat label="Routine" value={item.routine ? ROUTINE_LABEL[item.routine] : '–'} hint={item.usesPerUnit ? `${item.usesPerUnit} uses per ${item.unit}` : undefined} />
+            <Stat
+              label="Use within"
+              value={f.openExpiry ? formatDate(f.openExpiry, true) : item.paoMonths ? `${item.paoMonths}M after opening` : '–'}
+              hint={f.openExpiry ? relativeDays(f.openExpiry) : undefined}
+            />
+          </>
+        ) : (
+          <Stat label="Usage" value={f.ratePerDay ? rateLabel(f.ratePerDay, item.unit) : 'Not enough data'} hint={f.rateSource === 'estimate' ? 'from your estimate' : f.rateSource === 'blend' ? 'learning from usage' : f.rateSource === 'history' ? 'from usage history' : 'Tap Used / Finished to learn'} />
+        )}
         <Stat label="Runs out" value={f.runOutDate ? formatDate(f.runOutDate) : '–'} hint={f.runOutDate ? relativeDays(f.runOutDate) : undefined} />
         <Stat label="Buy by" value={f.buyBy ? formatDate(f.buyBy) : '–'} hint={f.buyBy ? relativeDays(f.buyBy) : undefined} />
         <Stat label="Expiry" value={item.expiryDate ? formatDate(item.expiryDate, true) : '–'} hint={item.expiryDate ? relativeDays(item.expiryDate) : undefined} />
@@ -155,6 +210,19 @@ export function ItemDetailPage() {
         <Stat label="Avg price" value={avgPrice != null ? rm(avgPrice) : '–'} hint={`per ${item.unit}`} />
         <Stat label="Total spent" value={rm(totalSpent)} hint="all time" />
       </Card>
+
+      {duration && (f.unit?.lifespans.length ?? 0) > 0 && (
+        <>
+          <SectionTitle>How long each lasted</SectionTitle>
+          <Card className="flex flex-wrap gap-2 p-3.5">
+            {f.unit!.lifespans.map((d, i) => (
+              <Badge key={i} tone="neutral">
+                #{i + 1}: {Math.round(d)} days
+              </Badge>
+            ))}
+          </Card>
+        </>
+      )}
 
       {priceData.length >= 2 && (
         <>
@@ -185,10 +253,10 @@ export function ItemDetailPage() {
             <div className="min-w-0 flex-1">
               <p className="text-sm">
                 <span className="font-medium">{EVENT_LABEL[e.type]}</span>{' '}
-                <span className="text-ink-2">
+                {e.type !== 'opened' && (<span className="text-ink-2">
                   {e.type === 'adjusted' ? (e.qty > 0 ? '+' : '') : e.type === 'bought' ? '+' : '−'}
                   {fmtQty(Math.abs(e.qty))} {item.unit}
-                </span>
+                </span>)}
               </p>
             </div>
             <span className="text-xs text-ink-3">{formatDate(e.at)}</span>

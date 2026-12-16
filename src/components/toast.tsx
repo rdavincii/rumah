@@ -42,7 +42,7 @@ export function Toaster() {
   );
   if (!t) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(140px+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4">
       <div
         key={t.id}
         role="status"

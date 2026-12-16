@@ -1,28 +1,21 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Loader2, Receipt as ReceiptIcon } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
+import { sheetsRef } from '@/app/sheets';
 import { api } from '@/lib/api';
 import { buyItem } from '@/lib/actions';
 import { isoDate } from '@/lib/dates';
 import { rm } from '@/lib/format';
+import { dismissJob, startJob, useJob } from '@/lib/jobs';
 import { newId, round } from '@/lib/ops';
+import { prepareImage } from '@/lib/photos';
 import { guessCategory, matchItem, type ParsedReceipt } from '@/lib/receipt';
 import type { Item, Op } from '@/lib/types';
 import { Button, Field, Input, NumberInput, Select, Sheet } from './ui';
 import { StoreInput } from './BuySheet';
 import { toast } from './toast';
 
-/** Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix. */
-export async function prepareImage(file: File, maxSide = 1600): Promise<{ data: string; mime: string }> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const url = canvas.toDataURL('image/jpeg', 0.82);
-  return { data: url.split(',')[1]!, mime: 'image/jpeg' };
-}
+export { prepareImage };
 
 interface Line {
   key: string;
@@ -33,11 +26,14 @@ interface Line {
   target: string;
 }
 
-export function ReceiptSheet({ onClose }: { onClose: () => void }) {
+export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?: ParsedReceipt }) {
   const { tables, config } = useApp();
   const me = useMe();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const job = useJob(jobId);
+  const busy = job?.status === 'running';
+  const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [store, setStore] = useState('');
@@ -50,17 +46,43 @@ export function ReceiptSheet({ onClose }: { onClose: () => void }) {
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
-    setBusy(true);
     try {
       const img = await prepareImage(file);
-      const res = await api.parseReceipt({ url: config.url, passcode: config.passcode }, img.data, img.mime);
-      applyParsed(res.receipt);
+      const cfg = { url: config.url, passcode: config.passcode };
+      setJobId(
+        startJob<ParsedReceipt>({
+          label: 'Reading receipt',
+          work: async () => (await api.parseReceipt(cfg, img.data, img.mime)).receipt,
+          doneLabel: (r) => `Receipt ready: ${r.items?.length ?? 0} items${r.store ? ` from ${r.store}` : ''}`,
+          // Only used if this sheet was closed while Gemini was reading.
+          review: (r) => sheetsRef.current?.openReceipt({ parsed: r }),
+        }),
+      );
     } catch (e) {
-      setError((e as Error).message || 'Could not read the receipt.');
-    } finally {
-      setBusy(false);
+      setError((e as Error).message || 'Could not read the photo.');
     }
   };
+
+  // Sheet still open when the job finishes: show the result here.
+  useEffect(() => {
+    if (!job || !jobId) return;
+    if (job.status === 'done') {
+      applyParsed(job.result as ParsedReceipt);
+      dismissJob(jobId);
+      setJobId(null);
+    } else if (job.status === 'error') {
+      setError(job.error || 'Could not read the receipt.');
+      dismissJob(jobId);
+      setJobId(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.status]);
+
+  useEffect(() => {
+    if (!busy || !job) return;
+    const t = setInterval(() => setElapsed(Math.round((Date.now() - job.startedAt) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [busy, job]);
 
   const applyParsed = (r: ParsedReceipt) => {
     setStore(r.store ?? '');
@@ -80,6 +102,12 @@ export function ReceiptSheet({ onClose }: { onClose: () => void }) {
       }),
     );
   };
+
+  // Opened from the job tray with a finished result.
+  useEffect(() => {
+    if (parsed) applyParsed(parsed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const update = (key: string, patch: Partial<Line>) =>
     setLines((ls) => ls?.map((l) => (l.key === key ? { ...l, ...patch } : l)) ?? null);
@@ -187,8 +215,18 @@ export function ReceiptSheet({ onClose }: { onClose: () => void }) {
               )}
               <Button variant="primary" size="lg" className="mt-5 w-full" disabled={busy} onClick={() => fileRef.current?.click()}>
                 {busy ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
-                {busy ? 'Reading receipt…' : 'Take or choose photo'}
+                {busy ? `Reading receipt… ${elapsed} s` : 'Take or choose photo'}
               </Button>
+              {busy && (
+                <>
+                  <p className="mx-auto mt-3 max-w-xs text-xs text-ink-3">
+                    You can close this and keep using Rumah. A <b>Review</b> button appears at the bottom when it&apos;s ready.
+                  </p>
+                  <Button variant="ghost" size="sm" className="mt-2" onClick={onClose}>
+                    Continue in background
+                  </Button>
+                </>
+              )}
             </>
           )}
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}

@@ -1,23 +1,31 @@
-import { useState } from 'react';
-import { Archive, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Archive, Camera, ImageOff, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { commit, useApp, useMe } from '@/app/state';
-import { adjustItem } from '@/lib/actions';
+import type { ItemDraft } from '@/app/sheets';
+import { adjustItem, deleteItemOps } from '@/lib/actions';
 import { CATEGORIES } from '@/lib/categories';
+import { isoDate } from '@/lib/dates';
 import { newId } from '@/lib/ops';
-import type { Category, Item, Op } from '@/lib/types';
-import { Button, Field, Input, NumberInput, Select, Sheet } from './ui';
+import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
+import { isDurationItem } from '@/lib/predict';
+import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
+import { Button, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
 import { StoreInput } from './BuySheet';
 import { toast } from './toast';
 
 const UNITS = ['pcs', 'pack', 'bottle', 'box', 'can', 'jar', 'tube', 'roll', 'kg', 'g', 'L', 'ml', 'egg', 'loaf', 'piece', 'stick', 'tub'];
+const PAO_OPTIONS = [3, 6, 9, 12, 18, 24, 36];
+/** Categories where "days in use" tracking is offered up front. */
+const PERSONAL: Category[] = ['skincare', 'bath', 'toiletries'];
 
-export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; draft?: Partial<Item>; onClose: () => void }) {
+export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; draft?: ItemDraft; onClose: () => void }) {
   const { tables } = useApp();
   const me = useMe();
   const navigate = useNavigate();
   const existing = itemId ? tables.items.find((i) => i.id === itemId) : undefined;
-  const base: Partial<Item> = existing ?? { category: 'pantry', unit: 'pcs', qty: 1, lowThreshold: 0, useStep: 1, ...draft };
+  const { photo: draftPhoto, ...draftFields } = draft ?? {};
+  const base: Partial<Item> = existing ?? { category: 'pantry', unit: 'pcs', qty: 1, lowThreshold: 0, useStep: 1, ...draftFields };
 
   const [name, setName] = useState(base.name ?? '');
   const [brand, setBrand] = useState(base.brand ?? '');
@@ -35,9 +43,34 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const [price, setPrice] = useState<number | undefined>(base.defaultPrice);
   const [notes, setNotes] = useState(base.notes ?? '');
   const [more, setMore] = useState(!!existing);
+  const [ownerId, setOwnerId] = useState(base.ownerId ?? '');
+  // Skincare-style tracking
+  const [usageMode, setUsageMode] = useState<UsageMode>(isDurationItem(base as Item) ? 'duration' : 'count');
+  const [modeTouched, setModeTouched] = useState(!!base.usageMode);
+  const [openedOn, setOpenedOn] = useState(base.openedAt ? isoDate(base.openedAt) : existing ? '' : isoDate());
+  const [pao, setPao] = useState<number | undefined>(base.paoMonths);
+  const [routine, setRoutine] = useState<Routine | ''>(base.routine ?? '');
+  const [usesPerUnit, setUsesPerUnit] = useState<number | undefined>(base.usesPerUnit);
+  // Photo: a new one waiting to be saved, or the current URL (cleared = removed).
+  const [photo, setPhoto] = useState<Blob | null>(draftPhoto ?? null);
+  const [imageUrl, setImageUrl] = useState(base.imageUrl ?? '');
+  const pendingUpload = usePendingPhoto(existing?.id);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const photoPreview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
+  useEffect(() => () => void (photoPreview && URL.revokeObjectURL(photoPreview)), [photoPreview]);
+  const shownImage = photoPreview ?? pendingUpload ?? imageUrl;
+
+  // Picking a personal-care category switches to "days in use" unless the user chose otherwise.
+  const pickCategory = (c: Category) => {
+    setCategory(c);
+    if (!modeTouched) setUsageMode(c === 'skincare' ? 'duration' : 'count');
+  };
+  const duration = usageMode === 'duration';
+  const showPersonal = duration || PERSONAL.includes(category);
 
   const save = () => {
     if (!name.trim()) return;
+    const openedAt = duration && openedOn ? openedIso(openedOn, base.openedAt) : '';
     const fields = {
       name: name.trim(),
       brand: brand.trim(),
@@ -53,25 +86,39 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       defaultStore: store.trim(),
       defaultPrice: price ?? '',
       notes: notes.trim(),
-      imageUrl: base.imageUrl ?? '',
+      imageUrl: photo ? base.imageUrl ?? '' : imageUrl,
+      ownerId,
+      // Only stored when it differs from the category default, so changing category later still works.
+      usageMode: modeTouched ? usageMode : '',
+      openedAt,
+      paoMonths: duration ? pao ?? '' : '',
+      routine: duration ? routine : '',
+      usesPerUnit: duration ? usesPerUnit ?? '' : '',
     };
     const ops: Op[] = [];
+    const ctx = { memberId: me?.id };
+    let id: string;
     if (existing) {
-      ops.push({ t: 'upsert', table: 'items', row: { id: existing.id, ...fields } });
-      if (qty !== undefined && qty !== existing.qty) ops.push(...adjustItem(existing, qty, { memberId: me?.id }));
+      id = existing.id;
+      ops.push({ t: 'upsert', table: 'items', row: { id, ...fields } });
+      if (qty !== undefined && qty !== existing.qty) ops.push(...adjustItem(existing, qty, ctx));
+      if (openedAt && openedAt !== existing.openedAt) ops.push(...openedEventOps(id, openedAt, existing.openedAt, tables.events, me?.id));
       commit(ops);
       toast(`Saved ${fields.name}`);
     } else {
-      const id = newId();
+      id = newId();
       const now = new Date().toISOString();
       ops.push({ t: 'upsert', table: 'items', row: { id, ...fields, qty: qty ?? 0, createdAt: now } });
       if ((qty ?? 0) > 0) {
         // Starting stock counts as the first "bought" so the usage rate has a start point.
         ops.push({ t: 'upsert', table: 'events', row: { id: newId(), itemId: id, type: 'bought', qty: qty ?? 0, memberId: me?.id, at: now } });
+        if (openedAt) ops.push({ t: 'upsert', table: 'events', row: { id: newId(), itemId: id, type: 'opened', qty: 0, memberId: me?.id, at: openedAt } });
       }
       commit(ops);
       toast(`Added ${fields.name}`);
     }
+    if (photo) void attachPhoto(id, fields.name, photo).catch((e: Error) => toast(`Photo not saved: ${e.message}`));
+    else if (existing?.imageUrl && !imageUrl) removePhoto(id);
     onClose();
   };
 
@@ -86,10 +133,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const remove = () => {
     if (!existing) return;
     if (!confirm(`Delete "${existing.name}" and all its history? Purchases stay in spending.`)) return;
-    const ops: Op[] = [{ t: 'delete', table: 'items', id: existing.id }];
-    for (const e of tables.events) if (e.itemId === existing.id) ops.push({ t: 'delete', table: 'events', id: e.id });
-    for (const s of tables.shopping) if (s.itemId === existing.id) ops.push({ t: 'delete', table: 'shopping', id: s.id });
-    commit(ops);
+    commit(deleteItemOps(existing, tables));
     toast(`Deleted ${existing.name}`);
     onClose();
     navigate('/inventory');
@@ -114,18 +158,54 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         </Button>
       }
     >
-      {base.imageUrl && (
-        <img src={base.imageUrl} alt="" className="mx-auto mb-3 h-24 w-24 rounded-xl bg-white object-contain" />
-      )}
+      <input
+        ref={photoRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) setPhoto(f);
+          e.target.value = '';
+        }}
+      />
+      <div className="mb-4 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => photoRef.current?.click()}
+          className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-line bg-muted text-ink-3"
+          aria-label={shownImage ? 'Change photo' : 'Add photo'}
+        >
+          {shownImage ? <img src={shownImage} alt="" className="h-full w-full bg-white object-contain" /> : <Camera size={24} />}
+        </button>
+        <div className="flex flex-col items-start gap-1">
+          <Button size="sm" variant="ghost" onClick={() => photoRef.current?.click()}>
+            <Camera size={15} /> {shownImage ? 'Change photo' : 'Add photo'}
+          </Button>
+          {shownImage && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setPhoto(null);
+                setImageUrl('');
+              }}
+            >
+              <ImageOff size={15} /> Remove
+            </Button>
+          )}
+        </div>
+      </div>
+
       <Field label="Name">
-        <Input autoFocus={!existing} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Dishwashing liquid" />
+        <Input autoFocus={!existing && !draft} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Dishwashing liquid" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Brand">
           <Input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Optional" />
         </Field>
         <Field label="Category">
-          <Select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
+          <Select value={category} onChange={(e) => pickCategory(e.target.value as Category)}>
             {CATEGORIES.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.label}
@@ -134,20 +214,32 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           </Select>
         </Field>
       </div>
-      <Field label="Location">
-        <Select
-          value={locationId}
-          onChange={(e) => (e.target.value === '__new' ? addLocation() : setLocationId(e.target.value))}
-        >
-          <option value="">Not set</option>
-          {tables.locations.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-          <option value="__new">+ New location…</option>
-        </Select>
-      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Location">
+          <Select
+            value={locationId}
+            onChange={(e) => (e.target.value === '__new' ? addLocation() : setLocationId(e.target.value))}
+          >
+            <option value="">Not set</option>
+            {tables.locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+            <option value="__new">+ New location…</option>
+          </Select>
+        </Field>
+        <Field label="Used by">
+          <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
+            <option value="">Everyone</option>
+            {tables.members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
       <div className="grid grid-cols-3 gap-3">
         <Field label={existing ? 'In stock' : 'Have now'}>
           <NumberInput value={qty} onChange={setQty} min={0} />
@@ -164,9 +256,71 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           <NumberInput value={low} onChange={setLow} min={0} />
         </Field>
       </div>
-      <Field label="Expiry date" hint="For food and anything with a use-by date.">
+      <Field label="Expiry date" hint="Printed use-by date, if any.">
         <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
       </Field>
+
+      {showPersonal && (
+        <div className="mb-4 rounded-2xl border border-line p-3">
+          <p className="mb-2 text-sm font-medium">How do you track it?</p>
+          <Segmented
+            value={usageMode}
+            onChange={(m) => {
+              setUsageMode(m);
+              setModeTouched(true);
+            }}
+            options={[
+              { value: 'duration', label: 'Days in use' },
+              { value: 'count', label: 'Tap "Used"' },
+            ]}
+          />
+          <p className="mt-2 text-xs text-ink-3">
+            {duration
+              ? 'Nothing to tap every day. Mark it opened when you start a new one and finished when it runs out; Rumah learns how long one lasts and when to buy the next.'
+              : 'Tap "Used" each time you use some.'}
+          </p>
+          {duration && (
+            <div className="mt-3">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Opened on" hint={openedOn ? undefined : 'Not opened yet'}>
+                  <Input type="date" value={openedOn} max={isoDate()} onChange={(e) => setOpenedOn(e.target.value)} />
+                </Field>
+                <Field label="Use within" hint="after opening (jar symbol)">
+                  <Select value={pao ?? ''} onChange={(e) => setPao(e.target.value ? Number(e.target.value) : undefined)}>
+                    <option value="">Not set</option>
+                    {PAO_OPTIONS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}M
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <div className="mb-3">
+                <span className="mb-1 block text-[13px] font-medium text-ink-2">Routine</span>
+                <Segmented
+                  value={routine || 'none'}
+                  onChange={(v) => setRoutine(v === 'none' ? '' : (v as Routine))}
+                  options={[
+                    { value: 'am', label: 'AM' },
+                    { value: 'pm', label: 'PM' },
+                    { value: 'both', label: 'AM + PM' },
+                    { value: 'none', label: 'Other' },
+                  ]}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="1 lasts about" hint="days, until Rumah learns">
+                  <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder="e.g. 60" />
+                </Field>
+                <Field label="Or uses per bottle" hint={routine ? 'pumps / applications' : 'needs a routine'}>
+                  <NumberInput value={usesPerUnit} onChange={setUsesPerUnit} min={0} placeholder="e.g. 120" />
+                </Field>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {!more ? (
         <button type="button" className="mb-2 text-sm font-medium text-accent" onClick={() => setMore(true)}>
@@ -174,14 +328,16 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         </button>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label='"Used" takes' hint={`${unit} per tap`}>
-              <NumberInput value={step} onChange={setStep} min={0} />
-            </Field>
-            <Field label="1 unit lasts about" hint="days (until real data)">
-              <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder="e.g. 30" />
-            </Field>
-          </div>
+          {!duration && (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label='"Used" takes' hint={`${unit} per tap`}>
+                <NumberInput value={step} onChange={setStep} min={0} />
+              </Field>
+              <Field label="1 unit lasts about" hint="days (until real data)">
+                <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder="e.g. 30" />
+              </Field>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Usual price (RM)">
               <NumberInput value={price} onChange={setPrice} min={0} step={0.01} />
@@ -214,4 +370,21 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       )}
     </Sheet>
   );
+}
+
+/** Keep the original time if the date didn't change; otherwise use 9 am that day (or now, for today). */
+function openedIso(day: string, previous?: string): string {
+  if (previous && isoDate(previous) === day) return previous;
+  if (day === isoDate()) return new Date().toISOString();
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(y, m - 1, d, 9).toISOString();
+}
+
+/** Move the latest 'opened' event to the edited date, or record one if there isn't any. */
+function openedEventOps(itemId: string, at: string, previous: string | undefined, events: { id: string; itemId: string; type: string; at: string }[], memberId?: string): Op[] {
+  const last = events
+    .filter((e) => e.itemId === itemId && e.type === 'opened')
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  if (last && previous) return [{ t: 'upsert', table: 'events', row: { id: last.id, at } }];
+  return [{ t: 'upsert', table: 'events', row: { id: newId(), itemId, type: 'opened', qty: 0, memberId, at } }];
 }

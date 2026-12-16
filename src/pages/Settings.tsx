@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, Cloud, Download, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Bell, Check, Cloud, Copy, Download, Eraser, Pencil, Plus, RefreshCw, Send, Trash2, Upload } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
-import { Avatar, Button, Card, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Sheet } from '@/components/ui';
-import { toast } from '@/components/toast';
-import { api } from '@/lib/api';
+import { Avatar, Button, Card, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select, Sheet } from '@/components/ui';
+import { commitWithUndo, toast } from '@/components/toast';
+import { api, type NotifySettings } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
 import { newId, normalizeTables, tablesToOps } from '@/lib/ops';
-import { buildSampleData, memberColor } from '@/lib/seed';
+import { buildSampleData, memberColor, sampleDataOps } from '@/lib/seed';
 import type { Tables } from '@/lib/types';
 
 type Theme = 'light' | 'dark' | 'system';
@@ -101,6 +101,18 @@ export function SettingsPage() {
     sample.members = [];
     commit(tablesToOps(sample));
     toast('Sample data added');
+  };
+
+  const sample = useMemo(() => sampleDataOps(tables), [tables]);
+  const removeSample = () => {
+    const parts = [
+      sample.items && `${sample.items} items`,
+      sample.chores && `${sample.chores} chores`,
+      sample.purchases && `${sample.purchases} purchases`,
+      sample.shopping && `${sample.shopping} shopping list entries`,
+    ].filter(Boolean);
+    if (!confirm(`Remove the sample data (${parts.join(', ')}) and their history? Your own items, people and locations stay.`)) return;
+    commitWithUndo(sample.ops, 'Sample data removed');
   };
 
   const reset = async () => {
@@ -197,6 +209,9 @@ export function SettingsPage() {
         </Field>
       </Card>
 
+      <SectionTitle>Notifications</SectionTitle>
+      <NotificationsCard />
+
       <SectionTitle>Data</SectionTitle>
       <Card className="p-4">
         {config.mode === 'sheets' ? (
@@ -239,9 +254,15 @@ export function SettingsPage() {
             <Upload size={15} /> Import backup
             <input type="file" accept="application/json" className="hidden" onChange={(e) => void importJson(e.target.files?.[0])} />
           </label>
-          <Button size="sm" variant="outline" onClick={addSample}>
-            <Plus size={15} /> Add sample data
-          </Button>
+          {sample.ops.length > 0 ? (
+            <Button size="sm" variant="danger" onClick={removeSample}>
+              <Eraser size={15} /> Remove sample data
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={addSample}>
+              <Plus size={15} /> Add sample data
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -343,5 +364,138 @@ function ConnectSheet({ onClose }: { onClose: () => void }) {
       </Field>
       {error && <p className="text-sm text-danger">{error}</p>}
     </Sheet>
+  );
+}
+
+/** Daily push reminders through the free ntfy app, sent by the Google Sheet. */
+function NotificationsCard() {
+  const { config } = useApp();
+  const [n, setN] = useState<NotifySettings | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const sheets = config.mode === 'sheets' && !!config.url;
+  const cfg = { url: config.url, passcode: config.passcode };
+
+  useEffect(() => {
+    if (!sheets) return;
+    api
+      .getNotify(cfg)
+      .then((r) => setN(r.notify))
+      .catch((e: Error) => setError(e.message.includes('Unknown action') ? 'Update Code.gs in your Sheet to use notifications (see README).' : e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheets, config.url]);
+
+  if (!sheets) {
+    return (
+      <Card className="p-4 text-sm text-ink-3">
+        Daily push reminders are sent by your Google Sheet, so they need a connected Sheet (see Data below).
+      </Card>
+    );
+  }
+
+  const save = async (patch: Partial<NotifySettings>, label = 'Saving…') => {
+    setBusy(label);
+    setError(null);
+    try {
+      const r = await api.setNotify(cfg, patch);
+      setN(r.notify);
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const test = async () => {
+    setBusy('Sending…');
+    setError(null);
+    try {
+      const r = await api.testNotify(cfg);
+      toast(r.sent ? 'Sent. Check your iPhone.' : 'Sent');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const copy = (t: string) => {
+    void navigator.clipboard?.writeText(t).then(() => toast('Copied'));
+  };
+
+  if (!n) {
+    return <Card className="p-4 text-sm text-ink-3">{error ?? 'Loading…'}</Card>;
+  }
+
+  return (
+    <Card className="p-4">
+      <div className="flex items-center gap-3">
+        <Bell size={18} className="text-accent" />
+        <div className="flex-1">
+          <p className="font-medium">Daily reminder</p>
+          <p className="text-xs text-ink-3">What to buy, what&apos;s expiring and chores due. Works even when Rumah is closed.</p>
+        </div>
+        <Toggle checked={n.enabled} disabled={!!busy} onChange={(v) => void save({ enabled: v })} />
+      </div>
+
+      {n.enabled && (
+        <div className="mt-4 space-y-3 border-t border-line pt-4 text-sm">
+          <Field label="Send at">
+            <Select value={n.hour} onChange={(e) => void save({ hour: Number(e.target.value) })} disabled={!!busy}>
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' })}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <ol className="list-decimal space-y-2 pl-5 text-ink-2">
+            <li>
+              Install{' '}
+              <a className="font-medium text-accent underline" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noreferrer">
+                ntfy
+              </a>{' '}
+              from the App Store (free) and allow notifications.
+            </li>
+            <li>
+              Tap <b>+</b> and subscribe to this topic (everyone in the household can):
+              <div className="mt-1.5 flex items-center gap-2">
+                <code className="flex-1 truncate rounded-lg bg-muted px-2.5 py-1.5 text-[13px]">{n.topic}</code>
+                <Button size="sm" variant="outline" onClick={() => copy(n.topic)}>
+                  <Copy size={14} /> Copy
+                </Button>
+              </div>
+            </li>
+            <li>
+              <Button size="sm" onClick={() => void test()} disabled={!!busy}>
+                <Send size={14} /> Send a test
+              </Button>
+            </li>
+          </ol>
+          <p className="text-xs text-ink-3">
+            The topic name works like a password: anyone who knows it can read the reminders. Nothing is sent on days with nothing due.
+          </p>
+        </div>
+      )}
+      {busy && <p className="mt-2 text-xs text-ink-3">{busy}</p>}
+      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+    </Card>
+  );
+}
+
+function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${checked ? 'bg-accent' : 'bg-line'}`}
+    >
+      <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
+    </button>
   );
 }

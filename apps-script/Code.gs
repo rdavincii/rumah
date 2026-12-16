@@ -27,7 +27,7 @@ var HEADERS = {
   locations: ['id', 'name'],
   items: ['id', 'name', 'brand', 'category', 'locationId', 'unit', 'qty', 'lowThreshold', 'useStep', 'lifetimeDays',
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
-    'archived', 'createdAt'],
+    'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
@@ -39,7 +39,7 @@ var HEADERS = {
 /** Columns stored as numbers / booleans. Everything else is forced to plain text so
  *  Sheets never turns dates, ids or barcodes into Date objects or scientific notation. */
 var NUMERIC = ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'unitPrice', 'total',
-  'itemCount', 'frequencyDays'];
+  'itemCount', 'frequencyDays', 'paoMonths', 'usesPerUnit'];
 var BOOLEAN = ['archived', 'checked', 'rotate'];
 
 // ---------------------------------------------------------------- HTTP
@@ -77,6 +77,17 @@ function doPost(e) {
         return json_({ ok: true, receipt: parseReceipt_(body.image, body.mimeType) });
       case 'identifyProduct':
         return json_({ ok: true, product: identifyProduct_(body.image, body.mimeType) });
+      case 'uploadPhoto':
+        return json_(Object.assign({ ok: true }, uploadPhoto_(body.image, body.mimeType, body.name)));
+      case 'getNotify':
+        return json_({ ok: true, notify: notifySettings_() });
+      case 'setNotify':
+        return json_({ ok: true, notify: setNotify_(body.notify || {}) });
+      case 'testNotify':
+        return json_({ ok: true, sent: sendReminders_(true) });
+      case 'saveForecast':
+        saveForecast_(body.rows || []);
+        return json_({ ok: true });
       default:
         return json_({ ok: false, error: 'Unknown action: ' + body.action });
     }
@@ -467,6 +478,200 @@ function checkGemini() {
   } catch (e) {
     Logger.log('Test call failed after ' + ((Date.now() - t) / 1000).toFixed(1) + ' s: ' + e.message);
   }
+}
+
+// ---------------------------------------------------------------- Photos
+
+/** Save an item photo in the "Rumah Photos" Drive folder and return a viewable image URL. */
+function uploadPhoto_(imageBase64, mimeType, name) {
+  if (!imageBase64) throw new Error('No photo received.');
+  var folder = photoFolder_();
+  var safe = String(name || 'item').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60).trim() || 'item';
+  var blob = Utilities.newBlob(Utilities.base64Decode(imageBase64), mimeType || 'image/jpeg',
+    safe + ' ' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMdd-HHmmss') + '.jpg');
+  var file = folder.createFile(blob);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) {
+    // Some Workspace accounts block link sharing; the photo then only shows for people signed in with access.
+  }
+  return { fileId: file.getId(), url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w800' };
+}
+
+function photoFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('PHOTO_FOLDER_ID');
+  if (id) {
+    try {
+      return DriveApp.getFolderById(id);
+    } catch (e) {
+      // Folder deleted: make a new one.
+    }
+  }
+  var folder = DriveApp.createFolder('Rumah Photos');
+  props.setProperty('PHOTO_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+// ---------------------------------------------------------------- Notifications (ntfy)
+
+var FORECAST_SHEET = 'Forecast';
+var FORECAST_HEADERS = ['id', 'name', 'owner', 'buyBy', 'runOut', 'expiry', 'openExpiry', 'restock', 'status', 'onList'];
+
+function notifySettings_() {
+  var props = PropertiesService.getScriptProperties();
+  var topic = props.getProperty('NTFY_TOPIC');
+  if (!topic) {
+    // Random, hard-to-guess topic: on ntfy.sh anyone who knows the name can read it.
+    topic = 'rumah-' + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+    props.setProperty('NTFY_TOPIC', topic);
+  }
+  return {
+    topic: topic,
+    enabled: props.getProperty('NOTIFY_ENABLED') === 'true',
+    hour: Number(props.getProperty('NOTIFY_HOUR') || 8),
+    server: props.getProperty('NTFY_SERVER') || 'https://ntfy.sh',
+  };
+}
+
+function setNotify_(patch) {
+  var props = PropertiesService.getScriptProperties();
+  if (patch.enabled !== undefined) props.setProperty('NOTIFY_ENABLED', patch.enabled ? 'true' : 'false');
+  if (patch.hour !== undefined) props.setProperty('NOTIFY_HOUR', String(Math.max(0, Math.min(23, Math.round(Number(patch.hour) || 0)))));
+  if (patch.topic) props.setProperty('NTFY_TOPIC', String(patch.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64));
+  var s = notifySettings_();
+  installReminderTrigger_(s.enabled, s.hour);
+  return s;
+}
+
+function installReminderTrigger_(enabled, hour) {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'sendDailyReminders') ScriptApp.deleteTrigger(t);
+  });
+  if (!enabled) return;
+  ScriptApp.newTrigger('sendDailyReminders')
+    .timeBased()
+    .everyDays(1)
+    .atHour(hour)
+    .inTimezone(SpreadsheetApp.getActive().getSpreadsheetTimeZone())
+    .create();
+}
+
+/** Store the app's latest forecast so the daily trigger knows what's due (no need to recompute it here). */
+function saveForecast_(rows) {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(FORECAST_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(FORECAST_SHEET);
+    sh.hideSheet();
+  }
+  sh.clearContents();
+  var values = [FORECAST_HEADERS].concat(rows.slice(0, 2000).map(function (r) {
+    return FORECAST_HEADERS.map(function (k) {
+      var v = r[k];
+      return typeof v === 'boolean' ? (v ? 'TRUE' : '') : String(v == null ? '' : v);
+    });
+  }));
+  sh.getRange(1, 1, values.length, FORECAST_HEADERS.length).setNumberFormat('@').setValues(values);
+  PropertiesService.getScriptProperties().setProperty('FORECAST_AT', new Date().toISOString());
+}
+
+function readForecast_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(FORECAST_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var values = sh.getRange(1, 1, sh.getLastRow(), FORECAST_HEADERS.length).getDisplayValues();
+  return values.slice(1).map(function (row) {
+    var o = {};
+    FORECAST_HEADERS.forEach(function (k, i) { o[k] = row[i]; });
+    o.restock = o.restock === 'TRUE';
+    o.onList = o.onList === 'TRUE';
+    return o;
+  });
+}
+
+/** Time-trigger entry point (installed from the app's Settings > Notifications). */
+function sendDailyReminders() {
+  if (notifySettings_().enabled) sendReminders_(false);
+}
+
+/** Build today's reminder and push it. Returns a short description of what was sent ('' if nothing). */
+function sendReminders_(test) {
+  var tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  var day = function (offset) { return Utilities.formatDate(new Date(Date.now() + offset * 86400000), tz, 'yyyy-MM-dd'); };
+  var today = day(0);
+  var in3 = day(3);
+  var in14 = day(14);
+  var members = {};
+  readTable_('members').forEach(function (m) { members[m.id] = m.name; });
+  var who = function (id) { return id && members[id] ? ' (' + members[id] + ')' : ''; };
+  var short = function (iso) {
+    if (iso === today) return 'today';
+    if (iso === day(1)) return 'tomorrow';
+    return Utilities.formatDate(new Date(iso + 'T12:00:00Z'), 'UTC', 'd MMM');
+  };
+
+  var rows = readForecast_();
+  var buy = [];
+  var expiring = [];
+  rows.forEach(function (r) {
+    if (r.expiry && r.expiry <= in3) expiring.push(r.name + who(r.owner) + (r.expiry < today ? ' expired' : ' expires ' + short(r.expiry)));
+    else if (r.openExpiry && r.openExpiry <= in14) expiring.push(r.name + who(r.owner) + (r.openExpiry < today ? ' past its use-by after opening' : ' use by ' + short(r.openExpiry)));
+    if (r.restock || (r.buyBy && r.buyBy <= today)) {
+      buy.push(r.name + who(r.owner) + (r.status === 'out' ? ' (out)' : r.runOut && r.runOut >= today ? ' - runs out ' + short(r.runOut) : ''));
+    }
+  });
+
+  var chores = readTable_('chores').filter(function (c) {
+    return !(c.archived === true || c.archived === 'TRUE') && c.nextDue && String(c.nextDue).slice(0, 10) <= today;
+  }).map(function (c) {
+    return c.name + who(c.assigneeId) + (String(c.nextDue).slice(0, 10) < today ? ' (overdue)' : '');
+  });
+
+  var lines = [];
+  if (buy.length) lines.push('Buy: ' + buy.join(', '));
+  if (expiring.length) lines.push('Expiring: ' + expiring.join('; '));
+  if (chores.length) lines.push('Chores: ' + chores.join(', '));
+
+  var parts = [];
+  if (buy.length) parts.push(buy.length + ' to buy');
+  if (expiring.length) parts.push(expiring.length + ' expiring');
+  if (chores.length) parts.push(chores.length + (chores.length === 1 ? ' chore' : ' chores'));
+
+  if (!lines.length) {
+    if (!test) return '';
+    lines.push('Notifications are working. Nothing is due today.');
+  }
+  if (test && !rows.length) lines.push('(Open Rumah once so it can upload your forecast.)');
+  var title = (test ? 'Rumah test: ' : 'Rumah: ') + (parts.length ? parts.join(', ') : 'all good');
+  pushNtfy_(title, lines.join('\n'));
+  return title;
+}
+
+function pushNtfy_(title, message) {
+  var s = notifySettings_();
+  var headers = { Title: title.replace(/[^\x20-\x7E]/g, ''), Tags: 'house', Priority: 'default' };
+  var appUrl = prop_('APP_URL') || 'https://rdavincii.github.io/rumah/';
+  if (appUrl) headers.Click = appUrl;
+  var res = UrlFetchApp.fetch(s.server.replace(/\/+$/, '') + '/' + encodeURIComponent(s.topic), {
+    method: 'post',
+    contentType: 'text/plain; charset=utf-8',
+    payload: message,
+    headers: headers,
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() >= 300) throw new Error('ntfy error ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+}
+
+/**
+ * Run once from the editor after pasting a new version of this file, so
+ * Google asks for the new permissions (Drive for photos, triggers for
+ * daily reminders, external requests for ntfy/Gemini).
+ */
+function authorize() {
+  DriveApp.getRootFolder();
+  ScriptApp.getProjectTriggers();
+  UrlFetchApp.getRequest('https://ntfy.sh');
+  Logger.log('Permissions OK. Now Deploy > Manage deployments > Edit > Version: New version > Deploy.');
 }
 
 // ---------------------------------------------------------------- Setup & self-test

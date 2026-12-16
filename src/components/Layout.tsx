@@ -5,6 +5,8 @@ import { useApp, useForecasts } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { cx } from './ui';
 import { Toaster } from './toast';
+import { JobTray } from './JobTray';
+import { useForecastUpload } from '@/lib/reminders';
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -15,6 +17,7 @@ const NAV = [
 ];
 
 export function Layout() {
+  useForecastUpload();
   const { openScan } = useSheets();
   const forecasts = useForecasts();
   const { tables } = useApp();
@@ -59,6 +62,7 @@ export function Layout() {
           ))}
         </div>
       </nav>
+      <JobTray />
       <Toaster />
     </div>
   );

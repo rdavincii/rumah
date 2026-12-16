@@ -1,24 +1,29 @@
-import { CheckCheck, Minus, ShoppingCart } from 'lucide-react';
+import { CheckCheck, ListPlus, Minus, PackageOpen, ShoppingCart, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useMe, type ItemWithForecast } from '@/app/state';
+import { appStore, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { finishItem, consumeItem } from '@/lib/actions';
+import { addToShopping, deleteItemOps, finishItem, consumeItem, finishUnit, openItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { fmtQty } from '@/lib/format';
-import { daysLeftLabel, stockLevel, type Forecast } from '@/lib/predict';
-import type { Item } from '@/lib/types';
-import { Badge, Button, Card, ProgressBar, cx } from './ui';
-import { commitWithUndo } from './toast';
+import { usePendingPhoto } from '@/lib/photos';
+import { daysLeftLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
+import type { Item, Member } from '@/lib/types';
+import { Avatar, Badge, Button, Card, ProgressBar, cx } from './ui';
+import { SwipeRow } from './SwipeRow';
+import { commitWithUndo, toast } from './toast';
 
 export function ItemThumb({ item, size = 48 }: { item: Item; size?: number }) {
   const cat = categoryInfo(item.category);
   const Icon = cat.icon;
-  if (item.imageUrl) {
+  const pending = usePendingPhoto(item.id);
+  const src = pending ?? item.imageUrl;
+  if (src) {
     return (
       <img
-        src={item.imageUrl}
+        src={src}
         alt=""
         loading="lazy"
+        referrerPolicy="no-referrer"
         className="shrink-0 rounded-xl border border-line bg-white object-contain"
         style={{ width: size, height: size }}
       />
@@ -53,32 +58,59 @@ function barTone(f: Forecast): 'accent' | 'warn' | 'danger' {
 export function useQuickActions() {
   const me = useMe();
   const { openBuy } = useSheets();
+  const ctx = { memberId: me?.id };
   return {
     used: (item: Item) => {
       const step = item.useStep > 0 ? item.useStep : 1;
-      commitWithUndo(consumeItem(item, { memberId: me?.id }), `Used ${fmtQty(Math.min(step, item.qty))} ${item.unit} of ${item.name}`);
+      commitWithUndo(consumeItem(item, ctx), `Used ${fmtQty(Math.min(step, item.qty))} ${item.unit} of ${item.name}`);
     },
     finished: (item: Item) => {
       if (item.qty > (item.useStep || 1) && !confirm(`Mark all ${fmtQty(item.qty)} ${item.unit} of ${item.name} as finished?`)) return;
-      commitWithUndo(finishItem(item, { memberId: me?.id }), `${item.name} finished. Added to shopping.`);
+      commitWithUndo(finishItem(item, ctx), `${item.name} finished. Added to shopping.`);
+    },
+    /** Days-in-use items: start a new one. */
+    open: (item: Item) => commitWithUndo(openItem(item, ctx), `Opened a new ${item.name}`),
+    /** Days-in-use items: the one in use ran out (the next is opened automatically). */
+    finishOne: (item: Item) => {
+      const next = item.qty - 1 >= 1;
+      commitWithUndo(finishUnit(item, ctx), next ? `Finished one ${item.name}. Opened the next.` : `${item.name} finished.`);
     },
     bought: (item: Item) => openBuy(item.id),
   };
 }
 
-export function QuickActions({ item, compact }: { item: Item; compact?: boolean }) {
+export function QuickActions({ item, f, compact }: { item: Item; f?: Forecast; compact?: boolean }) {
   const q = useQuickActions();
   const out = item.qty <= 0;
   const low = out || item.qty <= item.lowThreshold;
+  const size = compact ? 'sm' : 'md';
+  if (f?.mode === 'duration') {
+    return (
+      <div className={cx('grid grid-cols-2 gap-2', compact && 'gap-1.5')} onClick={(e) => e.stopPropagation()}>
+        {item.openedAt || out ? (
+          <Button size={size} onClick={() => q.finishOne(item)} disabled={out}>
+            Finished one <CheckCheck size={15} />
+          </Button>
+        ) : (
+          <Button size={size} onClick={() => q.open(item)}>
+            Open new <PackageOpen size={15} />
+          </Button>
+        )}
+        <Button size={size} variant={low || f.needsRestock ? 'primary' : 'soft'} onClick={() => q.bought(item)}>
+          Bought <ShoppingCart size={15} />
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className={cx('grid grid-cols-3 gap-2', compact && 'gap-1.5')} onClick={(e) => e.stopPropagation()}>
-      <Button size={compact ? 'sm' : 'md'} onClick={() => q.used(item)} disabled={out}>
+      <Button size={size} onClick={() => q.used(item)} disabled={out}>
         Used <Minus size={15} />
       </Button>
-      <Button size={compact ? 'sm' : 'md'} onClick={() => q.finished(item)} disabled={out}>
+      <Button size={size} onClick={() => q.finished(item)} disabled={out}>
         Finished <CheckCheck size={15} />
       </Button>
-      <Button size={compact ? 'sm' : 'md'} variant={low ? 'primary' : 'soft'} onClick={() => q.bought(item)}>
+      <Button size={size} variant={low ? 'primary' : 'soft'} onClick={() => q.bought(item)}>
         Bought <ShoppingCart size={15} />
       </Button>
     </div>
@@ -105,51 +137,114 @@ export function ItemCard({ item, f }: ItemWithForecast) {
           </p>
         </div>
       </div>
-      <QuickActions item={item} />
+      <QuickActions item={item} f={f} />
     </Card>
   );
 }
 
-/** Compact list row used in Inventory. */
-export function ItemRow({ item, f, location }: ItemWithForecast & { location?: string }) {
+/** Add to shopping list (swipe right). */
+export function addItemToList(item: Item, f: Forecast, memberId?: string) {
+  const { tables } = appStore.getState();
+  if (tables.shopping.some((s) => s.itemId === item.id && !s.checked)) {
+    toast(`${item.name} is already on the shopping list`);
+    return;
+  }
+  const ops = addToShopping({ itemId: item.id, qty: suggestedBuyQty(item, f), store: item.defaultStore }, { memberId });
+  commitWithUndo(ops, `Added ${item.name} to shopping list`);
+}
+
+/** Delete with Undo (swipe left). */
+export function deleteItemWithUndo(item: Item) {
+  commitWithUndo(deleteItemOps(item, appStore.getState().tables), `Deleted ${item.name}`);
+}
+
+/** Compact list row used in Inventory. Swipe right = shopping list, swipe left = delete. */
+export function ItemRow({ item, f, location, owner }: ItemWithForecast & { location?: string; owner?: Member }) {
   const navigate = useNavigate();
+  const me = useMe();
   const q = useQuickActions();
+  const duration = f.mode === 'duration';
   return (
-    <div
-      className="flex cursor-pointer items-center gap-3 px-3.5 py-3 transition hover:bg-muted/50"
-      onClick={() => navigate(`/item/${item.id}`)}
+    <SwipeRow
+      right={{
+        label: 'Shopping list',
+        icon: <ListPlus size={18} />,
+        className: 'bg-accent text-accent-ink',
+        onTrigger: () => addItemToList(item, f, me?.id),
+      }}
+      left={{
+        label: 'Delete',
+        icon: <Trash2 size={18} />,
+        className: 'bg-danger text-white',
+        onTrigger: () => deleteItemWithUndo(item),
+      }}
     >
-      <ItemThumb item={item} size={42} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="truncate text-[15px] font-medium">{item.name}</p>
-          <StatusBadge f={f} />
+      <div
+        className="flex cursor-pointer items-center gap-3 px-3.5 py-3 transition hover:bg-muted/50"
+        onClick={() => navigate(`/item/${item.id}`)}
+      >
+        <ItemThumb item={item} size={42} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <p className="truncate text-[15px] font-medium">{item.name}</p>
+            <StatusBadge f={f} />
+          </div>
+          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-ink-3">
+            {owner && <Avatar member={owner} size={14} />}
+            <span className="truncate">
+              {fmtQty(item.qty)} {item.unit}
+              {duration && item.routine ? ` · ${item.routine === 'both' ? 'AM+PM' : item.routine.toUpperCase()}` : ''}
+              {f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
+              {location ? ` · ${location}` : ''}
+            </span>
+          </p>
         </div>
-        <p className="mt-0.5 truncate text-xs text-ink-3">
-          {fmtQty(item.qty)} {item.unit}
-          {f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
-          {location ? ` · ${location}` : ''}
-        </p>
+        <div className="flex shrink-0 gap-1" onClick={(e) => e.stopPropagation()}>
+          {duration ? (
+            item.openedAt || item.qty <= 0 ? (
+              <button
+                type="button"
+                aria-label={`Finished one ${item.name}`}
+                title="Finished one"
+                disabled={item.qty <= 0}
+                onClick={() => q.finishOne(item)}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30"
+              >
+                <CheckCheck size={16} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Open a new ${item.name}`}
+                title="Open new"
+                onClick={() => q.open(item)}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95"
+              >
+                <PackageOpen size={16} />
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              aria-label={`Used ${item.name}`}
+              disabled={item.qty <= 0}
+              onClick={() => q.used(item)}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30"
+            >
+              <Minus size={16} />
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`Bought ${item.name}`}
+            onClick={() => q.bought(item)}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-accent active:scale-95"
+          >
+            <ShoppingCart size={16} />
+          </button>
+        </div>
       </div>
-      <div className="flex shrink-0 gap-1" onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          aria-label={`Used ${item.name}`}
-          disabled={item.qty <= 0}
-          onClick={() => q.used(item)}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30"
-        >
-          <Minus size={16} />
-        </button>
-        <button
-          type="button"
-          aria-label={`Bought ${item.name}`}
-          onClick={() => q.bought(item)}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-accent active:scale-95"
-        >
-          <ShoppingCart size={16} />
-        </button>
-      </div>
-    </div>
+    </SwipeRow>
   );
 }
+

@@ -2,7 +2,7 @@
 // so predictions, spending charts and chore history have something to show.
 import { addDays, isoDate } from './dates';
 import { newId, round } from './ops';
-import type { Category, Chore, ChoreLog, Item, ItemEvent, Location, Member, Purchase, ShoppingEntry, Tables } from './types';
+import type { Category, Chore, ChoreLog, Item, ItemEvent, Location, Member, Op, Purchase, ShoppingEntry, Tables } from './types';
 
 const MEMBER_COLORS = ['#0f5e5c', '#c2410c', '#7c3aed', '#be185d', '#2563eb', '#4d7c0f'];
 
@@ -248,6 +248,44 @@ export function buildSampleData(members: Member[], now: Date = new Date(), histo
   ];
 
   return { members, locations, items, events, purchases, receipts: [], shopping, chores, choreLog };
+}
+
+const SAMPLE_SHOPPING = new Set(['Cili padi', 'Daun pandan']);
+
+export interface SampleSummary {
+  items: number;
+  chores: number;
+  purchases: number;
+  shopping: number;
+  ops: Op[];
+}
+
+/**
+ * Delete ops for everything that came from the sample data: sample items
+ * (matched by name + brand) with their history and purchases, sample chores
+ * with their log, and the sample shopping entries. Members, locations and
+ * anything you added yourself are kept.
+ */
+export function sampleDataOps(tables: Tables): SampleSummary {
+  const itemKeys = new Set(SPECS.map(([name, brand]) => `${name}|${brand}`));
+  const choreNames = new Set(CHORES.map(([name]) => name));
+  const items = tables.items.filter((i) => itemKeys.has(`${i.name}|${i.brand ?? ''}`));
+  const itemIds = new Set(items.map((i) => i.id));
+  const chores = tables.chores.filter((c) => choreNames.has(c.name));
+  const choreIds = new Set(chores.map((c) => c.id));
+  const purchases = tables.purchases.filter((p) => p.itemId && itemIds.has(p.itemId));
+  const shopping = tables.shopping.filter((s) => (s.itemId && itemIds.has(s.itemId)) || (!s.itemId && s.text && SAMPLE_SHOPPING.has(s.text)));
+
+  const del = (table: Op['table'], id: string): Op => ({ t: 'delete', table, id });
+  const ops: Op[] = [
+    ...tables.events.filter((e) => itemIds.has(e.itemId)).map((e) => del('events', e.id)),
+    ...purchases.map((p) => del('purchases', p.id)),
+    ...shopping.map((s) => del('shopping', s.id)),
+    ...items.map((i) => del('items', i.id)),
+    ...tables.choreLog.filter((l) => choreIds.has(l.choreId)).map((l) => del('choreLog', l.id)),
+    ...chores.map((c) => del('chores', c.id)),
+  ];
+  return { items: items.length, chores: chores.length, purchases: purchases.length, shopping: shopping.length, ops };
 }
 
 export function buildEmptyData(members: Member[]): Tables {

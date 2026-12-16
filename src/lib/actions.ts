@@ -1,9 +1,9 @@
-﻿// Domain actions: each returns the list of ops that records one user action.
+// Domain actions: each returns the list of ops that records one user action.
 // Pure - the caller commits them via the store. See tests/actions.test.ts.
 import { completeChore } from './chores';
 import { isoDate } from './dates';
 import { newId, round } from './ops';
-import type { Chore, Item, Member, Op, ShoppingEntry } from './types';
+import type { Chore, Item, Member, Op, ShoppingEntry, Tables } from './types';
 
 export interface Ctx {
   memberId?: string;
@@ -31,7 +31,7 @@ export function finishItem(item: Item, ctx: Ctx): Op[] {
       table: 'events',
       row: { id: newId(), itemId: item.id, type: 'finished', qty: round(Math.max(0, item.qty)), memberId: ctx.memberId, at: at(ctx) },
     },
-    { t: 'upsert', table: 'items', row: { id: item.id, qty: 0, expiryDate: '' } },
+    { t: 'upsert', table: 'items', row: { id: item.id, qty: 0, expiryDate: '', openedAt: '' } },
   ];
 }
 
@@ -94,7 +94,7 @@ export function adjustItem(item: Item, newQty: number, ctx: Ctx): Op[] {
 export function expireItem(item: Item, ctx: Ctx): Op[] {
   return [
     { t: 'upsert', table: 'events', row: { id: newId(), itemId: item.id, type: 'expired', qty: round(Math.max(0, item.qty)), memberId: ctx.memberId, at: at(ctx) } },
-    { t: 'upsert', table: 'items', row: { id: item.id, qty: 0, expiryDate: '' } },
+    { t: 'upsert', table: 'items', row: { id: item.id, qty: 0, expiryDate: '', openedAt: '' } },
   ];
 }
 
@@ -114,4 +114,43 @@ export function completeChoreOps(chore: Chore, members: Member[], ctx: Ctx): Op[
 
 export function addToShopping(entry: Omit<ShoppingEntry, 'id' | 'createdAt'>, ctx: Ctx): Op[] {
   return [{ t: 'upsert', table: 'shopping', row: { id: newId(), createdAt: at(ctx), addedBy: ctx.memberId, ...entry } }];
+}
+
+/** Start using a new unit (skincare): the "days in use" clock starts now. */
+export function openItem(item: Item, ctx: Ctx, when?: string): Op[] {
+  if (item.qty <= 0) return [];
+  const t = when ?? at(ctx);
+  return [
+    { t: 'upsert', table: 'events', row: { id: newId(), itemId: item.id, type: 'opened', qty: 0, memberId: ctx.memberId, at: t } },
+    { t: 'upsert', table: 'items', row: { id: item.id, openedAt: t } },
+  ];
+}
+
+/**
+ * Finished the unit in use (skincare). Records how long it lasted; if there
+ * are spares, the next one is opened straight away.
+ */
+export function finishUnit(item: Item, ctx: Ctx): Op[] {
+  const used = round(Math.min(1, Math.max(0, item.qty)));
+  if (used <= 0) return [];
+  const now = ctx.now ?? new Date();
+  const ops: Op[] = [
+    { t: 'upsert', table: 'events', row: { id: newId(), itemId: item.id, type: 'finished', qty: used, memberId: ctx.memberId, at: now.toISOString() } },
+    { t: 'inc', table: 'items', id: item.id, field: 'qty', delta: -used },
+  ];
+  if (item.qty - used >= 1) {
+    // 1 ms later so 'opened' always sorts after this 'finished'.
+    ops.push(...openItem({ ...item, qty: item.qty - used }, ctx, new Date(now.getTime() + 1).toISOString()));
+  } else {
+    ops.push({ t: 'upsert', table: 'items', row: { id: item.id, openedAt: '' } });
+  }
+  return ops;
+}
+
+/** Delete an item with its usage history and shopping-list entries. Purchases stay for spending. */
+export function deleteItemOps(item: Item, tables: Pick<Tables, 'events' | 'shopping'>): Op[] {
+  const ops: Op[] = [{ t: 'delete', table: 'items', id: item.id }];
+  for (const e of tables.events) if (e.itemId === item.id) ops.push({ t: 'delete', table: 'events', id: e.id });
+  for (const s of tables.shopping) if (s.itemId === item.id) ops.push({ t: 'delete', table: 'shopping', id: s.id });
+  return ops;
 }

@@ -1,5 +1,5 @@
 // Usage-rate and restock prediction. Pure functions, no I/O - see tests/predict.test.ts.
-import type { Item, ItemEvent } from './types';
+import type { Item, ItemEvent, Routine } from './types';
 import { DAY_MS, addDays, calendarDaysBetween, parseDate } from './dates';
 
 export type StockStatus = 'out' | 'low' | 'soon' | 'ok';
@@ -23,6 +23,18 @@ export interface Forecast {
   avgDaysBetweenPurchases: number | null;
   lastBought: string | null;
   lastUsed: string | null;
+  mode: 'count' | 'duration';
+  /** Duration mode: the unit currently in use. */
+  unit: {
+    openedDays: number | null;
+    daysPerUnit: number | null;
+    /** 0..1 how far through the current unit, by time. */
+    progress: number | null;
+    /** How long past units lasted (days, oldest first). */
+    lifespans: number[];
+  } | null;
+  /** End of the period-after-opening for the unit in use. */
+  openExpiry: Date | null;
 }
 
 export const HISTORY_WINDOW_DAYS = 180;
@@ -69,28 +81,53 @@ export function forecast(
   opts: { now?: Date; defaultBufferDays?: number } = {},
 ): Forecast {
   const now = opts.now ?? new Date();
-  const buffer = item.bufferDays ?? opts.defaultBufferDays ?? 2;
+  const duration = isDurationItem(item);
   const own = events.filter((e) => e.itemId === item.id);
-
-  const hist = historyRate(own, now);
-  const estimate = item.lifetimeDays && item.lifetimeDays > 0 ? 1 / item.lifetimeDays : null;
-
-  let ratePerDay: number | null = null;
-  let rateSource: Forecast['rateSource'] = null;
-  if (hist && estimate && hist.spanDays < FULL_CONFIDENCE_DAYS) {
-    const w = hist.spanDays / FULL_CONFIDENCE_DAYS;
-    ratePerDay = hist.rate * w + estimate * (1 - w);
-    rateSource = 'blend';
-  } else if (hist) {
-    ratePerDay = hist.rate;
-    rateSource = 'history';
-  } else if (estimate) {
-    ratePerDay = estimate;
-    rateSource = 'estimate';
-  }
+  // Skincare runs out over weeks, so warn earlier by default.
+  const buffer = item.bufferDays ?? (duration ? Math.max(opts.defaultBufferDays ?? 2, DURATION_BUFFER_DAYS) : opts.defaultBufferDays ?? 2);
 
   const qty = Math.max(0, item.qty);
-  const daysLeft = ratePerDay ? qty / ratePerDay : null;
+  let ratePerDay: number | null = null;
+  let rateSource: Forecast['rateSource'] = null;
+  let daysLeft: number | null = null;
+  let unit: Forecast['unit'] = null;
+
+  if (duration) {
+    const lifespans = unitLifespans(own);
+    const per = durationPerUnit(item, lifespans);
+    const openedDays = item.openedAt ? Math.max(0, (now.getTime() - new Date(item.openedAt).getTime()) / DAY_MS) : null;
+    if (per) {
+      ratePerDay = 1 / per.days;
+      rateSource = per.source;
+      if (qty > 0) {
+        const current = openedDays != null ? Math.max(0, per.days - openedDays) : per.days;
+        const spares = Math.max(0, qty - 1);
+        daysLeft = current + spares * per.days;
+      } else daysLeft = 0;
+    }
+    unit = {
+      openedDays,
+      daysPerUnit: per?.days ?? null,
+      progress: openedDays != null && per ? Math.min(1, openedDays / per.days) : null,
+      lifespans,
+    };
+  } else {
+    const hist = historyRate(own, now);
+    const estimate = item.lifetimeDays && item.lifetimeDays > 0 ? 1 / item.lifetimeDays : null;
+    if (hist && estimate && hist.spanDays < FULL_CONFIDENCE_DAYS) {
+      const w = hist.spanDays / FULL_CONFIDENCE_DAYS;
+      ratePerDay = hist.rate * w + estimate * (1 - w);
+      rateSource = 'blend';
+    } else if (hist) {
+      ratePerDay = hist.rate;
+      rateSource = 'history';
+    } else if (estimate) {
+      ratePerDay = estimate;
+      rateSource = 'estimate';
+    }
+    daysLeft = ratePerDay ? qty / ratePerDay : null;
+  }
+
   const runOutDate = daysLeft != null ? new Date(now.getTime() + daysLeft * DAY_MS) : null;
   const buyBy = runOutDate ? addDays(runOutDate, -buffer) : null;
 
@@ -99,12 +136,20 @@ export function forecast(
   else if (qty <= item.lowThreshold || (daysLeft != null && daysLeft <= buffer)) status = 'low';
   else if (daysLeft != null && daysLeft <= buffer + SOON_EXTRA_DAYS) status = 'soon';
 
+  // Printed expiry date, and "use within N months of opening".
   let expiry: ExpiryStatus = null;
   let daysToExpiry: number | null = null;
-  if (item.expiryDate && qty > 0) {
-    daysToExpiry = calendarDaysBetween(now, item.expiryDate);
-    if (daysToExpiry < 0) expiry = 'expired';
-    else if (daysToExpiry <= EXPIRING_DAYS) expiry = 'expiring';
+  const openExpiry = item.openedAt && item.paoMonths && item.paoMonths > 0 ? addMonths(new Date(item.openedAt), item.paoMonths) : null;
+  if (qty > 0) {
+    const checks: [Date | string, number][] = [];
+    if (item.expiryDate) checks.push([item.expiryDate, EXPIRING_DAYS]);
+    if (openExpiry) checks.push([openExpiry, PAO_WARN_DAYS]);
+    for (const [date, warn] of checks) {
+      const d = calendarDaysBetween(now, date);
+      if (daysToExpiry == null || d < daysToExpiry) daysToExpiry = d;
+      if (d < 0) expiry = 'expired';
+      else if (d <= warn && expiry !== 'expired') expiry = 'expiring';
+    }
   }
 
   const snoozed = !!item.snoozeUntil && parseDate(item.snoozeUntil).getTime() > now.getTime();
@@ -132,7 +177,67 @@ export function forecast(
     avgDaysBetweenPurchases,
     lastBought: bought.at(-1)?.at ?? null,
     lastUsed: used.at(-1)?.at ?? null,
+    mode: duration ? 'duration' : 'count',
+    unit,
+    openExpiry,
   };
+}
+
+// ---------------------------------------------------------------- Duration ("days in use") tracking
+
+export const DURATION_BUFFER_DAYS = 7;
+/** Warn this many days before the period-after-opening ends. */
+export const PAO_WARN_DAYS = 14;
+export const ROUTINE_PER_DAY: Record<Routine, number> = { am: 1, pm: 1, both: 2 };
+export const ROUTINE_LABEL: Record<Routine, string> = { am: 'AM', pm: 'PM', both: 'AM + PM' };
+
+export function isDurationItem(item: Item): boolean {
+  return item.usageMode ? item.usageMode === 'duration' : item.category === 'skincare';
+}
+
+/** Days each finished unit lasted, from its 'opened' event to the next 'finished' (oldest first). */
+export function unitLifespans(events: ItemEvent[]): number[] {
+  const sorted = [...events].sort((a, b) => a.at.localeCompare(b.at));
+  const out: number[] = [];
+  let opened: string | null = null;
+  for (const e of sorted) {
+    if (e.type === 'opened') opened = e.at;
+    else if (e.type === 'finished' && opened) {
+      const d = (new Date(e.at).getTime() - new Date(opened).getTime()) / DAY_MS;
+      if (d >= 1) out.push(d);
+      opened = null;
+    } else if (e.type === 'expired') opened = null;
+  }
+  return out;
+}
+
+/** How many days one unit lasts: learned from past units, else the manual / routine estimate. */
+export function durationPerUnit(
+  item: Item,
+  lifespans: number[],
+): { days: number; source: 'history' | 'estimate' | 'blend' } | null {
+  const estimate =
+    item.lifetimeDays && item.lifetimeDays > 0
+      ? item.lifetimeDays
+      : item.usesPerUnit && item.usesPerUnit > 0 && item.routine
+        ? item.usesPerUnit / ROUTINE_PER_DAY[item.routine]
+        : null;
+  const recent = lifespans.slice(-5);
+  if (recent.length) {
+    const avg = recent.reduce((s, d) => s + d, 0) / recent.length;
+    // One finished bottle is a good start, but blend it with the estimate until there are two.
+    if (recent.length === 1 && estimate) return { days: (avg + estimate) / 2, source: 'blend' };
+    return { days: avg, source: 'history' };
+  }
+  return estimate ? { days: estimate, source: 'estimate' } : null;
+}
+
+function addMonths(d: Date, months: number): Date {
+  const x = new Date(d);
+  const whole = Math.floor(months);
+  x.setMonth(x.getMonth() + whole);
+  if (months > whole) x.setDate(x.getDate() + Math.round((months - whole) * 30));
+  return x;
 }
 
 /**
@@ -163,6 +268,7 @@ export function daysLeftLabel(f: Forecast): string {
 /** 0..1 for the stock bar: days left relative to a 30-day horizon (or qty vs threshold). */
 export function stockLevel(item: Item, f: Forecast): number {
   if (item.qty <= 0) return 0;
+  if (f.mode === 'duration' && f.unit?.progress != null && item.qty <= 1) return Math.max(0.03, 1 - f.unit.progress);
   if (f.daysLeft != null) return Math.max(0.03, Math.min(1, f.daysLeft / 30));
   const ref = Math.max(item.lowThreshold * 3, 1);
   return Math.max(0.03, Math.min(1, item.qty / ref));

@@ -4,6 +4,7 @@
 // requests and skips the CORS preflight, which Apps Script cannot answer.
 import type { Op, TableName } from './types';
 import type { ParsedReceipt } from './receipt';
+import type { ReminderRow } from './reminders';
 
 export interface RemoteConfig {
   url: string;
@@ -41,7 +42,12 @@ async function call<T>(
   } catch {
     clearTimeout(timer);
     if (ctrl.signal.aborted) {
-      throw new ApiError(`Gemini took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`, 'network');
+      throw new ApiError(
+        action === 'uploadPhoto'
+          ? `Photo upload took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`
+          : `Gemini took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`,
+        'network',
+      );
     }
     throw new ApiError('Cannot reach Google Sheets. Check your connection.', 'network');
   }
@@ -75,4 +81,21 @@ export const api = {
       { image, mimeType },
       60_000,
     ),
+  /** Save a photo to the "Rumah Photos" Drive folder; returns an image URL anyone with the link can view. */
+  uploadPhoto: (cfg: RemoteConfig, image: string, mimeType: string, name: string) =>
+    call<{ ok: true; url: string; fileId: string }>(cfg, 'uploadPhoto', { image, mimeType, name }, 60_000),
+  getNotify: (cfg: RemoteConfig) => call<{ ok: true; notify: NotifySettings }>(cfg, 'getNotify'),
+  setNotify: (cfg: RemoteConfig, notify: Partial<NotifySettings>) =>
+    call<{ ok: true; notify: NotifySettings }>(cfg, 'setNotify', { notify }),
+  testNotify: (cfg: RemoteConfig) => call<{ ok: true; sent: string }>(cfg, 'testNotify', {}, 30_000),
+  saveForecast: (cfg: RemoteConfig, rows: ReminderRow[]) => call<{ ok: true }>(cfg, 'saveForecast', { rows }, 30_000),
 };
+
+/** Daily reminder settings stored in the Sheet's Script Properties. */
+export interface NotifySettings {
+  topic: string;
+  enabled: boolean;
+  /** Hour of day (0-23) in the Sheet's time zone. */
+  hour: number;
+  server: string;
+}

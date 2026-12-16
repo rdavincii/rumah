@@ -53,9 +53,28 @@ export interface Item {
   snoozeUntil?: string;
   archived?: boolean;
   createdAt: string;
+  /** Member who uses this (e.g. their own skincare). Empty = shared. */
+  ownerId?: string;
+  /**
+   * How usage is tracked. 'count' = tap Used / Finished. 'duration' = one unit is
+   * "in use" from the day it's opened until it's finished (skincare, toiletries),
+   * so nothing needs tapping day to day. Default: duration for skincare.
+   */
+  usageMode?: UsageMode;
+  /** When the unit currently in use was opened (ISO). */
+  openedAt?: string;
+  /** Period after opening, in months (the open-jar "12M" symbol). */
+  paoMonths?: number;
+  /** Daily routine, used to estimate how long a unit lasts before there's history. */
+  routine?: Routine;
+  /** Rough number of uses in one unit (e.g. 120 pumps), with `routine` gives an estimate. */
+  usesPerUnit?: number;
 }
 
-export type EventType = 'used' | 'finished' | 'bought' | 'adjusted' | 'expired';
+export type UsageMode = 'count' | 'duration';
+export type Routine = 'am' | 'pm' | 'both';
+
+export type EventType = 'used' | 'finished' | 'bought' | 'adjusted' | 'expired' | 'opened';
 
 export interface ItemEvent {
   id: string;
@@ -164,7 +183,7 @@ export const SHEET_NAMES: Record<TableName, string> = {
 
 /** Fields that must be numbers / booleans after reading from the Sheet. */
 export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
-  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice'],
+  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit'],
   events: ['qty'],
   purchases: ['qty', 'unitPrice', 'total'],
   receipts: ['total', 'itemCount'],

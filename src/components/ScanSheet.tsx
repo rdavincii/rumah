@@ -2,16 +2,18 @@ import { useRef, useState } from 'react';
 import { Camera, Loader2, PenLine, Plus, Receipt, ScanBarcode } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '@/app/state';
-import { useSheets } from '@/app/sheets';
+import { sheetsRef, useSheets } from '@/app/sheets';
 import { api } from '@/lib/api';
 import { CATEGORIES } from '@/lib/categories';
+import { startJob } from '@/lib/jobs';
 import { lookupBarcode } from '@/lib/off';
+import { prepareImage } from '@/lib/photos';
 import { guessCategory } from '@/lib/receipt';
 import { fmtQty } from '@/lib/format';
 import type { Category, Item } from '@/lib/types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ItemThumb, useQuickActions } from './ItemCard';
-import { prepareImage } from './ReceiptSheet';
+import { toast } from './toast';
 import { Button, Input, Segmented, Sheet } from './ui';
 
 type Mode = 'barcode' | 'receipt';
@@ -62,22 +64,26 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
 
   const identify = async (file: File | undefined) => {
     if (!file || !unknown) return;
+    const barcode = unknown;
     setMessage(null);
-    setBusy('Reading the packaging…');
-    const started = Date.now();
-    const tick = setInterval(() => setBusy(`Reading the packaging… ${Math.round((Date.now() - started) / 1000)} s`), 1000);
     try {
       const img = await prepareImage(file, 1024);
-      const { product: p } = await api.identifyProduct({ url: config.url, passcode: config.passcode }, img.data, img.mime);
-      const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
-      const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
+      const cfg = { url: config.url, passcode: config.passcode };
+      startJob({
+        label: 'Reading product photo',
+        work: async () => {
+          const { product: p } = await api.identifyProduct(cfg, img.data, img.mime);
+          const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
+          const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
+          return { name, brand: p.brand || undefined, category };
+        },
+        doneLabel: (d) => `Found: ${d.name || 'product'}`,
+        review: (d) => sheetsRef.current?.openItemForm({ draft: { ...d, barcode, photo: file } }),
+      });
+      toast('Reading the packaging in the background. Keep using Rumah.');
       onClose();
-      openItemForm({ draft: { name, brand: p.brand || undefined, category, barcode: unknown } });
     } catch (e) {
-      setMessage((e as Error).message || 'Could not identify the product.');
-    } finally {
-      clearInterval(tick);
-      setBusy(null);
+      setMessage((e as Error).message || 'Could not read the photo.');
     }
   };
 
