@@ -22,13 +22,8 @@ npm run dev:lan      # https://<your-PC-IP>:5180 for phones on the same Wi-Fi
 
 On first launch choose **Just this device** to try it with sample data, or **Connect Google Sheet** (see section 2).
 
-> [!IMPORTANT]
-> **Don't run `npm install` inside the Google Drive folder.** Drive locks files while it syncs, so npm fails with `EPERM`. Keep the source in Drive, and install and run from a local copy:
-> ```powershell
-> robocopy "<this folder>" C:\dev\rumah /MIR /XD node_modules node_modules_stale node_modules_stale2 dist dev-dist
-> cd C:\dev\rumah; npm install; npm run dev
-> ```
-> Re-run the `robocopy` line after editing files in Drive. Alternatively, move the project out of Drive and use git.
+> [!NOTE]
+> The project lives in `C:\dev\rumah`, outside Google Drive, because Drive's file locking breaks `npm install`. The code is tracked with git, so commit your changes (`git add -A; git commit -m "..."`). For an off-machine backup, push it to a private GitHub repository. Household data isn't affected by any of this: it lives in your Google Sheet, or in the browser in local mode.
 
 ### Using it on your phone (same Wi-Fi)
 
