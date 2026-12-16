@@ -1,0 +1,128 @@
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Package, Plus, Search } from 'lucide-react';
+import { useForecasts, useLocationsMap, type ItemWithForecast } from '@/app/state';
+import { useSheets } from '@/app/sheets';
+import { PageHeader } from '@/components/Layout';
+import { ItemRow } from '@/components/ItemCard';
+import { Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
+import { CATEGORIES, categoryInfo } from '@/lib/categories';
+
+type Filter = 'all' | 'low' | 'expiring' | string;
+type Group = 'category' | 'location';
+
+const STATUS_RANK = { out: 0, low: 1, soon: 2, ok: 3 } as const;
+
+export function InventoryPage() {
+  const forecasts = useForecasts();
+  const locations = useLocationsMap();
+  const { openItemForm } = useSheets();
+  const [params, setParams] = useSearchParams();
+  const filter: Filter = params.get('filter') ?? 'all';
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState<Group>('category');
+
+  const setFilter = (f: Filter) => {
+    const next = new URLSearchParams(params);
+    if (f === 'all') next.delete('filter');
+    else next.set('filter', f);
+    setParams(next, { replace: true });
+  };
+
+  const usedCategories = useMemo(() => {
+    const s = new Set(forecasts.map((x) => x.item.category));
+    return CATEGORIES.filter((c) => s.has(c.id));
+  }, [forecasts]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return forecasts.filter(({ item, f }) => {
+      if (q && !`${item.name} ${item.brand ?? ''}`.toLowerCase().includes(q)) return false;
+      if (filter === 'low') return f.status === 'out' || f.status === 'low';
+      if (filter === 'expiring') return !!f.expiry;
+      if (filter !== 'all') return item.category === filter;
+      return true;
+    });
+  }, [forecasts, query, filter]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, ItemWithForecast[]>();
+    for (const x of visible) {
+      const key = group === 'category' ? x.item.category : x.item.locationId ?? '';
+      const list = map.get(key);
+      if (list) list.push(x);
+      else map.set(key, [x]);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => STATUS_RANK[a.f.status] - STATUS_RANK[b.f.status] || a.item.name.localeCompare(b.item.name));
+    }
+    const label = (k: string) => (group === 'category' ? categoryInfo(k).label : locations.get(k) ?? 'No location');
+    const order = (k: string) => (group === 'category' ? CATEGORIES.findIndex((c) => c.id === k) : k ? 0 : 1);
+    return [...map.entries()]
+      .map(([k, items]) => ({ key: k, label: label(k), items }))
+      .sort((a, b) => order(a.key) - order(b.key) || a.label.localeCompare(b.label));
+  }, [visible, group, locations]);
+
+  return (
+    <>
+      <PageHeader
+        title="Inventory"
+        subtitle={`${forecasts.length} items tracked`}
+        actions={
+          <IconButton label="Add item" onClick={() => openItemForm()} className="bg-accent text-accent-ink hover:bg-accent">
+            <Plus size={20} />
+          </IconButton>
+        }
+      />
+      <div className="relative mb-3">
+        <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search items" className="pl-10" />
+      </div>
+      <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+        <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
+          All
+        </Chip>
+        <Chip active={filter === 'low'} onClick={() => setFilter('low')}>
+          Running low
+        </Chip>
+        <Chip active={filter === 'expiring'} onClick={() => setFilter('expiring')}>
+          Expiring
+        </Chip>
+        {usedCategories.map((c) => (
+          <Chip key={c.id} active={filter === c.id} onClick={() => setFilter(c.id)}>
+            <c.icon size={14} /> {c.label}
+          </Chip>
+        ))}
+      </div>
+      <div className="mb-2">
+        <Segmented
+          value={group}
+          onChange={setGroup}
+          options={[
+            { value: 'category', label: 'By category' },
+            { value: 'location', label: 'By location' },
+          ]}
+        />
+      </div>
+
+      {groups.length === 0 ? (
+        <Card className="mt-4">
+          <Empty icon={<Package size={28} />} title="No items match" body="Try another filter or add a new item." />
+        </Card>
+      ) : (
+        groups.map((g) => (
+          <section key={g.key || 'none'} className="mt-5">
+            <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">
+              {g.label} · {g.items.length}
+            </h2>
+            <Card className="divide-y divide-line overflow-hidden">
+              {g.items.map((x) => (
+                <ItemRow key={x.item.id} {...x} location={group === 'category' ? locations.get(x.item.locationId ?? '') : undefined} />
+              ))}
+            </Card>
+          </section>
+        ))
+      )}
+    </>
+  );
+}

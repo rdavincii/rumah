@@ -1,0 +1,293 @@
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { X } from 'lucide-react';
+import { initials } from '@/lib/format';
+import type { Member } from '@/lib/types';
+
+export function cx(...c: (string | false | null | undefined)[]) {
+  return c.filter(Boolean).join(' ');
+}
+
+export function Card({ children, className, onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {
+  return (
+    <div
+      onClick={onClick}
+      className={cx(
+        'rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]',
+        onClick && 'cursor-pointer transition active:scale-[0.99]',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+type Variant = 'primary' | 'soft' | 'ghost' | 'danger' | 'outline';
+
+export function Button({
+  variant = 'soft',
+  size = 'md',
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg' }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={cx(
+        'inline-flex items-center justify-center gap-1.5 rounded-xl font-medium transition select-none',
+        'disabled:opacity-40 disabled:pointer-events-none active:scale-[0.97]',
+        size === 'sm' && 'h-8 px-3 text-[13px]',
+        size === 'md' && 'h-10 px-4 text-sm',
+        size === 'lg' && 'h-12 px-5 text-[15px]',
+        variant === 'primary' && 'bg-accent text-accent-ink hover:brightness-110',
+        variant === 'soft' && 'bg-muted text-ink-2 hover:bg-line',
+        variant === 'ghost' && 'text-ink-2 hover:bg-muted',
+        variant === 'outline' && 'border border-line text-ink-2 hover:bg-muted',
+        variant === 'danger' && 'bg-danger-soft text-danger hover:brightness-95',
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function IconButton({ className, children, label, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...rest}
+      className={cx('inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-2 hover:bg-muted active:scale-95', className)}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Chip({
+  active,
+  children,
+  onClick,
+  className,
+}: {
+  active?: boolean;
+  children: ReactNode;
+  onClick?: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx(
+        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition',
+        active ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2 hover:bg-line',
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn' | 'danger' | 'accent' | 'ok'; children: ReactNode }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+        tone === 'neutral' && 'bg-muted text-ink-2',
+        tone === 'warn' && 'bg-warn-soft text-warn',
+        tone === 'danger' && 'bg-danger-soft text-danger',
+        tone === 'accent' && 'bg-accent-soft text-accent',
+        tone === 'ok' && 'bg-accent-soft text-ok',
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function ProgressBar({ value, tone = 'accent' }: { value: number; tone?: 'accent' | 'warn' | 'danger' }) {
+  return (
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+      <div
+        className={cx('h-full rounded-full transition-all', tone === 'accent' && 'bg-accent', tone === 'warn' && 'bg-warn', tone === 'danger' && 'bg-danger')}
+        style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }}
+      />
+    </div>
+  );
+}
+
+export function Avatar({ member, size = 28, ring }: { member?: Member; size?: number; ring?: boolean }) {
+  if (!member) return null;
+  return (
+    <span
+      title={member.name}
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white', ring && 'ring-2 ring-bg')}
+      style={{ width: size, height: size, background: member.color, fontSize: size * 0.38 }}
+    >
+      {initials(member.name)}
+    </span>
+  );
+}
+
+export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-2.5 mt-6 flex items-center justify-between">
+      <h2 className="text-[17px] font-semibold tracking-tight">{children}</h2>
+      {action}
+    </div>
+  );
+}
+
+export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center px-6 py-10 text-center">
+      {icon && <div className="mb-3 text-ink-3">{icon}</div>}
+      <p className="font-medium">{title}</p>
+      {body && <p className="mt-1 max-w-xs text-sm text-ink-3">{body}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+/** Bottom sheet on phones, centred dialog on wider screens. */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="animate-fade absolute inset-0 bg-black/35" onClick={onClose} />
+      <div className="animate-sheet relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface shadow-xl sm:rounded-3xl">
+        <div className="flex items-center justify-between px-5 pb-2 pt-4">
+          <h3 className="text-[17px] font-semibold">{title}</h3>
+          <IconButton label="Close" onClick={onClose} className="-mr-2">
+            <X size={20} />
+          </IconButton>
+        </div>
+        <div className="overflow-y-auto px-5 pb-4">{children}</div>
+        {footer && <div className="pb-safe border-t border-line px-5 py-3">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="mb-3 block">
+      <span className="mb-1 block text-[13px] font-medium text-ink-2">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-ink-3">{hint}</span>}
+    </label>
+  );
+}
+
+const inputCls =
+  'h-11 w-full rounded-xl border border-line bg-bg px-3 text-[15px] outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-ink-3';
+
+export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={cx(inputCls, props.className)} />;
+}
+
+/** Number input that keeps a free-text draft so partial values like "0." are allowed. */
+export function NumberInput({
+  value,
+  onChange,
+  step,
+  min,
+  placeholder,
+  className,
+}: {
+  value: number | undefined;
+  onChange: (n: number | undefined) => void;
+  step?: number;
+  min?: number;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(value == null ? '' : String(value));
+  useEffect(() => {
+    if (value === undefined && draft !== '') return;
+    if (value !== undefined && Number(draft) !== value) setDraft(String(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      type="number"
+      inputMode="decimal"
+      step={step ?? 'any'}
+      min={min}
+      placeholder={placeholder}
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = e.target.value === '' ? undefined : Number(e.target.value);
+        onChange(n === undefined || Number.isNaN(n) ? undefined : n);
+      }}
+      className={cx(inputCls, className)}
+    />
+  );
+}
+
+export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select {...props} className={cx(inputCls, 'appearance-none pr-8', props.className)}>
+      {children}
+    </select>
+  );
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="flex rounded-xl bg-muted p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={cx(
+            'h-8 flex-1 rounded-lg text-[13px] font-medium transition',
+            value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-3',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

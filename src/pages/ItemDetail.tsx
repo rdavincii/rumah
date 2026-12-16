@@ -1,0 +1,216 @@
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, BellOff, ListPlus, Pencil, Trash } from 'lucide-react';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
+import { useSheets } from '@/app/sheets';
+import { ItemThumb, QuickActions, StatusBadge } from '@/components/ItemCard';
+import { Avatar, Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
+import { commitWithUndo, toast } from '@/components/toast';
+import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
+import { categoryInfo } from '@/lib/categories';
+import { formatDate, relativeDays } from '@/lib/dates';
+import { fmtQty, rm } from '@/lib/format';
+import { daysLeftLabel, suggestedBuyQty } from '@/lib/predict';
+import type { EventType } from '@/lib/types';
+
+const EVENT_LABEL: Record<EventType, string> = {
+  used: 'Used',
+  finished: 'Finished',
+  bought: 'Bought',
+  adjusted: 'Stock count',
+  expired: 'Thrown away',
+};
+
+function rateLabel(rate: number, unit: string): string {
+  const perUnit = 1 / rate;
+  if (perUnit >= 1.5) return `1 ${unit} every ${Math.round(perUnit)} days`;
+  if (rate >= 1) return `${fmtQty(Math.round(rate * 10) / 10)} ${unit} per day`;
+  return `${fmtQty(Math.round(rate * 7 * 10) / 10)} ${unit} per week`;
+}
+
+export function ItemDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { tables } = useApp();
+  const me = useMe();
+  const members = useMembersMap();
+  const locations = useLocationsMap();
+  const { openItemForm } = useSheets();
+  const forecasts = useForecasts();
+  const entry = forecasts.find((x) => x.item.id === id);
+  const [showAll, setShowAll] = useState(false);
+
+  const events = useMemo(
+    () => tables.events.filter((e) => e.itemId === id).sort((a, b) => b.at.localeCompare(a.at)),
+    [tables.events, id],
+  );
+  const purchases = useMemo(
+    () => tables.purchases.filter((p) => p.itemId === id).sort((a, b) => a.date.localeCompare(b.date)),
+    [tables.purchases, id],
+  );
+
+  if (!entry) {
+    const archived = tables.items.find((i) => i.id === id);
+    return (
+      <Card className="mt-10">
+        <Empty
+          title={archived ? 'This item is archived' : 'Item not found'}
+          action={
+            archived ? (
+              <Button variant="primary" onClick={() => commit([{ t: 'upsert', table: 'items', row: { id: archived.id, archived: false } }])}>
+                Restore item
+              </Button>
+            ) : (
+              <Button onClick={() => navigate('/inventory')}>Back to inventory</Button>
+            )
+          }
+        />
+      </Card>
+    );
+  }
+  const { item, f } = entry;
+  const cat = categoryInfo(item.category);
+  const totalSpent = purchases.reduce((s, p) => s + (p.total || 0), 0);
+  const avgPrice = purchases.length ? purchases.reduce((s, p) => s + p.unitPrice, 0) / purchases.length : null;
+  const onList = tables.shopping.some((s) => s.itemId === item.id);
+  const priceData = purchases.map((p) => ({ date: formatDate(p.date), price: p.unitPrice }));
+
+  return (
+    <>
+      <div className="flex items-center justify-between pt-2">
+        <IconButton label="Back" onClick={() => navigate(-1)} className="-ml-2">
+          <ArrowLeft size={22} />
+        </IconButton>
+        <IconButton label="Edit item" onClick={() => openItemForm({ itemId: item.id })}>
+          <Pencil size={19} />
+        </IconButton>
+      </div>
+
+      <div className="mt-2 flex items-center gap-4">
+        <ItemThumb item={item} size={72} />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight">{item.name}</h1>
+          <p className="mt-1 text-sm text-ink-3">
+            {[item.brand, cat.label, locations.get(item.locationId ?? '')].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      </div>
+
+      <Card className="mt-5 p-4">
+        <div className="mb-4 flex items-end justify-between">
+          <div>
+            <p className="text-sm text-ink-3">In stock</p>
+            <p className="text-3xl font-semibold tracking-tight">
+              {fmtQty(item.qty)} <span className="text-lg font-medium text-ink-2">{item.unit}</span>
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <StatusBadge f={f} />
+            <span className="text-sm text-ink-2">{daysLeftLabel(f)}</span>
+          </div>
+        </div>
+        <QuickActions item={item} />
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!onList && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                commit(addToShopping({ itemId: item.id, qty: suggestedBuyQty(item, f), store: item.defaultStore }, { memberId: me?.id }));
+                toast(`Added ${item.name} to shopping list`);
+              }}
+            >
+              <ListPlus size={15} /> Add to list
+            </Button>
+          )}
+          {f.needsRestock && (
+            <Button size="sm" variant="outline" onClick={() => commitWithUndo(snoozeItem(item, 3), `Snoozed ${item.name} for 3 days`)}>
+              <BellOff size={15} /> Snooze 3 days
+            </Button>
+          )}
+          {item.qty > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (confirm(`Throw away the remaining ${fmtQty(item.qty)} ${item.unit}? It will be counted as waste.`))
+                  commitWithUndo(expireItem(item, { memberId: me?.id }), `${item.name} thrown away`);
+              }}
+            >
+              <Trash size={15} /> Thrown away
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      <SectionTitle>Forecast</SectionTitle>
+      <Card className="grid grid-cols-2 gap-px overflow-hidden bg-line">
+        <Stat label="Usage" value={f.ratePerDay ? rateLabel(f.ratePerDay, item.unit) : 'Not enough data'} hint={f.rateSource === 'estimate' ? 'from your estimate' : f.rateSource === 'blend' ? 'learning from usage' : f.rateSource === 'history' ? 'from usage history' : 'Tap Used / Finished to learn'} />
+        <Stat label="Runs out" value={f.runOutDate ? formatDate(f.runOutDate) : '–'} hint={f.runOutDate ? relativeDays(f.runOutDate) : undefined} />
+        <Stat label="Buy by" value={f.buyBy ? formatDate(f.buyBy) : '–'} hint={f.buyBy ? relativeDays(f.buyBy) : undefined} />
+        <Stat label="Expiry" value={item.expiryDate ? formatDate(item.expiryDate, true) : '–'} hint={item.expiryDate ? relativeDays(item.expiryDate) : undefined} />
+        <Stat label="Last bought" value={f.lastBought ? formatDate(f.lastBought) : '–'} hint={f.lastBought ? relativeDays(f.lastBought) : undefined} />
+        <Stat label="Buy every" value={f.avgDaysBetweenPurchases ? `~${Math.round(f.avgDaysBetweenPurchases)} days` : '–'} hint={purchases.length ? `${purchases.length} purchases` : undefined} />
+        <Stat label="Avg price" value={avgPrice != null ? rm(avgPrice) : '–'} hint={`per ${item.unit}`} />
+        <Stat label="Total spent" value={rm(totalSpent)} hint="all time" />
+      </Card>
+
+      {priceData.length >= 2 && (
+        <>
+          <SectionTitle>Price history</SectionTitle>
+          <Card className="h-44 p-3">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={priceData} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
+                <CartesianGrid stroke="var(--line)" vertical={false} />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} />
+                <Tooltip
+                  formatter={(v) => rm(Number(v))}
+                  contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12 }}
+                />
+                <Line type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </Card>
+        </>
+      )}
+
+      <SectionTitle>History</SectionTitle>
+      <Card className="divide-y divide-line">
+        {events.length === 0 && <p className="px-4 py-4 text-sm text-ink-3">No activity yet.</p>}
+        {(showAll ? events : events.slice(0, 12)).map((e) => (
+          <div key={e.id} className="flex items-center gap-3 px-3.5 py-2.5">
+            <Avatar member={members.get(e.memberId ?? '')} size={26} />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm">
+                <span className="font-medium">{EVENT_LABEL[e.type]}</span>{' '}
+                <span className="text-ink-2">
+                  {e.type === 'adjusted' ? (e.qty > 0 ? '+' : '') : e.type === 'bought' ? '+' : '−'}
+                  {fmtQty(Math.abs(e.qty))} {item.unit}
+                </span>
+              </p>
+            </div>
+            <span className="text-xs text-ink-3">{formatDate(e.at)}</span>
+          </div>
+        ))}
+        {events.length > 12 && !showAll && (
+          <button type="button" className="w-full py-3 text-sm font-medium text-accent" onClick={() => setShowAll(true)}>
+            Show all {events.length}
+          </button>
+        )}
+      </Card>
+      {item.notes && <p className="mt-4 px-1 text-sm text-ink-2">📝 {item.notes}</p>}
+    </>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="bg-surface p-3.5">
+      <p className="text-xs text-ink-3">{label}</p>
+      <p className="mt-0.5 text-[15px] font-semibold">{value}</p>
+      {hint && <p className="text-xs text-ink-3">{hint}</p>}
+    </div>
+  );
+}

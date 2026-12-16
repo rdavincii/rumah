@@ -1,0 +1,107 @@
+import { useEffect } from 'react';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { appStore, useApp } from '@/app/state';
+import { SheetsProvider } from '@/app/sheets';
+import { Layout } from '@/components/Layout';
+import { Toaster } from '@/components/toast';
+import { UpdatePrompt } from '@/components/UpdatePrompt';
+import { HomePage } from '@/pages/Home';
+import { InventoryPage } from '@/pages/Inventory';
+import { ItemDetailPage } from '@/pages/ItemDetail';
+import { ShoppingPage } from '@/pages/Shopping';
+import { ChoresPage } from '@/pages/Chores';
+import { SpendingPage } from '@/pages/Spending';
+import { SettingsPage, applyTheme, getTheme } from '@/pages/Settings';
+import { PickMember, SetupPage } from '@/pages/Setup';
+
+/** Background sync triggers: tab visible again, back online, and every minute. */
+function useSyncTriggers(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const sync = () => void appStore.sync();
+    const onVisible = () => document.visibilityState === 'visible' && sync();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', sync);
+    const timer = setInterval(() => document.visibilityState === 'visible' && sync(), 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', sync);
+      clearInterval(timer);
+    };
+  }, [enabled]);
+}
+
+export function App() {
+  const { ready, config, tables, sync } = useApp();
+  useSyncTriggers(ready && config.mode === 'sheets');
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => getTheme() === 'system' && applyTheme('system');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  if (!ready) return <Splash />;
+  if (config.mode === 'none') return <SetupPage />;
+
+  const me = tables.members.find((m) => m.id === config.memberId);
+  if (!me) {
+    if (tables.members.length === 0) {
+      return sync.status === 'error' ? <SyncError message={sync.error} /> : <Splash />;
+    }
+    return (
+      <div className="mx-auto min-h-dvh max-w-md px-5 py-10">
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight">Rumah</h1>
+        <PickMember />
+      </div>
+    );
+  }
+
+  return (
+    <HashRouter>
+      <SheetsProvider>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<HomePage />} />
+            <Route path="inventory" element={<InventoryPage />} />
+            <Route path="item/:id" element={<ItemDetailPage />} />
+            <Route path="shopping" element={<ShoppingPage />} />
+            <Route path="chores" element={<ChoresPage />} />
+            <Route path="spending" element={<SpendingPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </SheetsProvider>
+      <UpdatePrompt />
+    </HashRouter>
+  );
+}
+
+function Splash() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center text-ink-3">
+      <Loader2 className="animate-spin" size={28} />
+    </div>
+  );
+}
+
+function SyncError({ message }: { message?: string }) {
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center px-6 text-center">
+      <p className="font-medium">Couldn&apos;t load your household</p>
+      <p className="mt-2 text-sm text-ink-3">{message}</p>
+      <div className="mt-5 flex gap-2">
+        <button className="h-10 rounded-xl bg-accent px-4 text-sm font-medium text-accent-ink" onClick={() => void appStore.sync()}>
+          Try again
+        </button>
+        <button className="h-10 rounded-xl bg-muted px-4 text-sm font-medium" onClick={() => void appStore.reset()}>
+          Start over
+        </button>
+      </div>
+      <Toaster />
+    </div>
+  );
+}
