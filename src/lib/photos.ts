@@ -7,17 +7,45 @@ import { appStore } from '@/app/state';
 import { api } from './api';
 import { startJob } from './jobs';
 
-/** Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix. */
-export async function prepareImage(file: Blob, maxSide = 1600, quality = 0.82): Promise<{ data: string; mime: string }> {
+/**
+ * Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix.
+ * `square` centre-crops to 1:1 so photos fill their tiles with no bars at the sides.
+ */
+export async function prepareImage(
+  file: Blob,
+  maxSide = 1600,
+  quality = 0.82,
+  square = false,
+): Promise<{ data: string; mime: string }> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const side = Math.min(bitmap.width, bitmap.height);
+  const sw = square ? side : bitmap.width;
+  const sh = square ? side : bitmap.height;
+  const sx = (bitmap.width - sw) / 2;
+  const sy = (bitmap.height - sh) / 2;
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  canvas.width = Math.round(sw * scale);
+  canvas.height = Math.round(sh * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff'; // transparent PNGs become white, not black
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
   const url = canvas.toDataURL('image/jpeg', quality);
   return { data: url.split(',')[1]!, mime: 'image/jpeg' };
+}
+
+/**
+ * Ask Google Drive for a thumbnail about the size it's shown at (a 48 px tile doesn't need an
+ * 800 px image). Other URLs are returned unchanged.
+ */
+export function photoUrl(url: string | undefined, px: number): string | undefined {
+  if (!url) return url;
+  const m = /^https:\/\/drive\.google\.com\/thumbnail\?id=([\w-]+)/.exec(url);
+  if (!m) return url;
+  const size = px <= 160 ? 160 : px <= 400 ? 400 : 900; // a few fixed sizes so the cache is reused
+  return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w${size}`;
 }
 
 // Photos still uploading, shown straight away from memory: itemId -> data URL.
@@ -52,11 +80,11 @@ export function usePendingPhoto(itemId: string | undefined): string | undefined 
 export async function attachPhoto(itemId: string, itemName: string, file: Blob): Promise<void> {
   const { config } = appStore.getState();
   if (config.mode !== 'sheets' || !config.url) {
-    const small = await prepareImage(file, 480, 0.72);
+    const small = await prepareImage(file, 360, 0.72, true);
     appStore.commit([{ t: 'upsert', table: 'items', row: { id: itemId, imageUrl: `data:${small.mime};base64,${small.data}` } }]);
     return;
   }
-  const img = await prepareImage(file, 900, 0.8);
+  const img = await prepareImage(file, 900, 0.8, true);
   setPending(itemId, `data:${img.mime};base64,${img.data}`);
   const cfg = { url: config.url, passcode: config.passcode };
   startJob({

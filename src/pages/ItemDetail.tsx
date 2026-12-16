@@ -11,7 +11,8 @@ import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
 import { fmtQty, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
-import { ROUTINE_LABEL, daysLeftLabel, suggestedBuyQty } from '@/lib/predict';
+import { daysLeftLabel, routineLabel, suggestedBuyQty } from '@/lib/predict';
+import { photoUrl } from '@/lib/photos';
 import type { EventType } from '@/lib/types';
 
 const EVENT_LABEL: Record<EventType, string> = {
@@ -116,7 +117,13 @@ export function ItemDetailPage() {
       </div>
       {zoom && item.imageUrl && (
         <div className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6" onClick={() => setZoom(false)}>
-          <img src={item.imageUrl} alt={item.name} referrerPolicy="no-referrer" className="max-h-full max-w-full rounded-2xl bg-white object-contain" />
+          <img
+            src={photoUrl(item.imageUrl, 900)}
+            alt={item.name}
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="aspect-square w-full max-w-md rounded-2xl bg-muted object-cover"
+          />
         </div>
       )}
 
@@ -205,7 +212,7 @@ export function ItemDetailPage() {
                       : 'set “lasts about” or finish one'
               }
             />
-            <Stat label="Routine" value={item.routine ? ROUTINE_LABEL[item.routine] : '–'} hint={portionsOf(item) ? `${item.usesPerUnit} ${portionWord({ portionName: item.portionName || 'use' }, 2)} per ${item.unit}` : undefined} />
+            <Stat label="Routine" value={item.routine ? routineLabel(item) : '–'} hint={portionsOf(item) ? `${item.usesPerUnit} ${portionWord({ portionName: item.portionName || 'use' }, 2)} per ${item.unit}` : undefined} />
             <Stat
               label="Use within"
               value={f.openExpiry ? formatDate(f.openExpiry, true) : item.paoMonths ? `${item.paoMonths}M after opening` : '–'}
@@ -247,8 +254,10 @@ export function ItemDetailPage() {
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} />
                 <Tooltip
-                  formatter={(v) => rm(Number(v))}
-                  contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12 }}
+                  formatter={(v) => [rm(Number(v)), 'Price']}
+                  contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' }}
+                  itemStyle={{ color: 'var(--ink)' }}
+                  labelStyle={{ color: 'var(--ink-2)', fontWeight: 600 }}
                 />
                 <Line type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
               </LineChart>

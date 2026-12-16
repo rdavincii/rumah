@@ -87,7 +87,7 @@ export const api = {
   uploadPhoto: (cfg: RemoteConfig, image: string, mimeType: string, name: string) =>
     call<{ ok: true; url: string; fileId: string }>(cfg, 'uploadPhoto', { image, mimeType, name }, 60_000),
   getNotify: (cfg: RemoteConfig) => call<{ ok: true; notify: NotifySettings }>(cfg, 'getNotify'),
-  setNotify: (cfg: RemoteConfig, notify: Partial<Pick<NotifySettings, 'enabled' | 'hour'>>) =>
+  setNotify: (cfg: RemoteConfig, notify: Partial<Pick<NotifySettings, 'enabled' | 'hour' | 'kinds'>>) =>
     call<{ ok: true; notify: NotifySettings }>(cfg, 'setNotify', { notify }, 30_000),
   /** Register this phone's push subscription with the Sheet. */
   savePushDevice: (cfg: RemoteConfig, subscription: PushSubscriptionJSON, memberId: string | undefined, label: string) =>
@@ -101,10 +101,14 @@ export const api = {
 };
 
 /** Daily reminder settings stored in the Sheet. */
+export type NotifyKind = 'shopping' | 'chores' | 'expiring';
+
 export interface NotifySettings {
   enabled: boolean;
   /** Hour of day (0-23) in the Sheet's time zone. */
   hour: number;
+  /** What the reminder includes. Missing on an older Code.gs (= everything). */
+  kinds?: NotifyKind[];
   /** The Sheet's VAPID public key (base64url), used to subscribe this device. */
   publicKey: string;
   devices: { id: string; memberId: string; label: string; createdAt: string }[];

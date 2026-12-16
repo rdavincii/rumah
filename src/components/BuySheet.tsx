@@ -3,8 +3,8 @@ import { ShoppingCart } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
 import { buyItem } from '@/lib/actions';
 import { isoDate } from '@/lib/dates';
-import { rm } from '@/lib/format';
-import { Button, Field, Input, NumberInput, Sheet } from './ui';
+import { rm, stockLabel } from '@/lib/format';
+import { Button, ComboSelect, DateInput, Field, Input, NumberInput, Sheet } from './ui';
 import { commitWithUndo } from './toast';
 
 export function useKnownStores(): string[] {
@@ -20,14 +20,15 @@ export function useKnownStores(): string[] {
 export function StoreInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const stores = useKnownStores();
   return (
-    <>
-      <Input list="rumah-stores" value={value} onChange={(e) => onChange(e.target.value)} placeholder="e.g. Lotus's, Watsons" />
-      <datalist id="rumah-stores">
-        {stores.map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
-    </>
+    <ComboSelect
+      value={value}
+      onChange={onChange}
+      options={stores}
+      emptyLabel="Not set"
+      addLabel="+ Add store…"
+      placeholder="e.g. Lotus's, Watsons"
+      aria-label="Store"
+    />
   );
 }
 
@@ -88,11 +89,11 @@ export function BuySheet({ itemId, onClose }: { itemId: string; onClose: () => v
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
         <Field label="Expiry date (optional)">
-          <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+          <DateInput value={expiry} onChange={setExpiry} />
         </Field>
       </div>
       <p className="text-xs text-ink-3">
-        Stock goes from {item.qty} to {Math.round((item.qty + (qty ?? 0)) * 100) / 100} {item.unit}. It will also be
+        Stock goes from {stockLabel(item)} to {stockLabel({ ...item, qty: item.qty + (qty ?? 0) })}. It will also be
         removed from the shopping list.
       </p>
     </Sheet>

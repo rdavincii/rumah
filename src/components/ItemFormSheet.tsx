@@ -9,9 +9,9 @@ import { isoDate } from '@/lib/dates';
 import { newId, round } from '@/lib/ops';
 import { portionWord, singular } from '@/lib/format';
 import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
-import { isDurationItem } from '@/lib/predict';
+import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
-import { Button, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
+import { Button, ComboSelect, DateInput, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
 import { StoreInput } from './BuySheet';
 import { toast } from './toast';
 
@@ -52,6 +52,19 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const [openedOn, setOpenedOn] = useState(base.openedAt ? isoDate(base.openedAt) : existing ? '' : isoDate());
   const [pao, setPao] = useState<number | undefined>(base.paoMonths);
   const [routine, setRoutine] = useState<Routine | ''>(base.routine ?? '');
+  const [days, setDays] = useState<number[]>(() => routineDays(base));
+  const toggleDay = (d: number) =>
+    setDays((cur) => {
+      const all = cur.length ? cur : [0, 1, 2, 3, 4, 5, 6];
+      const next = all.includes(d) ? all.filter((x) => x !== d) : [...all, d].sort((a, b) => a - b);
+      return next.length === 7 || next.length === 0 ? [] : next;
+    });
+  // Dropdown choices: presets plus anything already used on other items.
+  const unitOptions = useMemo(() => [...UNITS, ...tables.items.map((i) => i.unit)], [tables.items]);
+  const portionOptions = useMemo(
+    () => [...PORTIONS, ...tables.items.map((i) => i.portionName ?? '')].map((p) => singular(p)).filter(Boolean),
+    [tables.items],
+  );
   // Portions: 1 loaf has 14 slices. "Used" then takes slices, and stock is entered as loaves + slices.
   const [per, setPer] = useState<number | undefined>(base.usesPerUnit);
   const [portionName, setPortionName] = useState(base.portionName ?? '');
@@ -104,6 +117,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       openedAt,
       paoMonths: duration ? pao ?? '' : '',
       routine: duration ? routine : '',
+      routineDays: duration && routine ? days.map((d) => WEEKDAYS[d]).join(',') : '',
       usesPerUnit: portions || '',
       portionName: portions ? singular(portionName) : '',
     };
@@ -188,7 +202,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-line bg-muted text-ink-3"
           aria-label={shownImage ? 'Change photo' : 'Add photo'}
         >
-          {shownImage ? <img src={shownImage} alt="" className="h-full w-full bg-white object-contain" /> : <Camera size={24} />}
+          {shownImage ? <img src={shownImage} alt="" className="h-full w-full object-cover" /> : <Camera size={24} />}
         </button>
         <div className="flex flex-col items-start gap-1">
           <Button size="sm" variant="ghost" onClick={() => photoRef.current?.click()}>
@@ -254,12 +268,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Unit" hint="What you buy: loaf, bottle, pack…">
-          <Input list="rumah-units" value={unit} onChange={(e) => setUnit(e.target.value)} />
-          <datalist id="rumah-units">
-            {UNITS.map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
+          <ComboSelect value={unit} onChange={setUnit} options={unitOptions} addLabel="+ Add unit…" placeholder="e.g. loaf" aria-label="Unit" />
         </Field>
         {!portions && (
           <Field label={existing ? 'In stock' : 'Have now'} hint={`${unit || 'units'}`}>
@@ -276,19 +285,16 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
             <NumberInput value={per} onChange={setPer} min={0} placeholder="14" />
           </div>
           <div className="min-w-0 flex-1">
-            <Input
-              list="rumah-portions"
+            <ComboSelect
               value={portionName}
-              onChange={(e) => setPortionName(e.target.value)}
-              placeholder="slice"
+              onChange={setPortionName}
+              options={portionOptions}
+              emptyLabel="portions"
+              addLabel="+ Add other…"
+              placeholder="e.g. slice"
               aria-label="Portion name"
             />
           </div>
-          <datalist id="rumah-portions">
-            {PORTIONS.map((p) => (
-              <option key={p} value={p} />
-            ))}
-          </datalist>
         </div>
         <p className="mt-2 text-xs text-ink-3">
           {portions
@@ -316,7 +322,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           />
         </Field>
         <Field label="Expiry date" hint="Printed use-by date, if any.">
-          <Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+          <DateInput value={expiry} onChange={setExpiry} aria-label="Expiry date" />
         </Field>
       </div>
 
@@ -343,7 +349,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
             <div className="mt-3">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Opened on" hint={openedOn ? undefined : 'Not opened yet'}>
-                  <Input type="date" value={openedOn} max={isoDate()} onChange={(e) => setOpenedOn(e.target.value)} />
+                  <DateInput value={openedOn} max={isoDate()} onChange={setOpenedOn} aria-label="Opened on" />
                 </Field>
                 <Field label="Use within" hint="after opening (jar symbol)">
                   <Select value={pao ?? ''} onChange={(e) => setPao(e.target.value ? Number(e.target.value) : undefined)}>
@@ -368,6 +374,29 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
                     { value: 'none', label: 'Other' },
                   ]}
                 />
+                {routine && (
+                  <div className="mt-2">
+                    <div className="flex gap-1">
+                      {WEEKDAYS.map((d, i) => {
+                        const on = !days.length || days.includes(i);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => toggleDay(i)}
+                            className={`h-9 flex-1 rounded-lg text-xs font-medium transition ${on ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-3'}`}
+                          >
+                            {d.slice(0, 2)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1 text-xs text-ink-3">
+                      {days.length ? `Only on ${days.map((d) => WEEKDAYS[d]).join(', ')}. ` : 'Every day. '}Tap a day to turn it off or on.
+                    </p>
+                  </div>
+                )}
               </div>
               <Field
                 label={`1 ${unit || 'unit'} lasts about`}

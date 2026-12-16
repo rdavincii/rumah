@@ -190,6 +190,36 @@ export const DURATION_BUFFER_DAYS = 7;
 export const PAO_WARN_DAYS = 14;
 export const ROUTINE_PER_DAY: Record<Routine, number> = { am: 1, pm: 1, both: 2 };
 export const ROUTINE_LABEL: Record<Routine, string> = { am: 'AM', pm: 'PM', both: 'AM + PM' };
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Days of the week the routine is used on (0 = Sunday). Empty = every day. */
+export function routineDays(item: { routineDays?: string }): number[] {
+  const days = String(item.routineDays ?? '')
+    .split(',')
+    .map((d) => {
+      const t = d.trim().slice(0, 3).toLowerCase();
+      const byName = WEEKDAYS.findIndex((w) => w.toLowerCase() === t);
+      return byName >= 0 ? byName : t === '' ? NaN : Number(t);
+    })
+    .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+  const uniq = [...new Set(days)].sort((x, y) => x - y);
+  return uniq.length === 7 ? [] : uniq;
+}
+
+/** Average uses per day: AM + PM = 2, and only on the chosen days (Mon/Wed/Fri PM = 3/7 a day). */
+export function routineUsesPerDay(item: { routine?: Routine; routineDays?: string }): number {
+  if (!item.routine) return 0;
+  const days = routineDays(item);
+  return ROUTINE_PER_DAY[item.routine] * (days.length ? days.length / 7 : 1);
+}
+
+/** "PM", "AM + PM", "PM · Mon, Wed, Fri". */
+export function routineLabel(item: { routine?: Routine; routineDays?: string }, short = false): string {
+  if (!item.routine) return '';
+  const base = short && item.routine === 'both' ? 'AM+PM' : ROUTINE_LABEL[item.routine];
+  const days = routineDays(item);
+  return days.length ? `${base} · ${days.map((d) => WEEKDAYS[d]).join(', ')}` : base;
+}
 
 export function isDurationItem(item: Item): boolean {
   return item.usageMode ? item.usageMode === 'duration' : item.category === 'skincare';
@@ -220,7 +250,7 @@ export function durationPerUnit(
     item.lifetimeDays && item.lifetimeDays > 0
       ? item.lifetimeDays
       : item.usesPerUnit && item.usesPerUnit > 0 && item.routine
-        ? item.usesPerUnit / ROUTINE_PER_DAY[item.routine]
+        ? item.usesPerUnit / routineUsesPerDay(item)
         : null;
   const recent = lifespans.slice(-5);
   if (recent.length) {

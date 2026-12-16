@@ -111,8 +111,10 @@ export function SpendingPage() {
               <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} width={48} />
               <Tooltip
                 cursor={{ fill: 'var(--muted)' }}
-                formatter={(v) => rm(Number(v))}
-                contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12 }}
+                formatter={(v) => [rm(Number(v)), 'Total']}
+                contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' }}
+                  itemStyle={{ color: 'var(--ink)' }}
+                  labelStyle={{ color: 'var(--ink-2)', fontWeight: 600 }}
               />
               <Bar
                 dataKey="total"

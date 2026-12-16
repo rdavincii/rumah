@@ -1,4 +1,4 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { X } from 'lucide-react';
 import { initials } from '@/lib/format';
 import type { Member } from '@/lib/types';
@@ -261,6 +261,139 @@ export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectEl
     <select {...props} className={cx(inputCls, 'appearance-none pr-8', props.className)}>
       {children}
     </select>
+  );
+}
+
+const NEW = '__new__';
+
+/**
+ * Dropdown of known values (presets + ones already used) with "+ Add new…", which switches to a
+ * text box. Anything typed becomes an option next time because options come from saved data.
+ */
+export function ComboSelect({
+  value,
+  onChange,
+  options,
+  emptyLabel,
+  addLabel = '+ Add new…',
+  placeholder,
+  'aria-label': ariaLabel,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  options: string[];
+  /** Label for the blank choice; omit to make a value required. */
+  emptyLabel?: string;
+  addLabel?: string;
+  placeholder?: string;
+  'aria-label'?: string;
+}) {
+  const list = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const o of [...options, value]) {
+      const t = o?.trim();
+      if (t && !seen.has(t.toLowerCase())) {
+        seen.add(t.toLowerCase());
+        out.push(t);
+      }
+    }
+    return out;
+  }, [options, value]);
+  const [typing, setTyping] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (typing) ref.current?.focus();
+  }, [typing]);
+
+  if (typing) {
+    return (
+      <div className="relative">
+        <input
+          ref={ref}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => value.trim() && setTyping(false)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), setTyping(false))}
+          placeholder={placeholder ?? 'Type a new one'}
+          aria-label={ariaLabel}
+          className={cx(inputCls, 'pr-16')}
+        />
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (!value.trim()) onChange(list[0] && !emptyLabel ? list[0] : '');
+            setTyping(false);
+          }}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-medium text-accent"
+        >
+          {value.trim() ? 'Done' : 'Cancel'}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <Select
+      value={value.trim()}
+      aria-label={ariaLabel}
+      onChange={(e) => {
+        if (e.target.value === NEW) {
+          onChange('');
+          setTyping(true);
+        } else onChange(e.target.value);
+      }}
+    >
+      {(emptyLabel !== undefined || !value.trim()) && <option value="">{emptyLabel ?? 'Choose…'}</option>}
+      {list.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+      <option value={NEW}>{addLabel}</option>
+    </Select>
+  );
+}
+
+/** Date field with an × to clear it (an accidental tap on a date box is otherwise hard to undo). */
+export function DateInput({
+  value,
+  onChange,
+  max,
+  min,
+  'aria-label': ariaLabel,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  max?: string;
+  min?: string;
+  'aria-label'?: string;
+}) {
+  return (
+    <div className="relative">
+      <input
+        type="date"
+        value={value}
+        max={max}
+        min={min}
+        aria-label={ariaLabel}
+        onChange={(e) => onChange(e.target.value)}
+        className={cx(inputCls, value && 'pr-10', !value && 'text-ink-3')}
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear date"
+          onClick={(e) => {
+            e.preventDefault();
+            onChange('');
+          }}
+          className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-ink-2"
+        >
+          <X size={15} />
+        </button>
+      )}
+    </div>
   );
 }
 

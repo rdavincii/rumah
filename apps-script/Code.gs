@@ -27,7 +27,7 @@ var HEADERS = {
   locations: ['id', 'name'],
   items: ['id', 'name', 'brand', 'category', 'locationId', 'unit', 'qty', 'lowThreshold', 'useStep', 'lifetimeDays',
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
-    'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName'],
+    'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName', 'routineDays'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
@@ -536,15 +536,29 @@ function notifySettings_() {
   return {
     enabled: props.getProperty('NOTIFY_ENABLED') === 'true',
     hour: Number(props.getProperty('NOTIFY_HOUR') || 8),
+    kinds: notifyKinds_(),
     publicKey: vapidKeys_().publicKey,
     devices: readDevices_().map(function (d) { return { id: d.id, memberId: d.memberId, label: d.label, createdAt: d.createdAt }; }),
   };
+}
+
+/** What the daily reminder includes: things to buy (shopping), chores due, expiring items. */
+var NOTIFY_KINDS = ['shopping', 'chores', 'expiring'];
+
+function notifyKinds_() {
+  var v = PropertiesService.getScriptProperties().getProperty('NOTIFY_KINDS');
+  if (v === null) return NOTIFY_KINDS.slice();
+  return v.split(',').filter(function (k) { return NOTIFY_KINDS.indexOf(k) >= 0; });
 }
 
 function setNotify_(patch) {
   var props = PropertiesService.getScriptProperties();
   if (patch.enabled !== undefined) props.setProperty('NOTIFY_ENABLED', patch.enabled ? 'true' : 'false');
   if (patch.hour !== undefined) props.setProperty('NOTIFY_HOUR', String(Math.max(0, Math.min(23, Math.round(Number(patch.hour) || 0)))));
+  if (patch.kinds !== undefined) {
+    var kinds = (Array.isArray(patch.kinds) ? patch.kinds : []).filter(function (k) { return NOTIFY_KINDS.indexOf(k) >= 0; });
+    props.setProperty('NOTIFY_KINDS', kinds.join(','));
+  }
   var s = notifySettings_();
   installReminderTrigger_(s.enabled, s.hour);
   return s;
@@ -677,18 +691,31 @@ function sendReminders_(test, onlyEndpoint) {
     return Utilities.formatDate(new Date(iso + 'T12:00:00Z'), 'UTC', 'd MMM');
   };
 
+  var kinds = notifyKinds_();
+  var want = function (k) { return kinds.indexOf(k) >= 0; };
   var rows = readForecast_();
   var buy = [];
   var expiring = [];
+  var buyIds = {};
   rows.forEach(function (r) {
     if (r.expiry && r.expiry <= in3) expiring.push(r.name + who(r.owner) + (r.expiry < today ? ' expired' : ' expires ' + short(r.expiry)));
     else if (r.openExpiry && r.openExpiry <= in14) expiring.push(r.name + who(r.owner) + (r.openExpiry < today ? ' past its use-by after opening' : ' use by ' + short(r.openExpiry)));
     if (r.restock || (r.buyBy && r.buyBy <= today)) {
+      buyIds[r.id] = true;
       buy.push(r.name + who(r.owner) + (r.status === 'out' ? ' (out)' : r.runOut && r.runOut >= today ? ' - runs out ' + short(r.runOut) : ''));
     }
   });
 
-  var chores = readTable_('chores').filter(function (c) {
+  // Things added to the shopping list by hand (or items not in the forecast) and not ticked yet.
+  readTable_('shopping').forEach(function (s) {
+    if (s.checked === true || s.checked === 'TRUE' || (s.itemId && buyIds[s.itemId])) return;
+    var label = s.text || (s.itemId ? (rows.filter(function (r) { return r.id === s.itemId; })[0] || {}).name : '');
+    if (label) buy.push(label);
+  });
+  if (!want('shopping')) buy = [];
+  if (!want('expiring')) expiring = [];
+
+  var chores = !want('chores') ? [] : readTable_('chores').filter(function (c) {
     return !(c.archived === true || c.archived === 'TRUE') && c.nextDue && String(c.nextDue).slice(0, 10) <= today;
   }).map(function (c) {
     return c.name + who(c.assigneeId) + (String(c.nextDue).slice(0, 10) < today ? ' (overdue)' : '');

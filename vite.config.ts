@@ -46,6 +46,21 @@ export default defineConfig(({ mode }) => ({
         cleanupOutdatedCaches: true,
         // Push notification handlers (public/push-sw.js).
         importScripts: ['push-sw.js'],
+        // Item photos (Google Drive thumbnails): load once, then straight from the phone.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) =>
+              (url.hostname === 'drive.google.com' && url.pathname.startsWith('/thumbnail')) ||
+              url.hostname.endsWith('googleusercontent.com') ||
+              url.hostname.endsWith('openfoodfacts.org'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'rumah-photos',
+              expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],

@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/Layout';
 import { ItemRow } from '@/components/ItemCard';
 import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
 import { CATEGORIES, categoryInfo } from '@/lib/categories';
+import { routineDays } from '@/lib/predict';
 
 type Filter = 'all' | 'low' | 'expiring' | string;
 type Group = 'category' | 'location' | 'owner';
@@ -48,6 +49,7 @@ export function InventoryPage() {
       // A person's view: their own things plus shared ones.
       if (owner && item.ownerId && item.ownerId !== owner) return false;
       if (routine && !(item.routine === routine || item.routine === 'both')) return false;
+      if (routine && routineDays(item).length && !routineDays(item).includes(new Date().getDay())) return false;
       if (filter === 'low') return f.status === 'out' || f.status === 'low';
       if (filter === 'expiring') return !!f.expiry;
       if (filter !== 'all') return item.category === filter;
@@ -120,10 +122,10 @@ export function InventoryPage() {
           {hasRoutines && (
             <>
               <Chip active={routine === 'am'} onClick={() => setRoutine(routine === 'am' ? '' : 'am')}>
-                <Sun size={14} /> AM routine
+                <Sun size={14} /> AM today
               </Chip>
               <Chip active={routine === 'pm'} onClick={() => setRoutine(routine === 'pm' ? '' : 'pm')}>
-                <Moon size={14} /> PM routine
+                <Moon size={14} /> PM today
               </Chip>
             </>
           )}

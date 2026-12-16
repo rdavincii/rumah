@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Bell, BellOff, Check, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
-import { Avatar, Button, Card, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select, Sheet } from '@/components/ui';
+import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select, Sheet } from '@/components/ui';
 import { commitWithUndo, toast } from '@/components/toast';
-import { api, type NotifySettings } from '@/lib/api';
+import { api, type NotifyKind, type NotifySettings } from '@/lib/api';
 import { currentSubscription, deviceLabel, pushSupport, subscribePush, unsubscribePush } from '@/lib/push';
 import { formatDate } from '@/lib/dates';
 import { newId, normalizeTables, tablesToOps } from '@/lib/ops';
@@ -466,7 +466,7 @@ function NotificationsCard() {
       toast(r.sent ? 'Sent. It should arrive in a few seconds.' : 'Nothing sent');
     });
 
-  const save = (patch: { enabled?: boolean; hour?: number }) =>
+  const save = (patch: { enabled?: boolean; hour?: number; kinds?: NotifyKind[] }) =>
     run('Saving…', async () => {
       setN((await api.setNotify(cfg, patch)).notify);
     });
@@ -502,6 +502,31 @@ function NotificationsCard() {
             <Toggle checked={n.enabled} disabled={!!busy} onChange={(v) => void save({ enabled: v })} />
           </div>
           {n.enabled && (
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink-2">Tell me about</p>
+              <div className="flex flex-wrap gap-2">
+                {KIND_OPTIONS.map(([k, label]) => {
+                  const kinds = n.kinds ?? KIND_OPTIONS.map(([x]) => x);
+                  const on = kinds.includes(k);
+                  return (
+                    <Chip
+                      key={k}
+                      active={on}
+                      onClick={() => {
+                        const next = on ? kinds.filter((x) => x !== k) : [...kinds, k];
+                        if (!next.length) return toast('Keep at least one, or switch the reminder off');
+                        void save({ kinds: next });
+                      }}
+                    >
+                      {on && <Check size={14} />} {label}
+                    </Chip>
+                  );
+                })}
+              </div>
+              <p className="mt-1 text-xs text-ink-3">Only sent on days when one of these has something to do.</p>
+            </div>
+          )}
+          {n.enabled && (
             <Field label="At">
               <Select value={n.hour} onChange={(e) => void save({ hour: Number(e.target.value) })} disabled={!!busy}>
                 {Array.from({ length: 24 }, (_, h) => (
@@ -520,7 +545,7 @@ function NotificationsCard() {
               <BellOff size={14} /> Turn off here
             </Button>
           </div>
-          <p className="text-xs text-ink-3">Nothing is sent on days when nothing is due. The time is shared by everyone in the household.</p>
+          <p className="text-xs text-ink-3">These settings are shared by everyone in the household.</p>
         </div>
       )}
 
@@ -545,6 +570,12 @@ function NotificationsCard() {
     </Card>
   );
 }
+
+const KIND_OPTIONS: [NotifyKind, string][] = [
+  ['shopping', 'Shopping to do'],
+  ['chores', 'Chores due'],
+  ['expiring', 'Expiring items'],
+];
 
 /** Same id the Sheet uses for a device: base64url(SHA-256(endpoint)), first 16 chars. */
 async function endpointId(endpoint: string): Promise<string> {

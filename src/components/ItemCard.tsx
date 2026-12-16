@@ -5,8 +5,8 @@ import { useSheets } from '@/app/sheets';
 import { addToShopping, deleteItemOps, finishItem, consumeItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
-import { usePendingPhoto } from '@/lib/photos';
-import { daysLeftLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
+import { photoUrl, usePendingPhoto } from '@/lib/photos';
+import { daysLeftLabel, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import type { Item, Member } from '@/lib/types';
 import { Avatar, Badge, Button, Card, ProgressBar, cx } from './ui';
 import { SwipeRow } from './SwipeRow';
@@ -16,15 +16,15 @@ export function ItemThumb({ item, size = 48 }: { item: Item; size?: number }) {
   const cat = categoryInfo(item.category);
   const Icon = cat.icon;
   const pending = usePendingPhoto(item.id);
-  const src = pending ?? item.imageUrl;
+  const src = pending ?? photoUrl(item.imageUrl, size * 3);
   if (src) {
     return (
       <img
         src={src}
         alt=""
-        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
-        className="shrink-0 rounded-xl border border-line bg-white object-contain"
+        className="aspect-square shrink-0 rounded-xl border border-line bg-muted object-cover"
         style={{ width: size, height: size }}
       />
     );
@@ -193,7 +193,7 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
             {owner && <Avatar member={owner} size={14} />}
             <span className="truncate">
               {stockLabel(item)}
-              {duration && item.routine ? ` · ${item.routine === 'both' ? 'AM+PM' : item.routine.toUpperCase()}` : ''}
+              {duration && item.routine ? ` · ${routineLabel(item, true)}` : ''}
               {f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
               {location ? ` · ${location}` : ''}
             </span>

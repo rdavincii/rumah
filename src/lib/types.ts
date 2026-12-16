@@ -67,6 +67,8 @@ export interface Item {
   paoMonths?: number;
   /** Daily routine, used to estimate how long a unit lasts before there's history. */
   routine?: Routine;
+  /** Weekdays the routine is used on, e.g. "Mon,Wed,Fri". Empty = every day. */
+  routineDays?: string;
   /**
    * How many portions one unit splits into (14 slices in a loaf, 120 pumps in a bottle).
    * When set, "Used" takes portions instead of whole units, and stock shows as e.g. "1 loaf + 9 slices".
