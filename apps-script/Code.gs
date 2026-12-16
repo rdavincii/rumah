@@ -268,19 +268,24 @@ function modelVersion_(id) {
 }
 
 /**
- * Model to use: GEMINI_MODEL if set to a current (3.x+) model, otherwise the
- * newest available Flash model (looked up once and cached for 6 hours).
+ * Flash models to try, best first: GEMINI_MODEL (if set to a current 3.x+
+ * model), then every available Flash model ranked newest / non-lite /
+ * non-preview first. The ranking is cached for 6 hours.
  * Old values such as gemini-2.5-flash are ignored because Google retired them.
  */
-function resolveModel_(key) {
-  var configured = prop_('GEMINI_MODEL');
-  if (configured && modelVersion_(configured) >= 3) return configured;
+function modelCandidates_(key) {
   var cache = CacheService.getScriptCache();
-  var cached = cache.get('gemini_model');
-  if (cached) return cached;
-  var picked = pickGeminiModel_(key, '') || DEFAULT_GEMINI_MODEL;
-  cache.put('gemini_model', picked, 21600);
-  return picked;
+  var ranked = null;
+  try { ranked = JSON.parse(cache.get('gemini_models') || 'null'); } catch (e) {}
+  if (!ranked) {
+    ranked = rankGeminiModels_(key);
+    if (ranked.length) cache.put('gemini_models', JSON.stringify(ranked), 21600);
+  }
+  var list = [];
+  var configured = prop_('GEMINI_MODEL');
+  if (configured && modelVersion_(configured) >= 3) list.push(configured);
+  ranked.concat([DEFAULT_GEMINI_MODEL]).forEach(function (m) { if (list.indexOf(m) < 0) list.push(m); });
+  return list;
 }
 
 /** Thinking settings: Gemini 3+ uses thinkingLevel; 2.5 uses thinkingBudget. */
@@ -291,19 +296,25 @@ function thinkingFor_(model, level) {
 /**
  * Calls Gemini with an image + prompt and returns the parsed JSON reply.
  * `level` is the thinking level ('minimal' for quick reads, 'low' for receipts).
- * If Google rejects the model (retired / not found), it picks another Flash
- * model, caches that choice and retries once.
+ *
+ * Resilient to Google-side problems: if a model is overloaded (503), rate
+ * limited (429), erroring (500/504) or retired (404), it moves on to the next
+ * best Flash model. Busy models are skipped for 10 minutes so later requests
+ * go straight to one that works.
  */
 function gemini_(prompt, imageBase64, mimeType, schema, level) {
   var key = prop_('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY is not set in Script Properties.');
   var cache = CacheService.getScriptCache();
-  var model = resolveModel_(key);
-  var useThinking = true;
+  var all = modelCandidates_(key);
+  var fresh = all.filter(function (m) { return !cache.get('gemini_busy_' + m); });
+  var candidates = (fresh.length ? fresh : all).slice(0, 4);
+  var started = Date.now();
+  var lastError = '';
 
-  var call = function (m) {
+  var call = function (m, withThinking) {
     var gen = { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema };
-    if (useThinking) gen.thinkingConfig = thinkingFor_(m, level || 'low');
+    if (withThinking) gen.thinkingConfig = thinkingFor_(m, level || 'low');
     return UrlFetchApp.fetch(
       'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
       {
@@ -319,58 +330,66 @@ function gemini_(prompt, imageBase64, mimeType, schema, level) {
     );
   };
 
-  var res = call(model);
-  var code = res.getResponseCode();
-  var text = res.getContentText();
-  if (code === 400 && /thinking/i.test(text)) {
-    useThinking = false; // this model doesn't accept the setting; use its default
-    res = call(model);
-    code = res.getResponseCode();
-    text = res.getContentText();
-  }
-  if (code === 404 || (code === 400 && /not found|deprecat|retired|no longer|not supported|use gemini/i.test(text))) {
-    var better = pickGeminiModel_(key, model);
-    if (better) {
-      cache.put('gemini_model', better, 21600);
-      model = better;
-      res = call(model);
+  for (var i = 0; i < candidates.length; i++) {
+    if (i > 0 && Date.now() - started > 45000) break; // stay well inside the app's time limit
+    var model = candidates[i];
+    var res = call(model, true);
+    var code = res.getResponseCode();
+    var text = res.getContentText();
+    if (code === 400 && /thinking/i.test(text)) {
+      res = call(model, false); // this model doesn't accept the setting; use its default
       code = res.getResponseCode();
       text = res.getContentText();
     }
+    if (code === 200) {
+      var data = JSON.parse(text);
+      var parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+      // Skip any thought-summary parts; the answer is the last text part.
+      var part = parts.filter(function (p) { return p.text && !p.thought; }).pop();
+      if (!part || !part.text) throw new Error('Gemini returned no result. Try a clearer photo.');
+      cache.put('gemini_last_model', model, 21600);
+      return JSON.parse(part.text);
+    }
+    lastError = 'Gemini error ' + code + ' (' + model + '): ' + text.slice(0, 200);
+    var busy = code === 429 || code === 500 || code === 503 || code === 504;
+    var gone = code === 404 || (code === 400 && /not found|deprecat|retired|no longer|not supported/i.test(text));
+    if (busy) cache.put('gemini_busy_' + model, '1', 600);
+    else if (gone) cache.remove('gemini_models');
+    else throw new Error(lastError); // e.g. bad key or bad image: another model won't help
   }
-  if (code !== 200) throw new Error('Gemini error ' + code + ' (' + model + '): ' + text.slice(0, 300));
-  var data = JSON.parse(text);
-  var parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-  // Skip any thought-summary parts; the answer is the last text part.
-  var part = parts.filter(function (p) { return p.text && !p.thought; }).pop();
-  if (!part || !part.text) throw new Error('Gemini returned no result. Try a clearer photo.');
-  return JSON.parse(part.text);
+  throw new Error('Gemini is busy right now. Please try again in a minute. (' + lastError + ')');
 }
 
-/** Newest generally-available Flash model that supports generateContent (prefers non-lite, non-preview). */
-function pickGeminiModel_(key, exclude) {
+/** All available Flash models that support generateContent, best first. */
+function rankGeminiModels_(key) {
   var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
     headers: { 'x-goog-api-key': key },
     muteHttpExceptions: true,
   });
-  if (res.getResponseCode() !== 200) return null;
-  var models = (JSON.parse(res.getContentText()).models || [])
+  if (res.getResponseCode() !== 200) return [];
+  return (JSON.parse(res.getContentText()).models || [])
     .filter(function (m) {
       var id = String(m.name).replace('models/', '');
-      return id !== exclude && /^gemini-[\d.]+-flash/.test(id) &&
+      return /^gemini-[\d.]+-flash/.test(id) &&
         (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0 &&
         !/image|tts|audio|live|embed|thinking/.test(id);
     })
     .map(function (m) {
       var id = String(m.name).replace('models/', '');
-      var score = parseFloat(id.match(/^gemini-([\d.]+)/)[1]) * 100;
+      var score = modelVersion_(id) * 100;
       if (/lite/.test(id)) score -= 20;
       if (/preview|exp/.test(id)) score -= 40;
       if (/-\d{2,}/.test(id.replace(/^gemini-[\d.]+/, ''))) score -= 1; // dated snapshot: prefer the alias
       return { id: id, score: score };
     })
-    .sort(function (a, b) { return b.score - a.score; });
-  return models.length ? models[0].id : null;
+    .sort(function (a, b) { return b.score - a.score; })
+    .map(function (m) { return m.id; });
+}
+
+/** Newest available Flash model (kept for checkGemini). */
+function pickGeminiModel_(key, exclude) {
+  var list = rankGeminiModels_(key).filter(function (m) { return m !== exclude; });
+  return list.length ? list[0] : null;
 }
 
 function parseReceipt_(imageBase64, mimeType) {
@@ -434,15 +453,17 @@ function checkGemini() {
   if (configured && modelVersion_(configured) < 3) {
     Logger.log('GEMINI_MODEL = ' + configured + ' is retired and will be ignored. You can delete it in Script Properties.');
   }
-  CacheService.getScriptCache().remove('gemini_model');
-  var model = resolveModel_(key);
-  Logger.log('Model in use: ' + model);
+  var cache = CacheService.getScriptCache();
+  cache.remove('gemini_models');
+  var list = modelCandidates_(key);
+  Logger.log('Models to try, in order: ' + list.slice(0, 4).join(', '));
   var t = Date.now();
   try {
     var r = gemini_('Name three common Malaysian groceries.', null, null, {
       type: 'OBJECT', properties: { words: { type: 'STRING' } }, required: ['words'],
     }, 'minimal');
-    Logger.log('Test call OK in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s: ' + JSON.stringify(r));
+    Logger.log('Test call OK in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s using ' +
+      cache.get('gemini_last_model') + ': ' + JSON.stringify(r));
   } catch (e) {
     Logger.log('Test call failed after ' + ((Date.now() - t) / 1000).toFixed(1) + ' s: ' + e.message);
   }
