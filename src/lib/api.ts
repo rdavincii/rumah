@@ -55,4 +55,9 @@ export const api = {
   push: (cfg: RemoteConfig, ops: Op[]) => call<{ ok: true; tables: RawTables }>(cfg, 'push', { ops }),
   parseReceipt: (cfg: RemoteConfig, image: string, mimeType: string) =>
     call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType }),
+  identifyProduct: (cfg: RemoteConfig, image: string, mimeType: string) =>
+    call<{ ok: true; product: { name: string; brand?: string; size?: string; category: string } }>(cfg, 'identifyProduct', {
+      image,
+      mimeType,
+    }),
 };

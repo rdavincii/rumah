@@ -13,7 +13,7 @@ import { StoreInput } from './BuySheet';
 import { toast } from './toast';
 
 /** Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix. */
-async function prepareImage(file: File, maxSide = 1600): Promise<{ data: string; mime: string }> {
+export async function prepareImage(file: File, maxSide = 1600): Promise<{ data: string; mime: string }> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');

@@ -1,19 +1,23 @@
-import { useState } from 'react';
-import { Loader2, Plus, Receipt, ScanBarcode } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Camera, Loader2, PenLine, Plus, Receipt, ScanBarcode } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '@/app/state';
 import { useSheets } from '@/app/sheets';
+import { api } from '@/lib/api';
+import { CATEGORIES } from '@/lib/categories';
 import { lookupBarcode } from '@/lib/off';
+import { guessCategory } from '@/lib/receipt';
 import { fmtQty } from '@/lib/format';
-import type { Item } from '@/lib/types';
+import type { Category, Item } from '@/lib/types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ItemThumb, useQuickActions } from './ItemCard';
+import { prepareImage } from './ReceiptSheet';
 import { Button, Input, Segmented, Sheet } from './ui';
 
 type Mode = 'barcode' | 'receipt';
 
 export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onReceipt: () => void }) {
-  const { tables } = useApp();
+  const { tables, config } = useApp();
   const { openItemForm } = useSheets();
   const navigate = useNavigate();
   const q = useQuickActions();
@@ -22,28 +26,53 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
   const [found, setFound] = useState<Item | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** Barcode that no product database knows. */
+  const [unknown, setUnknown] = useState<string | null>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const canIdentify = config.mode === 'sheets' && !!config.url && config.hasGemini !== false;
 
   const handle = async (raw: string) => {
     const code = raw.trim();
     if (!code || busy) return;
     setMessage(null);
+    setUnknown(null);
     const existing = tables.items.find((i) => i.barcode === code && !i.archived);
     if (existing) {
       setFound(existing);
       return;
     }
     setFound(null);
-    setBusy(code);
+    setBusy(`Looking up ${code}…`);
     try {
       const info = await lookupBarcode(code);
+      if (!info) {
+        setUnknown(code);
+        return;
+      }
       onClose();
       openItemForm({
-        draft: info
-          ? { name: info.name, brand: info.brand, imageUrl: info.imageUrl, category: info.category, barcode: code }
-          : { barcode: code },
+        draft: { name: info.name, brand: info.brand, imageUrl: info.imageUrl, category: info.category, barcode: code },
       });
     } catch {
       setMessage('Lookup failed. You can still add the item manually.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const identify = async (file: File | undefined) => {
+    if (!file || !unknown) return;
+    setMessage(null);
+    setBusy('Reading the packaging…');
+    try {
+      const img = await prepareImage(file, 1200);
+      const { product: p } = await api.identifyProduct({ url: config.url, passcode: config.passcode }, img.data, img.mime);
+      const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
+      const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
+      onClose();
+      openItemForm({ draft: { name, brand: p.brand || undefined, category, barcode: unknown } });
+    } catch (e) {
+      setMessage((e as Error).message || 'Could not identify the product.');
     } finally {
       setBusy(null);
     }
@@ -66,13 +95,60 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
 
       {mode === 'barcode' ? (
         <>
-          <BarcodeScanner onDetected={handle} paused={!!busy || !!live} />
+          <BarcodeScanner onDetected={handle} paused={!!busy || !!live || !!unknown} />
           {busy && (
             <p className="mt-3 flex items-center gap-2 text-sm text-ink-2">
-              <Loader2 size={16} className="animate-spin" /> Looking up {busy}…
+              <Loader2 size={16} className="animate-spin" /> {busy}
             </p>
           )}
           {message && <p className="mt-3 text-sm text-danger">{message}</p>}
+
+          {unknown && !busy && (
+            <div className="mt-3 rounded-2xl border border-line p-3">
+              <p className="font-medium">New product</p>
+              <p className="mt-0.5 text-xs text-ink-3">
+                Barcode {unknown} isn&apos;t in the free product databases (common for local brands). The barcode is
+                saved with the item, so next time it opens straight away.
+              </p>
+              <input
+                ref={photoRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  void identify(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button
+                  variant="primary"
+                  disabled={!canIdentify}
+                  onClick={() => photoRef.current?.click()}
+                  title={canIdentify ? undefined : 'Needs a connected Google Sheet with a Gemini key'}
+                >
+                  <Camera size={16} /> Photo of product
+                </Button>
+                <Button
+                  onClick={() => {
+                    onClose();
+                    openItemForm({ draft: { barcode: unknown } });
+                  }}
+                >
+                  <PenLine size={16} /> Type it in
+                </Button>
+              </div>
+              {!canIdentify && (
+                <p className="mt-2 text-xs text-ink-3">
+                  Reading the product from a photo needs a connected Google Sheet with a Gemini key.
+                </p>
+              )}
+              <button type="button" className="mt-3 w-full text-center text-xs text-ink-3" onClick={() => setUnknown(null)}>
+                Scan another
+              </button>
+            </div>
+          )}
 
           {live && (
             <div className="mt-3 rounded-2xl border border-line p-3">

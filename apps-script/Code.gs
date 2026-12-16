@@ -75,6 +75,8 @@ function doPost(e) {
       }
       case 'parseReceipt':
         return json_({ ok: true, receipt: parseReceipt_(body.image, body.mimeType) });
+      case 'identifyProduct':
+        return json_({ ok: true, product: identifyProduct_(body.image, body.mimeType) });
       default:
         return json_({ ok: false, error: 'Unknown action: ' + body.action });
     }
@@ -256,14 +258,88 @@ function applyOps_(ops) {
   }
 }
 
-// ---------------------------------------------------------------- Receipts (Gemini)
+// ---------------------------------------------------------------- Gemini
 
-function parseReceipt_(imageBase64, mimeType) {
+var DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
+
+/**
+ * Calls Gemini with an image + prompt and returns the parsed JSON reply.
+ * Uses GEMINI_MODEL if set, otherwise gemini-3.5-flash. If Google rejects
+ * the model (retired / not found), it picks the newest available Flash model,
+ * caches that choice for 6 hours and retries once.
+ */
+function gemini_(prompt, imageBase64, mimeType, schema) {
   var key = prop_('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY is not set in Script Properties.');
   if (!imageBase64) throw new Error('No image received.');
-  var model = prop_('GEMINI_MODEL') || 'gemini-2.5-flash';
+  var cache = CacheService.getScriptCache();
+  var model = prop_('GEMINI_MODEL') || cache.get('gemini_model') || DEFAULT_GEMINI_MODEL;
 
+  var payload = {
+    contents: [{ parts: [{ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } }, { text: prompt }] }],
+    generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema },
+  };
+  var call = function (m) {
+    return UrlFetchApp.fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
+      {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { 'x-goog-api-key': key },
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true,
+      },
+    );
+  };
+
+  var res = call(model);
+  var code = res.getResponseCode();
+  var text = res.getContentText();
+  if (code === 404 || (code === 400 && /not found|deprecat|retired|no longer|not supported|use gemini/i.test(text))) {
+    var better = pickGeminiModel_(key, model);
+    if (better) {
+      cache.put('gemini_model', better, 21600);
+      model = better;
+      res = call(model);
+      code = res.getResponseCode();
+      text = res.getContentText();
+    }
+  }
+  if (code !== 200) throw new Error('Gemini error ' + code + ' (' + model + '): ' + text.slice(0, 300));
+  var data = JSON.parse(text);
+  var part = data.candidates && data.candidates[0] && data.candidates[0].content &&
+    data.candidates[0].content.parts && data.candidates[0].content.parts[0];
+  if (!part || !part.text) throw new Error('Gemini returned no result. Try a clearer photo.');
+  return JSON.parse(part.text);
+}
+
+/** Newest generally-available Flash model that supports generateContent (prefers non-lite, non-preview). */
+function pickGeminiModel_(key, exclude) {
+  var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+    headers: { 'x-goog-api-key': key },
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) return null;
+  var models = (JSON.parse(res.getContentText()).models || [])
+    .filter(function (m) {
+      var id = String(m.name).replace('models/', '');
+      return id !== exclude && /^gemini-[\d.]+-flash/.test(id) &&
+        (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0 &&
+        !/image|tts|audio|live|embed|thinking/.test(id);
+    })
+    .map(function (m) {
+      var id = String(m.name).replace('models/', '');
+      var score = parseFloat(id.match(/^gemini-([\d.]+)/)[1]) * 100;
+      if (/lite/.test(id)) score -= 20;
+      if (/preview|exp/.test(id)) score -= 40;
+      if (/-\d{2,}/.test(id.replace(/^gemini-[\d.]+/, ''))) score -= 1; // dated snapshot: prefer the alias
+      return { id: id, score: score };
+    })
+    .sort(function (a, b) { return b.score - a.score; });
+  return models.length ? models[0].id : null;
+}
+
+function parseReceipt_(imageBase64, mimeType) {
   var prompt =
     'You read shopping receipts from Malaysian shops (e.g. Lotus\'s, AEON, Mydin, 99 Speedmart, Jaya Grocer, ' +
     'Watsons, Guardian). Extract the store name, purchase date (YYYY-MM-DD), grand total in RM, and every ' +
@@ -271,55 +347,55 @@ function parseReceipt_(imageBase64, mimeType) {
     'and size, e.g. "DUTCH LADY F/CRM 1L" -> "Dutch Lady Full Cream Milk 1L"), quantity, unit price and line ' +
     'total in RM. Merge discount lines into the item they apply to. Skip subtotal, tax, rounding, payment and ' +
     'change lines. If a value is unreadable, make your best estimate.';
-
-  var payload = {
-    contents: [{ parts: [{ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } }, { text: prompt }] }],
-    generationConfig: {
-      temperature: 0.1,
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'OBJECT',
-        properties: {
-          store: { type: 'STRING' },
-          date: { type: 'STRING' },
-          total: { type: 'NUMBER' },
-          items: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                name: { type: 'STRING' },
-                qty: { type: 'NUMBER' },
-                unitPrice: { type: 'NUMBER' },
-                total: { type: 'NUMBER' },
-              },
-              required: ['name', 'qty', 'unitPrice', 'total'],
-            },
+  return gemini_(prompt, imageBase64, mimeType, {
+    type: 'OBJECT',
+    properties: {
+      store: { type: 'STRING' },
+      date: { type: 'STRING' },
+      total: { type: 'NUMBER' },
+      items: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING' },
+            qty: { type: 'NUMBER' },
+            unitPrice: { type: 'NUMBER' },
+            total: { type: 'NUMBER' },
           },
+          required: ['name', 'qty', 'unitPrice', 'total'],
         },
-        required: ['items'],
       },
     },
-  };
+    required: ['items'],
+  });
+}
 
-  var res = UrlFetchApp.fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
-    {
-      method: 'post',
-      contentType: 'application/json',
-      headers: { 'x-goog-api-key': key },
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true,
+/** Identify a product from a photo of its packaging (for barcodes the free databases don't know). */
+function identifyProduct_(imageBase64, mimeType) {
+  var prompt =
+    'This is a photo of a household product bought in Malaysia (groceries, skincare, bath, cleaning, etc.). ' +
+    'Read the packaging and return: name (short product name as a shopper would say it, without the brand, ' +
+    'e.g. "Gentle Cleanser"), brand (e.g. "Cosmoderm"), size (e.g. "100ml", "500g", or empty), and category ' +
+    'as exactly one of: pantry, fresh, frozen, beverages, snacks, cleaning, laundry, bath, skincare, household, other.';
+  return gemini_(prompt, imageBase64, mimeType, {
+    type: 'OBJECT',
+    properties: {
+      name: { type: 'STRING' },
+      brand: { type: 'STRING' },
+      size: { type: 'STRING' },
+      category: { type: 'STRING' },
     },
-  );
-  var code = res.getResponseCode();
-  var text = res.getContentText();
-  if (code !== 200) throw new Error('Gemini error ' + code + ': ' + text.slice(0, 300));
-  var data = JSON.parse(text);
-  var part = data.candidates && data.candidates[0] && data.candidates[0].content &&
-    data.candidates[0].content.parts && data.candidates[0].content.parts[0];
-  if (!part || !part.text) throw new Error('Gemini returned no result. Try a clearer photo.');
-  return JSON.parse(part.text);
+    required: ['name', 'category'],
+  });
+}
+
+/** Run from the editor to check Gemini works and see which model is used. */
+function checkGemini() {
+  var key = prop_('GEMINI_API_KEY');
+  if (!key) return Logger.log('GEMINI_API_KEY is not set.');
+  Logger.log('Configured: ' + (prop_('GEMINI_MODEL') || '(default) ' + DEFAULT_GEMINI_MODEL));
+  Logger.log('Newest available Flash: ' + pickGeminiModel_(key, ''));
 }
 
 // ---------------------------------------------------------------- Setup & self-test

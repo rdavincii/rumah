@@ -12,7 +12,16 @@ declare global {
   }
 }
 
-const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'codabar', 'itf', 'qr_code', 'data_matrix'];
+
+/** Ask for continuous autofocus where supported; small curved barcodes on tubes need it. */
+async function tuneTrack(stream: MediaStream) {
+  const track = stream.getVideoTracks()[0];
+  const caps = (track?.getCapabilities?.() ?? {}) as { focusMode?: string[] };
+  if (track && caps.focusMode?.includes('continuous')) {
+    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});
+  }
+}
 
 /**
  * Live camera barcode scanner. Uses the browser's native BarcodeDetector
@@ -53,13 +62,18 @@ export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: stri
       try {
         if (window.BarcodeDetector) {
           stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
             audio: false,
           });
           if (stopped) return;
+          await tuneTrack(stream);
           video.srcObject = stream;
           await video.play();
-          const detector = new window.BarcodeDetector({ formats: FORMATS });
+          const supported = await (
+            window.BarcodeDetector as unknown as { getSupportedFormats?: () => Promise<string[]> }
+          ).getSupportedFormats?.().catch(() => FORMATS);
+          const formats = supported ? FORMATS.filter((f) => supported.includes(f)) : FORMATS;
+          const detector = new window.BarcodeDetector({ formats: formats.length ? formats : FORMATS });
           const tick = async () => {
             if (stopped) return;
             try {
@@ -70,15 +84,19 @@ export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: stri
             } catch {
               /* frame not ready */
             }
-            raf = window.setTimeout(() => requestAnimationFrame(tick), 180) as unknown as number;
+            raf = window.setTimeout(() => requestAnimationFrame(tick), 150) as unknown as number;
           };
           tick();
         } else {
-          const { BrowserMultiFormatReader } = await import('@zxing/browser');
+          const [{ BrowserMultiFormatReader }, { DecodeHintType }] = await Promise.all([
+            import('@zxing/browser'),
+            import('@zxing/library'),
+          ]);
           if (stopped) return;
-          const reader = new BrowserMultiFormatReader();
+          const hints = new Map<number, unknown>([[DecodeHintType.TRY_HARDER, true]]);
+          const reader = new BrowserMultiFormatReader(hints as Map<never, unknown>, { delayBetweenScanAttempts: 150 });
           const controls = await reader.decodeFromConstraints(
-            { video: { facingMode: { ideal: 'environment' } }, audio: false },
+            { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
             video,
             (result) => {
               if (result) emit(result.getText());
