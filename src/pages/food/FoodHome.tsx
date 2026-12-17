@@ -1,6 +1,6 @@
 // Food home: today's calories, meals by type, quick log (type / voice), add by search, barcode or photo.
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, Camera, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, MicOff, ScanBarcode, Search, SendHorizontal, Settings2, UtensilsCrossed } from 'lucide-react';
 import { PageHeader } from '@/components/Layout';
 import { Badge, Button, Card, Chip, Empty, IconButton, ProgressBar, SectionTitle, cx } from '@/components/ui';
@@ -32,6 +32,13 @@ export function FoodHome() {
   const [historyDays, setHistoryDays] = useState(7);
   // A photo scan that finished in the background: show it here.
   const pending = usePendingReview();
+  // The round camera button (Layout) opens the scanner via ?scan=1.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get('scan') !== '1') return;
+    setAdder('photo');
+    setParams({}, { replace: true });
+  }, [params, setParams]);
   useEffect(() => {
     if (!pending) return;
     setAdder(null);

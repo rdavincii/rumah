@@ -1,0 +1,80 @@
+// The order (and visibility) of the cards on the Today page. Saved per device, per person.
+import { useCallback, useState } from 'react';
+
+export const TODAY_SECTIONS = [
+  { key: 'stats', label: 'Expiring / low / chores counts' },
+  { key: 'quickadd', label: 'Quick add' },
+  { key: 'checkin', label: 'Check-in' },
+  { key: 'game', label: 'Level & quests' },
+  { key: 'habits', label: 'Habits' },
+  { key: 'food', label: 'Food today' },
+  { key: 'skincare', label: 'Skincare' },
+  { key: 'workout', label: 'Workout' },
+  { key: 'water', label: 'Water' },
+  { key: 'low', label: 'Running low' },
+  { key: 'expiring', label: 'Use soon' },
+  { key: 'chores', label: 'Chores today' },
+  { key: 'groceries', label: 'Groceries this month' },
+] as const;
+
+export type TodayKey = (typeof TODAY_SECTIONS)[number]['key'];
+export interface TodayLayout {
+  order: TodayKey[];
+  hidden: TodayKey[];
+}
+
+const ALL = TODAY_SECTIONS.map((s) => s.key) as TodayKey[];
+
+/** Clean a saved layout: drop unknown keys, add any new sections at the end in their default spot. */
+export function normalizeLayout(saved: unknown): TodayLayout {
+  const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof TodayLayout, unknown>>;
+  const isKey = (k: unknown): k is TodayKey => typeof k === 'string' && (ALL as string[]).includes(k);
+  const order = Array.isArray(s.order) ? [...new Set(s.order.filter(isKey))] : [];
+  for (const k of ALL) if (!order.includes(k)) order.push(k);
+  const hidden = Array.isArray(s.hidden) ? [...new Set(s.hidden.filter(isKey))] : [];
+  return { order, hidden };
+}
+
+/** Move one key up (-1) or down (+1). */
+export function moveKey(order: TodayKey[], key: TodayKey, dir: -1 | 1): TodayKey[] {
+  const i = order.indexOf(key);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= order.length) return order;
+  const next = [...order];
+  [next[i], next[j]] = [next[j]!, next[i]!];
+  return next;
+}
+
+const storeKey = (memberId: string) => `rumah.today.${memberId || 'default'}`;
+
+function read(memberId: string) {
+  try {
+    return normalizeLayout(JSON.parse(localStorage.getItem(storeKey(memberId)) || 'null'));
+  } catch {
+    return normalizeLayout(null);
+  }
+}
+
+export function useTodayLayout(memberId: string) {
+  const [layout, setLayout] = useState<TodayLayout>(() => read(memberId));
+  const [loadedFor, setLoadedFor] = useState(memberId);
+  if (loadedFor !== memberId) {
+    // Switched person on a shared phone: load their layout.
+    setLoadedFor(memberId);
+    setLayout(read(memberId));
+  }
+  const save = useCallback(
+    (change: (l: TodayLayout) => TodayLayout) => {
+      // Always build on the latest saved layout, so quick taps don't undo each other.
+      const next = change(read(memberId));
+      setLayout(next);
+      try {
+        localStorage.setItem(storeKey(memberId), JSON.stringify(next));
+      } catch {
+        /* private mode */
+      }
+    },
+    [memberId],
+  );
+  return [layout, save] as const;
+}

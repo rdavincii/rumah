@@ -61,6 +61,33 @@
   color-scheme: dark;
 }
 
+/* Each tab has its own colour so you always know where you are.
+   Today = orange, Home = magenta, Food = cyan, Me = purple, Money = green. */
+:root {
+  --tab-today: #c2560c;
+  --tab-home: #be185d;
+  --tab-food: #0e7490;
+  --tab-me: #7e22ce;
+  --tab-money: #15803d;
+}
+.dark {
+  --tab-today: #fb923c;
+  --tab-home: #f472b6;
+  --tab-food: #22d3ee;
+  --tab-me: #c084fc;
+  --tab-money: #4ade80;
+}
+html[data-tab='today'] { --accent: var(--tab-today); --accent-soft: #fdebdc; }
+html[data-tab='home'] { --accent: var(--tab-home); --accent-soft: #fce4ef; }
+html[data-tab='food'] { --accent: var(--tab-food); --accent-soft: #d9f1f6; }
+html[data-tab='me'] { --accent: var(--tab-me); --accent-soft: #f1e4fb; }
+html[data-tab='money'] { --accent: var(--tab-money); --accent-soft: #dcf3e3; }
+html.dark[data-tab='today'] { --accent-ink: #2a1505; --accent-soft: #3a2414; }
+html.dark[data-tab='home'] { --accent-ink: #2b0a19; --accent-soft: #3a1a29; }
+html.dark[data-tab='food'] { --accent-ink: #04222a; --accent-soft: #133238; }
+html.dark[data-tab='me'] { --accent-ink: #1f0b33; --accent-soft: #2d1f3d; }
+html.dark[data-tab='money'] { --accent-ink: #062611; --accent-soft: #15301f; }
+
 html,
 body,
 #root {

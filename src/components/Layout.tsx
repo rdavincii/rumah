@@ -1,6 +1,9 @@
-import { useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Check, CloudOff, Home, Loader2, ScanBarcode, Sun, User, UtensilsCrossed, Wallet, AlertCircle } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle, BookLock, Camera, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, Receipt, ScanBarcode, Search, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { Avatar, Sheet, cx } from './ui';
@@ -14,12 +17,41 @@ import { ConfirmHost } from '@/features/me/ui/Confirm';
 const HOME_PATHS = ['/inventory', '/shopping', '/chores', '/item'];
 
 const NAV = [
-  { to: '/', label: 'Today', icon: Sun, end: true },
-  { to: '/inventory', label: 'Home', icon: Home, match: HOME_PATHS },
-  { to: '/food', label: 'Food', icon: UtensilsCrossed },
-  { to: '/me', label: 'Me', icon: User },
-  { to: '/spending', label: 'Money', icon: Wallet },
+  { to: '/', label: 'Today', icon: Sun, end: true, tab: 'today' },
+  { to: '/inventory', label: 'Home', icon: Home, match: HOME_PATHS, tab: 'home' },
+  { to: '/food', label: 'Food', icon: UtensilsCrossed, tab: 'food' },
+  { to: '/me', label: 'Me', icon: User, tab: 'me' },
+  { to: '/spending', label: 'Money', icon: Wallet, tab: 'money' },
 ];
+
+type Tab = 'today' | 'home' | 'food' | 'me' | 'money';
+export function tabFor(pathname: string): Tab {
+  if (HOME_PATHS.some((p) => pathname.startsWith(p))) return 'home';
+  if (pathname.startsWith('/food')) return 'food';
+  if (pathname.startsWith('/me')) return 'me';
+  if (pathname.startsWith('/spending')) return 'money';
+  return 'today';
+}
+
+/** Where the Me tab's round button goes. Long-press it to pick another. */
+export const ME_FAB_TARGETS: { to: string; label: string; icon: LucideIcon }[] = [
+  { to: '/me/journal', label: 'Journal', icon: BookLock },
+  { to: '/me/habits', label: 'Habits', icon: ListChecks },
+  { to: '/me/workout', label: 'Workout', icon: Dumbbell },
+  { to: '/me/skincare', label: 'Skincare', icon: Sparkles },
+  { to: '/me/progress', label: 'Progress', icon: ChartLine },
+  { to: '/me/badges', label: 'Badges', icon: Medal },
+  { to: '/me/search', label: 'Search', icon: Search },
+];
+const ME_FAB_KEY = 'rumah.meFab';
+function readMeFab() {
+  try {
+    const v = localStorage.getItem(ME_FAB_KEY);
+    return ME_FAB_TARGETS.find((t) => t.to === v) ?? ME_FAB_TARGETS[0]!;
+  } catch {
+    return ME_FAB_TARGETS[0]!;
+  }
+}
 
 function useShoppingCount() {
   const forecasts = useForecasts();
@@ -33,12 +65,15 @@ function useShoppingCount() {
 export function Layout() {
   useForecastUpload();
   useReminders();
-  const { openScan } = useSheets();
   const { pathname } = useLocation();
   const shoppingCount = useShoppingCount();
   const inHome = HOME_PATHS.some((p) => pathname.startsWith(p));
-  // The scan button belongs to the household pages; Food, Me and Money have their own add buttons.
-  const showScan = pathname === '/' || inHome;
+  const tab = tabFor(pathname);
+
+  // Colour the whole app (sheets included) in this tab's colour.
+  useEffect(() => {
+    document.documentElement.dataset.tab = tab;
+  }, [tab]);
 
   return (
     <div className="mx-auto min-h-dvh max-w-xl">
@@ -46,28 +81,17 @@ export function Layout() {
         <Outlet />
       </main>
 
-      {showScan && <button
-        type="button"
-        onClick={openScan}
-        aria-label="Scan barcode or receipt"
-        className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-[max(16px,calc(50vw-288px+16px))] z-40 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-ink shadow-lg shadow-black/20 transition active:scale-95"
-      >
-        <ScanBarcode size={24} />
-      </button>}
+      <TabFab tab={tab} pathname={pathname} />
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto grid max-w-xl grid-cols-5">
-          {NAV.map(({ to, label, icon: Icon, end, match }) => (
+          {NAV.map(({ to, label, icon: Icon, end, match, tab: t }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
-              className={({ isActive }) =>
-                cx(
-                  'relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium',
-                  isActive || (match && inHome) ? 'text-accent' : 'text-ink-3',
-                )
-              }
+              style={({ isActive }) => (isActive || (match && inHome) ? { color: `var(--tab-${t})` } : undefined)}
+              className="relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium text-ink-3"
             >
               <Icon size={22} strokeWidth={1.8} />
               {label}
@@ -80,6 +104,137 @@ export function Layout() {
       <Toaster />
       <ConfirmHost />
     </div>
+  );
+}
+
+const FAB_CLS =
+  'fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-[max(16px,calc(50vw-288px+16px))] z-40 flex h-14 w-14 select-none items-center justify-center rounded-full bg-accent text-accent-ink shadow-lg shadow-black/20 transition-transform active:scale-95 [-webkit-touch-callout:none]';
+
+/** The round button above the tab bar. What it does depends on the tab. */
+function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
+  const { openScan, openReceipt } = useSheets();
+  const navigate = useNavigate();
+  const [moneyOpen, setMoneyOpen] = useState(false);
+  const [pickOpen, setPickOpen] = useState(false);
+  const [meTarget, setMeTarget] = useState(readMeFab);
+  const press = useRef<{ timer: number; long: boolean } | null>(null);
+
+  if (tab === 'today' || tab === 'home')
+    return (
+      <button type="button" onClick={openScan} aria-label="Scan barcode or receipt" className={FAB_CLS}>
+        <ScanBarcode size={24} />
+      </button>
+    );
+
+  if (tab === 'food')
+    return (
+      <button type="button" onClick={() => navigate('/food?scan=1')} aria-label="Scan a meal or receipt" className={FAB_CLS}>
+        <Camera size={24} />
+      </button>
+    );
+
+  if (tab === 'money')
+    return (
+      <>
+        <button type="button" onClick={() => setMoneyOpen(true)} aria-label="Add a spend or scan a receipt" className={FAB_CLS}>
+          <Plus size={26} />
+        </button>
+        <Sheet open={moneyOpen} onClose={() => setMoneyOpen(false)} title="Add spending">
+          <div className="grid grid-cols-2 gap-2 pb-2">
+            <ChoiceTile
+              icon={Plus}
+              label="Add a spend"
+              onClick={() => {
+                setMoneyOpen(false);
+                navigate('/spending?add=1');
+              }}
+            />
+            <ChoiceTile
+              icon={Receipt}
+              label="Scan receipt"
+              onClick={() => {
+                setMoneyOpen(false);
+                openReceipt();
+              }}
+            />
+          </div>
+        </Sheet>
+      </>
+    );
+
+  // Me: a shortcut (Journal by default). Long-press to choose another.
+  const Icon = meTarget.icon;
+  const startPress = () => {
+    const p = { timer: 0, long: false };
+    p.timer = window.setTimeout(() => {
+      p.long = true;
+      navigator.vibrate?.(15);
+      setPickOpen(true);
+    }, 500);
+    press.current = p;
+  };
+  const cancelPress = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+  };
+  if (pathname.startsWith(meTarget.to) && !pickOpen) return null;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Open ${meTarget.label}. Long-press to change`}
+        className={FAB_CLS}
+        onPointerDown={startPress}
+        onPointerUp={cancelPress}
+        onPointerLeave={cancelPress}
+        onPointerCancel={cancelPress}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => {
+          const wasLong = press.current?.long;
+          press.current = null;
+          if (!wasLong) navigate(meTarget.to);
+        }}
+      >
+        <Icon size={24} />
+      </button>
+      <Sheet open={pickOpen} onClose={() => setPickOpen(false)} title="Round button opens…">
+        <div className="grid grid-cols-3 gap-2 pb-2">
+          {ME_FAB_TARGETS.map((t) => (
+            <ChoiceTile
+              key={t.to}
+              icon={t.icon}
+              label={t.label}
+              selected={t.to === meTarget.to}
+              onClick={() => {
+                setMeTarget(t);
+                try {
+                  localStorage.setItem(ME_FAB_KEY, t.to);
+                } catch {
+                  /* private mode */
+                }
+                setPickOpen(false);
+                toast(`Button now opens ${t.label}`);
+              }}
+            />
+          ))}
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+function ChoiceTile({ icon: Icon, label, selected, onClick }: { icon: LucideIcon; label: string; selected?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx(
+        'flex flex-col items-center gap-2 rounded-2xl border px-2 py-4 text-sm font-medium transition active:scale-[0.98]',
+        selected ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink',
+      )}
+    >
+      <Icon size={24} className="text-accent" />
+      {label}
+    </button>
   );
 }
 

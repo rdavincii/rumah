@@ -1,10 +1,12 @@
 // Money tab: household grocery spending (receipts / Bought) plus everyone's logged expenses.
 // Household = purchases + household expenses. Mine = my personal expenses. Both = all of that.
-import { useMemo, useState } from 'react';
-import { Download, PiggyBank, Plus, Receipt, Trash, Trash2, Wallet } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Download, Pencil, PiggyBank, Plus, Receipt, Trash, Trash2, Wallet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useMe } from '@/app/state';
 import { PageHeader } from '@/components/Layout';
+import { SwipeRow } from '@/components/SwipeRow';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, Card, Empty, Field, IconButton, Input, ProgressBar, SectionTitle, Segmented, Select, Sheet, DateInput } from '@/components/ui';
 import { categoryInfo } from '@/lib/categories';
@@ -63,6 +65,13 @@ export function SpendingPage() {
   const [editing, setEditing] = useState<Partial<Expense> | null>(null);
   const [budgetsOpen, setBudgetsOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // The round + button (Layout) opens "Add a spend" via ?add=1.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get('add') !== '1') return;
+    setEditing({ scope: view === 'household' ? 'household' : 'personal' });
+    setParams({}, { replace: true });
+  }, [params, setParams, view]);
 
   // ---- All spends as one list (integer sen) ----
   const household = useMemo<Entry[]>(() => {
@@ -181,6 +190,24 @@ export function SpendingPage() {
     if (row) setEditing(row);
   }
 
+  function quickDelete(e: Entry) {
+    if (e.kind !== 'expense') return toast('Grocery purchases come from receipts and Bought taps. Edit them in Stock.');
+    const linked = tables.meals.some((m) => m.expenseId === e.id);
+    commitWithUndo(deleteExpenseOps(e.id, tables.meals, false), linked ? 'Spend deleted (meal kept)' : 'Spend deleted');
+  }
+  const row = (e: Entry) =>
+    e.kind === 'expense' ? (
+      <SwipeRow
+        key={e.kind + e.id}
+        right={{ label: 'Edit', icon: <Pencil size={18} />, className: 'bg-accent text-accent-ink', onTrigger: () => openExpense(e) }}
+        left={{ label: 'Delete', icon: <Trash2 size={18} />, className: 'bg-danger text-white', onTrigger: () => quickDelete(e) }}
+      >
+        <EntryRow e={e} onClick={() => openExpense(e)} />
+      </SwipeRow>
+    ) : (
+      <EntryRow key={e.kind + e.id} e={e} onClick={() => openExpense(e)} />
+    );
+
   function exportCSV() {
     const rows = inMonth.map((e) => ({ ts: e.ts, item: e.item, category: e.kind === 'purchase' ? `Groceries (${e.catLabel})` : e.category, amountSen: e.sen, merchant: e.store, scope: e.scope }));
     const myMeals = view === 'household' ? [] : tables.meals.filter((m) => m.memberId === memberId && dayKey(m.ts, TZ).startsWith(selected));
@@ -206,9 +233,6 @@ export function SpendingPage() {
           <>
             <IconButton label="Download CSV" onClick={exportCSV} disabled={!inMonth.length}>
               <Download size={20} />
-            </IconButton>
-            <IconButton label="Add a spend" onClick={() => setEditing({ scope: view === 'household' ? 'household' : 'personal' })}>
-              <Plus size={22} />
             </IconButton>
           </>
         }
@@ -292,7 +316,7 @@ export function SpendingPage() {
           <Empty
             icon={<Wallet size={28} />}
             title="No spending this month"
-            body={view === 'mine' ? 'Add a spend with + or log it from the Food tab, e.g. "teh tarik 2.50".' : 'Purchases are recorded when you tap Bought or scan a receipt. Add other spends with +.'}
+            body={view === 'mine' ? 'Add a spend with the + button or log it from the Food tab, e.g. "teh tarik 2.50".' : 'Purchases are recorded when you tap Bought or scan a receipt. Add other spends with the + button.'}
           />
         </Card>
       ) : (
@@ -342,10 +366,8 @@ export function SpendingPage() {
           </Card>
 
           <SectionTitle>Biggest spends</SectionTitle>
-          <Card className="divide-y divide-line">
-            {largest.map((e) => (
-              <EntryRow key={e.kind + e.id} e={e} onClick={() => openExpense(e)} />
-            ))}
+          <Card className="divide-y divide-line overflow-hidden">
+            {largest.map(row)}
           </Card>
 
           {topItems.length > 1 && (
@@ -363,11 +385,10 @@ export function SpendingPage() {
           )}
 
           <SectionTitle>All spends</SectionTitle>
-          <Card className="divide-y divide-line">
-            {shown.map((e) => (
-              <EntryRow key={e.kind + e.id} e={e} onClick={() => openExpense(e)} />
-            ))}
+          <Card className="divide-y divide-line overflow-hidden">
+            {shown.map(row)}
           </Card>
+          <p className="mt-1 px-1 text-[11px] text-ink-3">Swipe a spend right to edit, left to delete. Or tap it.</p>
           {inMonth.length > 8 && (
             <Button variant="ghost" className="mt-1 w-full" onClick={() => setShowAll(!showAll)}>
               {showAll ? 'Show fewer' : `Show all (${inMonth.length})`}
