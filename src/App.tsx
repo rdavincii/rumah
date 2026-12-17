@@ -14,6 +14,8 @@ import { ChoresPage } from '@/pages/Chores';
 import { SpendingPage } from '@/pages/Spending';
 import { SettingsPage, applyTheme, getTheme } from '@/pages/Settings';
 import { PickMember, SetupPage } from '@/pages/Setup';
+import { FoodRoutes } from '@/pages/food/FoodRoutes';
+import { MeRoutes } from '@/features/me/MeRoutes';
 
 /** Background sync triggers: tab visible again, back online, and every minute. */
 function useSyncTriggers(enabled: boolean) {
@@ -70,6 +72,9 @@ export function App() {
             <Route path="shopping" element={<ShoppingPage />} />
             <Route path="chores" element={<ChoresPage />} />
             <Route path="spending" element={<SpendingPage />} />
+            <Route path="money" element={<Navigate to="/spending" replace />} />
+            <Route path="food/*" element={<FoodRoutes />} />
+            <Route path="me/*" element={<MeRoutes />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

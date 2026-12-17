@@ -1,6 +1,6 @@
 // IndexedDB persistence for tables + queue; config lives in localStorage.
 import { openDB, type IDBPDatabase } from 'idb';
-import type { Config, Persistence } from './store';
+import type { Config, Persistence, Saved } from './store';
 import type { Op, Tables } from './types';
 
 const DB_NAME = 'rumah';
@@ -20,16 +20,24 @@ function db() {
 export const idbPersistence: Persistence = {
   async load() {
     const d = await db();
-    const [tables, queue] = await Promise.all([
-      d.get(STORE, 'tables') as Promise<Tables | undefined>,
+    const [base, queue, meta, tables] = await Promise.all([
+      d.get(STORE, 'base') as Promise<Tables | undefined>,
       d.get(STORE, 'queue') as Promise<Op[] | undefined>,
+      d.get(STORE, 'meta') as Promise<Pick<Saved, 'since' | 'lastFull'> | undefined>,
+      d.get(STORE, 'tables') as Promise<Tables | undefined>,
     ]);
-    return { tables, queue };
+    return base ? { base, queue, ...meta } : { tables, queue };
   },
-  async save(tables, queue) {
+  async save({ base, queue, since, lastFull }) {
     const d = await db();
     const tx = d.transaction(STORE, 'readwrite');
-    await Promise.all([tx.store.put(tables, 'tables'), tx.store.put(queue, 'queue'), tx.done]);
+    await Promise.all([
+      tx.store.put(base, 'base'),
+      tx.store.put(queue, 'queue'),
+      tx.store.put({ since, lastFull }, 'meta'),
+      tx.store.delete('tables'),
+      tx.done,
+    ]);
   },
   async clear() {
     const d = await db();

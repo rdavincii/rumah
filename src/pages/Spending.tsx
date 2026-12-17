@@ -86,7 +86,7 @@ export function SpendingPage() {
 
   return (
     <>
-      <PageHeader title="Spending" subtitle={monthLabel(selected, true)} />
+      <PageHeader title="Money" subtitle={monthLabel(selected, true)} />
 
       <Card className="p-4">
         <div className="flex items-end justify-between">

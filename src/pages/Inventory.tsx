@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Moon, Package, Plus, Search, Sun } from 'lucide-react';
 import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { PageHeader } from '@/components/Layout';
+import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ItemRow } from '@/components/ItemCard';
 import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
 import { CATEGORIES, categoryInfo } from '@/lib/categories';
@@ -82,6 +82,9 @@ export function InventoryPage() {
 
   return (
     <>
+      <div className="pt-3">
+        <HomeTabs />
+      </div>
       <PageHeader
         title="Inventory"
         subtitle={`${forecasts.length} items tracked`}

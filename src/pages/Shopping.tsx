@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, Plus, ShoppingBasket, Sparkles, Trash2, X } from 'lucide-react';
 import { commit, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { PageHeader } from '@/components/Layout';
+import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ItemThumb } from '@/components/ItemCard';
 import { Button, Card, Empty, Input, cx } from '@/components/ui';
 import { toast } from '@/components/toast';
@@ -116,6 +116,9 @@ export function ShoppingPage() {
 
   return (
     <>
+      <div className="pt-3">
+        <HomeTabs />
+      </div>
       <PageHeader
         title="Shopping"
         subtitle={rows.length ? `${rows.length} items${estimate > 0 ? ` · about ${rm(estimate)}` : ''}` : undefined}

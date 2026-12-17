@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ClipboardCheck, Plus, Trash2 } from 'lucide-react';
 import { commit, useApp, useMembersMap } from '@/app/state';
-import { PageHeader } from '@/components/Layout';
+import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ChoreRow } from '@/components/ChoreRow';
 import { Avatar, Button, Card, Empty, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet } from '@/components/ui';
 import { toast } from '@/components/toast';
@@ -71,6 +71,9 @@ export function ChoresPage() {
 
   return (
     <>
+      <div className="pt-3">
+        <HomeTabs />
+      </div>
       <PageHeader
         title="Chores"
         subtitle={`${groups.overdue.length + groups.today.length} due today`}

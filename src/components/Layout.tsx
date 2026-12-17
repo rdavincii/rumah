@@ -1,29 +1,39 @@
-import type { ReactNode } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
-import { ClipboardCheck, CloudOff, Home, Loader2, Package, ScanBarcode, ShoppingCart, Wallet, AlertCircle } from 'lucide-react';
-import { useApp, useForecasts } from '@/app/state';
+import { useState, type ReactNode } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Check, CloudOff, Home, Loader2, ScanBarcode, Sun, User, UtensilsCrossed, Wallet, AlertCircle } from 'lucide-react';
+import { appStore, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { cx } from './ui';
-import { Toaster } from './toast';
+import { Avatar, Sheet, cx } from './ui';
+import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
 import { useForecastUpload } from '@/lib/reminders';
 
+/** Pages that live under the Home tab (household stock and jobs). */
+const HOME_PATHS = ['/inventory', '/shopping', '/chores', '/item'];
+
 const NAV = [
-  { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/inventory', label: 'Inventory', icon: Package },
-  { to: '/shopping', label: 'Shopping', icon: ShoppingCart },
-  { to: '/chores', label: 'Chores', icon: ClipboardCheck },
-  { to: '/spending', label: 'Spending', icon: Wallet },
+  { to: '/', label: 'Today', icon: Sun, end: true },
+  { to: '/inventory', label: 'Home', icon: Home, match: HOME_PATHS },
+  { to: '/food', label: 'Food', icon: UtensilsCrossed },
+  { to: '/me', label: 'Me', icon: User },
+  { to: '/spending', label: 'Money', icon: Wallet },
 ];
+
+function useShoppingCount() {
+  const forecasts = useForecasts();
+  const { tables } = useApp();
+  return (
+    tables.shopping.filter((s) => !s.checked).length +
+    forecasts.filter(({ item, f }) => f.needsRestock && !tables.shopping.some((s) => s.itemId === item.id)).length
+  );
+}
 
 export function Layout() {
   useForecastUpload();
   const { openScan } = useSheets();
-  const forecasts = useForecasts();
-  const { tables } = useApp();
-  const shoppingCount =
-    tables.shopping.filter((s) => !s.checked).length +
-    forecasts.filter(({ item, f }) => f.needsRestock && !tables.shopping.some((s) => s.itemId === item.id)).length;
+  const { pathname } = useLocation();
+  const shoppingCount = useShoppingCount();
+  const inHome = HOME_PATHS.some((p) => pathname.startsWith(p));
 
   return (
     <div className="mx-auto min-h-dvh max-w-xl">
@@ -42,28 +52,73 @@ export function Layout() {
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto grid max-w-xl grid-cols-5">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
+          {NAV.map(({ to, label, icon: Icon, end, match }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                cx('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium', isActive ? 'text-accent' : 'text-ink-3')
+                cx(
+                  'relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium',
+                  isActive || (match && inHome) ? 'text-accent' : 'text-ink-3',
+                )
               }
             >
               <Icon size={22} strokeWidth={1.8} />
               {label}
-              {to === '/shopping' && shoppingCount > 0 && (
-                <span className="absolute right-[calc(50%-20px)] top-2 min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-bold leading-[18px] text-accent-ink">
-                  {shoppingCount > 99 ? '99+' : shoppingCount}
-                </span>
-              )}
+              {match && shoppingCount > 0 && <CountBadge n={shoppingCount} className="right-[calc(50%-20px)] top-2" />}
             </NavLink>
           ))}
         </div>
       </nav>
       <JobTray />
       <Toaster />
+    </div>
+  );
+}
+
+function CountBadge({ n, className }: { n: number; className?: string }) {
+  return (
+    <span
+      className={cx(
+        'absolute min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-bold leading-[18px] text-accent-ink',
+        className,
+      )}
+    >
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
+
+/** Inventory / Shopping / To-do switcher shown at the top of the Home tab's pages. */
+export function HomeTabs() {
+  const shoppingCount = useShoppingCount();
+  const tabs = [
+    { to: '/inventory', label: 'Inventory' },
+    { to: '/shopping', label: 'Shopping', count: shoppingCount },
+    { to: '/chores', label: 'To-do' },
+  ];
+  return (
+    <div className="mb-1 flex rounded-xl bg-muted p-1 pt-1">
+      {tabs.map((t) => (
+        <NavLink
+          key={t.to}
+          to={t.to}
+          className={({ isActive }) =>
+            cx(
+              'relative flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium transition',
+              isActive ? 'bg-surface text-ink shadow-sm' : 'text-ink-3',
+            )
+          }
+        >
+          {t.label}
+          {!!t.count && (
+            <span className="min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-bold leading-[18px] text-accent-ink">
+              {t.count > 99 ? '99+' : t.count}
+            </span>
+          )}
+        </NavLink>
+      ))}
     </div>
   );
 }
@@ -78,8 +133,53 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
       <div className="flex shrink-0 items-center gap-1">
         <SyncIndicator />
         {actions}
+        <MemberSwitch />
       </div>
     </header>
+  );
+}
+
+/** "Who's using?" Shows the current person; tap to switch on a shared phone. */
+export function MemberSwitch() {
+  const { tables } = useApp();
+  const me = useMe();
+  const [open, setOpen] = useState(false);
+  if (tables.members.length < 2 || !me) return null;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Using as ${me.name}. Switch person`}
+        onClick={() => setOpen(true)}
+        className="ml-0.5 rounded-full p-1 transition active:scale-95"
+      >
+        <Avatar member={me} size={32} />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Who's using Rumah?">
+        <p className="-mt-1 mb-3 text-sm text-ink-3">Food, habits, journal and personal spending are saved for this person.</p>
+        <div className="space-y-1.5 pb-2">
+          {tables.members.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => {
+                appStore.setConfig({ memberId: m.id });
+                setOpen(false);
+                if (m.id !== me.id) toast(`Now using as ${m.name}`);
+              }}
+              className={cx(
+                'flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition',
+                m.id === me.id ? 'border-accent bg-accent-soft' : 'border-line bg-surface',
+              )}
+            >
+              <Avatar member={m} size={36} />
+              <span className="flex-1 font-medium">{m.name}</span>
+              {m.id === me.id && <Check size={18} className="text-accent" />}
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </>
   );
 }
 

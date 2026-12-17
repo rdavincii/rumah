@@ -2,7 +2,7 @@
 // so predictions, spending charts and chore history have something to show.
 import { addDays, isoDate } from './dates';
 import { newId, round } from './ops';
-import type { Category, Chore, ChoreLog, Item, ItemEvent, Location, Member, Op, Purchase, ShoppingEntry, Tables } from './types';
+import { emptyTables, type Category, type Chore, type ChoreLog, type Item, type ItemEvent, type Location, type Member, type Op, type Purchase, type ShoppingEntry, type Tables } from './types';
 
 const MEMBER_COLORS = ['#0f5e5c', '#c2410c', '#7c3aed', '#be185d', '#2563eb', '#4d7c0f'];
 
@@ -247,7 +247,7 @@ export function buildSampleData(members: Member[], now: Date = new Date(), histo
     { id: newId(), text: 'Daun pandan', qty: 1, store: 'Pasar', createdAt: now.toISOString(), addedBy: memberIds[0] },
   ];
 
-  return { members, locations, items, events, purchases, receipts: [], shopping, chores, choreLog };
+  return { ...emptyTables(), members, locations, items, events, purchases, receipts: [], shopping, chores, choreLog };
 }
 
 const SAMPLE_SHOPPING = new Set(['Cili padi', 'Daun pandan']);
@@ -290,6 +290,7 @@ export function sampleDataOps(tables: Tables): SampleSummary {
 
 export function buildEmptyData(members: Member[]): Tables {
   return {
+    ...emptyTables(),
     members,
     locations: buildLocations(),
     items: [],

@@ -1,5 +1,19 @@
 // Core data model. Each table maps 1:1 to a tab in the Google Sheet
 // (see apps-script/Code.gs). All dates are ISO strings.
+import type { Budget, Expense, FoodProfile, FoodRow, Meal, WeightRow } from './food/types';
+import type {
+  Achievement,
+  DailyCheckin,
+  GratitudeEntry,
+  Habit,
+  HabitCompletion,
+  JournalEntry,
+  Plan,
+  Profile,
+  WorkoutRoutine,
+  WorkoutSession,
+  XpEvent,
+} from './me/db';
 
 export type Category =
   | 'pantry'
@@ -160,6 +174,25 @@ export interface Tables {
   shopping: ShoppingEntry[];
   chores: Chore[];
   choreLog: ChoreLog[];
+  // Food & money (from Daywell)
+  expenses: Expense[];
+  meals: Meal[];
+  weights: WeightRow[];
+  foods: FoodRow[];
+  budgets: Budget[];
+  foodProfiles: FoodProfile[];
+  // Habits, journal, workouts (from Daymark). user_id = member id.
+  profiles: Profile[];
+  habits: Habit[];
+  habit_completions: HabitCompletion[];
+  plans: Plan[];
+  gratitude_entries: GratitudeEntry[];
+  journal_entries: JournalEntry[];
+  daily_checkins: DailyCheckin[];
+  xp_events: XpEvent[];
+  achievements: Achievement[];
+  workout_routines: WorkoutRoutine[];
+  workout_sessions: WorkoutSession[];
 }
 
 export type TableName = keyof Tables;
@@ -174,6 +207,23 @@ export const TABLE_NAMES: TableName[] = [
   'shopping',
   'chores',
   'choreLog',
+  'expenses',
+  'meals',
+  'weights',
+  'foods',
+  'budgets',
+  'foodProfiles',
+  'profiles',
+  'habits',
+  'habit_completions',
+  'plans',
+  'gratitude_entries',
+  'journal_entries',
+  'daily_checkins',
+  'xp_events',
+  'achievements',
+  'workout_routines',
+  'workout_sessions',
 ];
 
 /** Sheet tab name for each table. */
@@ -187,6 +237,23 @@ export const SHEET_NAMES: Record<TableName, string> = {
   shopping: 'ShoppingList',
   chores: 'Chores',
   choreLog: 'ChoreLog',
+  expenses: 'Expenses',
+  meals: 'Meals',
+  weights: 'Weights',
+  foods: 'Foods',
+  budgets: 'Budgets',
+  foodProfiles: 'FoodProfiles',
+  profiles: 'Profiles',
+  habits: 'Habits',
+  habit_completions: 'HabitCompletions',
+  plans: 'Plans',
+  gratitude_entries: 'Gratitude',
+  journal_entries: 'Journal',
+  daily_checkins: 'Checkins',
+  xp_events: 'XpEvents',
+  achievements: 'Achievements',
+  workout_routines: 'WorkoutRoutines',
+  workout_sessions: 'WorkoutSessions',
 };
 
 /** Fields that must be numbers / booleans after reading from the Sheet. */
@@ -197,12 +264,54 @@ export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
   receipts: ['total', 'itemCount'],
   shopping: ['qty'],
   chores: ['frequencyDays'],
+  expenses: ['ts', 'amountSen'],
+  meals: ['ts', 'quantity', 'kcal', 'proteinG', 'carbsG', 'fatG'],
+  weights: ['ts', 'weightKg'],
+  foods: ['kcal', 'proteinG', 'carbsG', 'fatG', 'kcalLow', 'kcalHigh', 'servingG', 'pieceG'],
+  budgets: ['limitSen'],
+  foodProfiles: ['kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg', 'age', 'heightCm'],
+  profiles: ['version', 'week_start', 'weekly_goal_days'],
+  habits: ['version', 'weekly_target', 'target_value', 'sort_order'],
+  habit_completions: ['version', 'value'],
+  plans: ['version', 'priority'],
+  gratitude_entries: ['version'],
+  journal_entries: ['version', 'mood'],
+  daily_checkins: ['version', 'morning_mood', 'evening_mood'],
+  xp_events: ['version', 'xp'],
+  achievements: ['version'],
+  workout_routines: ['version'],
+  workout_sessions: ['version', 'duration_min'],
 };
 
 export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
   items: ['archived'],
   shopping: ['checked'],
   chores: ['rotate', 'archived'],
+  foods: ['drink', 'mine'],
+  foodProfiles: ['aiEnabled'],
+  profiles: ['gamification_enabled'],
+  plans: ['all_day'],
+  workout_routines: ['active'],
+};
+
+/** Fields stored as JSON text in the Sheet (objects / arrays in the app). */
+export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
+  foods: ['aliases', 'ingredients'],
+  profiles: ['reminders', 'prompts', 'onboarding'],
+  habits: ['weekdays'],
+  workout_routines: ['days'],
+  workout_sessions: ['log'],
+};
+
+/** Default values for JSON fields that are missing (empty cell). */
+export const JSON_DEFAULTS: Record<string, () => unknown> = {
+  aliases: () => [],
+  weekdays: () => [],
+  reminders: () => ({}),
+  prompts: () => ({}),
+  onboarding: () => ({}),
+  days: () => ({}),
+  log: () => ({}),
 };
 
 /** A change to the data. Applied locally right away and queued for the Sheet. */
@@ -222,5 +331,22 @@ export function emptyTables(): Tables {
     shopping: [],
     chores: [],
     choreLog: [],
+    expenses: [],
+    meals: [],
+    weights: [],
+    foods: [],
+    budgets: [],
+    foodProfiles: [],
+    profiles: [],
+    habits: [],
+    habit_completions: [],
+    plans: [],
+    gratitude_entries: [],
+    journal_entries: [],
+    daily_checkins: [],
+    xp_events: [],
+    achievements: [],
+    workout_routines: [],
+    workout_sessions: [],
   };
 }

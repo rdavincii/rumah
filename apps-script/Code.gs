@@ -19,6 +19,25 @@ var SHEETS = {
   shopping: 'ShoppingList',
   chores: 'Chores',
   choreLog: 'ChoreLog',
+  // Food & money (from Daywell)
+  expenses: 'Expenses',
+  meals: 'Meals',
+  weights: 'Weights',
+  foods: 'Foods',
+  budgets: 'Budgets',
+  foodProfiles: 'FoodProfiles',
+  // Habits, journal, workouts (from Daymark). user_id = member id.
+  profiles: 'Profiles',
+  habits: 'Habits',
+  habit_completions: 'HabitCompletions',
+  plans: 'Plans',
+  gratitude_entries: 'Gratitude',
+  journal_entries: 'Journal',
+  daily_checkins: 'Checkins',
+  xp_events: 'XpEvents',
+  achievements: 'Achievements',
+  workout_routines: 'WorkoutRoutines',
+  workout_sessions: 'WorkoutSessions',
 };
 
 /** Preferred column order when a tab is created. New fields are appended automatically. */
@@ -34,13 +53,54 @@ var HEADERS = {
   shopping: ['id', 'itemId', 'text', 'qty', 'store', 'addedBy', 'checked', 'createdAt'],
   chores: ['id', 'name', 'area', 'frequencyDays', 'assigneeId', 'rotate', 'lastDone', 'nextDue', 'notes', 'archived'],
   choreLog: ['id', 'choreId', 'memberId', 'at'],
+  expenses: ['id', 'ts', 'item', 'merchant', 'category', 'amountSen', 'currency', 'scope', 'memberId', 'notes', 'source',
+    'transcript', 'receiptId'],
+  meals: ['id', 'memberId', 'ts', 'mealType', 'foodName', 'servingLabel', 'quantity', 'unit', 'portion', 'kcal', 'proteinG',
+    'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript'],
+  weights: ['id', 'memberId', 'ts', 'weightKg'],
+  foods: ['id', 'memberId', 'key', 'name', 'aliases', 'serving', 'kcal', 'proteinG', 'carbsG', 'fatG', 'kcalLow', 'kcalHigh',
+    'drink', 'note', 'source', 'servingG', 'pieceG', 'mine', 'ingredients', 'barcode'],
+  budgets: ['id', 'memberId', 'category', 'period', 'limitSen'],
+  foodProfiles: ['id', 'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg',
+    'targetWeightDate', 'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang', 'aiEnabled'],
+  profiles: ['id', 'display_name', 'tz_mode', 'timezone', 'week_start', 'theme', 'date_format', 'time_format',
+    'gamification_enabled', 'weekly_goal_days', 'reminders', 'prompts', 'onboarding', 'created_at', 'updated_at', 'deleted_at', 'version'],
+  habits: ['id', 'user_id', 'name', 'description', 'category', 'icon', 'color', 'frequency_type', 'weekdays', 'weekly_target',
+    'target_value', 'target_unit', 'reminder_time', 'start_date', 'archived_at', 'sort_order', 'created_at', 'updated_at', 'deleted_at', 'version'],
+  habit_completions: ['id', 'user_id', 'habit_id', 'local_date', 'status', 'value', 'note', 'created_at', 'updated_at', 'deleted_at', 'version'],
+  plans: ['id', 'user_id', 'title', 'notes', 'kind', 'plan_date', 'all_day', 'start_time', 'end_time', 'priority', 'category',
+    'status', 'completed_at', 'recurrence', 'recurrence_until', 'series_id', 'created_at', 'updated_at', 'deleted_at', 'version'],
+  gratitude_entries: ['id', 'user_id', 'local_date', 'grateful_1', 'grateful_2', 'grateful_3', 'person', 'happy_moment', 'learned',
+    'achievement', 'free_text', 'created_at', 'updated_at', 'deleted_at', 'version'],
+  journal_entries: ['id', 'user_id', 'local_date', 'title', 'body', 'mood', 'created_at', 'updated_at', 'deleted_at', 'version'],
+  daily_checkins: ['id', 'user_id', 'local_date', 'morning_mood', 'morning_priority', 'morning_meaningful', 'morning_remember',
+    'morning_completed_at', 'evening_mood', 'evening_went_well', 'evening_improve', 'evening_tomorrow', 'evening_completed_at',
+    'created_at', 'updated_at', 'deleted_at', 'version'],
+  xp_events: ['id', 'user_id', 'event_key', 'kind', 'xp', 'local_date', 'created_at', 'updated_at', 'version'],
+  achievements: ['id', 'user_id', 'key', 'earned_on', 'created_at', 'updated_at', 'version'],
+  workout_routines: ['id', 'user_id', 'name', 'active', 'days', 'created_at', 'updated_at', 'deleted_at', 'version'],
+  workout_sessions: ['id', 'user_id', 'local_date', 'title', 'routine_id', 'day_key', 'log', 'note', 'duration_min', 'finished_at',
+    'created_at', 'updated_at', 'deleted_at', 'version'],
 };
 
 /** Columns stored as numbers / booleans. Everything else is forced to plain text so
  *  Sheets never turns dates, ids or barcodes into Date objects or scientific notation. */
 var NUMERIC = ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'unitPrice', 'total',
-  'itemCount', 'frequencyDays', 'paoMonths', 'usesPerUnit'];
-var BOOLEAN = ['archived', 'checked', 'rotate'];
+  'itemCount', 'frequencyDays', 'paoMonths', 'usesPerUnit',
+  // food & money
+  'ts', 'amountSen', 'quantity', 'kcal', 'proteinG', 'carbsG', 'fatG', 'weightKg', 'kcalLow', 'kcalHigh', 'servingG', 'pieceG',
+  'limitSen', 'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg', 'age', 'heightCm',
+  // habits & journal
+  'version', 'week_start', 'weekly_goal_days', 'weekly_target', 'target_value', 'sort_order', 'value', 'priority', 'mood',
+  'morning_mood', 'evening_mood', 'xp', 'duration_min',
+  // change stamp (ms) used for incremental sync
+  '_u'];
+var BOOLEAN = ['archived', 'checked', 'rotate', 'drink', 'mine', 'aiEnabled', 'gamification_enabled', 'all_day', 'active'];
+
+/** Hidden tab that remembers deleted rows, so phones can catch up incrementally. */
+var DELETED_SHEET = 'Deleted';
+/** Deletes older than this are forgotten; a phone that was away longer reloads everything. */
+var DELETED_KEEP_MS = 30 * 86400000;
 
 // ---------------------------------------------------------------- HTTP
 
@@ -62,7 +122,7 @@ function doPost(e) {
           hasGemini: !!prop_('GEMINI_API_KEY'),
         });
       case 'pull':
-        return json_({ ok: true, tables: readAll_() });
+        return json_(Object.assign({ ok: true }, readChanges_(body.since)));
       case 'push': {
         var lock = LockService.getScriptLock();
         lock.waitLock(30000);
@@ -71,8 +131,11 @@ function doPost(e) {
         } finally {
           lock.releaseLock();
         }
-        return json_({ ok: true, tables: readAll_() });
+        return json_(Object.assign({ ok: true }, readChanges_(body.since)));
       }
+      case 'ai':
+        if (!body.prompt || !body.schema) throw new Error('ai needs a prompt and a schema.');
+        return json_({ ok: true, result: gemini_(String(body.prompt).slice(0, 20000), body.image || null, body.mimeType, body.schema, body.level || 'low') });
       case 'parseReceipt':
         return json_({ ok: true, receipt: parseReceipt_(body.image, body.mimeType) });
       case 'identifyProduct':
@@ -150,7 +213,8 @@ function cellOut_(v, tz) {
   return v;
 }
 
-function readTable_(table) {
+/** All rows of a table, or (with `since`) only rows whose change stamp is newer. */
+function readTable_(table, since) {
   var sh = getSheet_(table, false);
   if (!sh) return [];
   var lastRow = sh.getLastRow();
@@ -158,9 +222,12 @@ function readTable_(table) {
   if (lastRow < 2 || lastCol < 1) return [];
   var values = sh.getRange(1, 1, lastRow, lastCol).getValues();
   var headers = values[0];
+  var uCol = headers.indexOf('_u');
+  if (since && uCol < 0) return [];
   var tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
   var rows = [];
   for (var r = 1; r < values.length; r++) {
+    if (since && !(Number(values[r][uCol]) > since)) continue;
     var row = {};
     var empty = true;
     for (var c = 0; c < headers.length; c++) {
@@ -182,6 +249,105 @@ function readAll_() {
   return out;
 }
 
+/**
+ * What a phone needs to catch up. Without `since` (or if it is older than the
+ * delete log) everything is returned with full: true. Otherwise only rows
+ * changed after `since`, plus ids deleted after it. Tables that haven't
+ * changed since then are skipped without being read.
+ */
+function readChanges_(since) {
+  var now = Date.now();
+  since = Number(since) || 0;
+  if (!since || since < now - DELETED_KEEP_MS + 86400000) return { tables: readAll_(), deleted: [], now: now, full: true };
+  var stamps = tableStamps_();
+  var out = {};
+  for (var t in SHEETS) {
+    if (stamps[t] !== undefined && stamps[t] <= since) continue;
+    var rows = readTable_(t, since);
+    if (rows.length) out[t] = rows;
+  }
+  return { tables: out, deleted: readDeleted_(since), now: now, full: false };
+}
+
+/** Last change time per table, kept in Script Properties so unchanged tabs can be skipped. */
+function tableStamps_() {
+  try { return JSON.parse(prop_('TABLE_STAMPS') || '{}'); } catch (e) { return {}; }
+}
+
+function touchTables_(tables, when) {
+  var props = PropertiesService.getScriptProperties();
+  var stamps = tableStamps_();
+  tables.forEach(function (t) { stamps[t] = when; });
+  props.setProperty('TABLE_STAMPS', JSON.stringify(stamps));
+}
+
+function deletedSheet_() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(DELETED_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(DELETED_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([['table', 'id', '_u']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, sh.getMaxRows(), 2).setNumberFormat('@');
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function readDeleted_(since) {
+  var sh = SpreadsheetApp.getActive().getSheetByName(DELETED_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var values = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    if (Number(values[i][2]) > since) out.push({ table: String(values[i][0]), id: String(values[i][1]) });
+  }
+  return out;
+}
+
+function logDeletes_(list, when) {
+  if (!list.length) return;
+  var sh = deletedSheet_();
+  sh.getRange(sh.getLastRow() + 1, 1, list.length, 3).setValues(list.map(function (d) { return [d.table, d.id, when]; }));
+  // Forget old deletes now and then so the tab stays small.
+  if (sh.getLastRow() > 3000) {
+    var values = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
+    var keep = values.filter(function (r) { return Number(r[2]) > when - DELETED_KEEP_MS; });
+    sh.getRange(2, 1, values.length, 3).clearContent();
+    if (keep.length) sh.getRange(2, 1, keep.length, 3).setValues(keep);
+  }
+}
+
+/**
+ * Simple trigger: when someone edits a tab by hand, stamp the row so phones
+ * pick the change up on their next sync. (Deleting rows by hand is picked up
+ * by the full reload every 12 hours.)
+ */
+function onEdit(e) {
+  try {
+    var sh = e.range.getSheet();
+    var table = null;
+    for (var t in SHEETS) if (SHEETS[t] === sh.getName()) table = t;
+    if (!table || e.range.getLastRow() < 2) return;
+    var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    var uCol = headers.indexOf('_u');
+    if (uCol < 0) {
+      uCol = headers.length;
+      sh.getRange(1, uCol + 1).setValue('_u').setFontWeight('bold');
+    }
+    if (e.range.getColumn() === uCol + 1 && e.range.getNumColumns() === 1) return;
+    var first = Math.max(2, e.range.getRow());
+    var n = e.range.getLastRow() - first + 1;
+    var now = Date.now();
+    var stamps = [];
+    for (var i = 0; i < n; i++) stamps.push([now]);
+    sh.getRange(first, uCol + 1, n, 1).setValues(stamps);
+    touchTables_([table], now);
+  } catch (err) {
+    // Never block typing in the Sheet.
+  }
+}
+
 function cellIn_(key, v) {
   if (v === undefined || v === null) return '';
   if (NUMERIC.indexOf(key) >= 0) {
@@ -194,8 +360,15 @@ function cellIn_(key, v) {
   return String(v);
 }
 
-/** Apply ops in memory per table, then write each changed table back in one call. */
+/**
+ * Apply ops in memory per table, then write back only the changed rows. Every
+ * changed row gets a `_u` stamp (ms) and deletes are logged, which is what
+ * lets phones sync incrementally.
+ */
 function applyOps_(ops) {
+  var stamp = Date.now();
+  var removed = [];
+  var touched = [];
   var byTable = {};
   ops.forEach(function (op) {
     if (!SHEETS[op.table]) throw new Error('Unknown table: ' + op.table);
@@ -236,6 +409,8 @@ function applyOps_(ops) {
     };
 
     var deleted = false;
+    var dirty = {};
+    var uCol = colOf('_u');
     byTable[table].forEach(function (op) {
       if (op.t === 'upsert') {
         var id = String(op.row.id);
@@ -247,31 +422,61 @@ function applyOps_(ops) {
           index[id] = i;
         }
         for (var key in op.row) {
+          if (key === '_u') continue;
           var c = colOf(key);
           while (data[i].length < headers.length) data[i].push('');
           data[i][c] = cellIn_(key, op.row[key]);
         }
+        while (data[i].length < headers.length) data[i].push('');
+        data[i][uCol] = stamp;
+        dirty[i] = true;
       } else if (op.t === 'inc') {
         var j = index[String(op.id)];
         if (j === undefined) return;
         var fc = colOf(op.field);
+        while (data[j].length < headers.length) data[j].push('');
         var cur = Number(data[j][fc]) || 0;
         data[j][fc] = Math.round((cur + Number(op.delta || 0)) * 10000) / 10000;
+        data[j][uCol] = stamp;
+        dirty[j] = true;
       } else if (op.t === 'delete') {
         var k = index[String(op.id)];
+        removed.push({ table: table, id: String(op.id) });
         if (k === undefined) return;
         data[k] = null;
         delete index[String(op.id)];
         deleted = true;
       }
     });
+    touched.push(table);
 
-    if (deleted) data = data.filter(function (row) { return row !== null; });
-    data.forEach(function (row) { while (row.length < headers.length) row.push(''); });
+    if (deleted) {
+      // Rows shift up: rewrite the table.
+      data = data.filter(function (row) { return row !== null; });
+      data.forEach(function (row) { while (row.length < headers.length) row.push(''); });
+      if (originalRows > 0) sh.getRange(2, 1, originalRows, headers.length).clearContent();
+      if (data.length > 0) sh.getRange(2, 1, data.length, headers.length).setValues(data);
+      continue;
+    }
 
-    if (originalRows > 0) sh.getRange(2, 1, originalRows, headers.length).clearContent();
-    if (data.length > 0) sh.getRange(2, 1, data.length, headers.length).setValues(data);
+    // Otherwise write only the rows that changed, in as few calls as possible.
+    var idx = Object.keys(dirty).map(Number).sort(function (a, b) { return a - b; });
+    if (!idx.length) continue;
+    var runs = [];
+    idx.forEach(function (n) {
+      var last = runs[runs.length - 1];
+      if (last && n === last[1] + 1) last[1] = n;
+      else runs.push([n, n]);
+    });
+    if (runs.length > 8) runs = [[idx[0], idx[idx.length - 1]]]; // one block from first to last change
+    runs.forEach(function (run) {
+      var block = data.slice(run[0], run[1] + 1);
+      block.forEach(function (row) { while (row.length < headers.length) row.push(''); });
+      sh.getRange(run[0] + 2, 1, block.length, headers.length).setValues(block);
+    });
   }
+  logDeletes_(removed, stamp);
+  if (touched.length) touchTables_(touched, stamp);
 }
 
 // ---------------------------------------------------------------- Gemini
@@ -1049,6 +1254,7 @@ function authorize() {
 /** Run once from the editor: creates all tabs with headers and checks properties. */
 function setup() {
   for (var t in SHEETS) getSheet_(t, true);
+  deletedSheet_();
   var ss = SpreadsheetApp.getActive();
   var blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);

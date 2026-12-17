@@ -4,7 +4,7 @@ import { applyOps } from '@/lib/ops';
 import { durationPerUnit, forecast, isDurationItem, unitLifespans } from '@/lib/predict';
 import { reminderRows } from '@/lib/reminders';
 import { buildSampleData, sampleDataOps } from '@/lib/seed';
-import type { Item, ItemEvent, Tables } from '@/lib/types';
+import { emptyTables, type Item, type ItemEvent, type Tables } from '@/lib/types';
 
 const NOW = new Date('2026-12-16T12:00:00');
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
@@ -105,6 +105,7 @@ describe('open / finish actions', () => {
 });
 
 const empty = (): Tables => ({
+  ...emptyTables(),
   members: [],
   locations: [],
   items: [],

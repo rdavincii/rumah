@@ -1,0 +1,152 @@
+// Food & money rows (ported from Daywell). Each table is a tab in the household
+// Google Sheet. Money is stored in integer sen (RM 1.00 = 100) to avoid float drift.
+
+export const EXPENSE_CATEGORIES = [
+  'Food & Drinks',
+  'Groceries',
+  'Transport',
+  'Shopping',
+  'Housing',
+  'Bills & Utilities',
+  'Healthcare',
+  'Entertainment',
+  'Subscriptions',
+  'Education',
+  'Personal Care',
+  'Travel',
+  'Other',
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
+export const MEAL_TYPES: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+
+export type InputSource = 'manual' | 'text' | 'voice' | 'image' | 'receipt' | 'inventory' | 'import';
+export type Portion = 'small' | 'regular' | 'large';
+export type Confidence = 'high' | 'medium' | 'low' | 'none';
+export type WeightGoal = 'lose' | 'maintain' | 'gain';
+export type Gender = 'male' | 'female';
+export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active';
+
+/** Who a spend belongs to. Household spends count toward the household budget. */
+export type SpendScope = 'household' | 'personal';
+
+export interface Expense {
+  id: string;
+  /** Member who paid / logged it. */
+  memberId?: string;
+  scope: SpendScope;
+  /** Epoch ms. */
+  ts: number;
+  item: string;
+  merchant?: string;
+  category: ExpenseCategory | string;
+  amountSen: number;
+  currency?: string;
+  notes?: string;
+  source?: InputSource;
+  transcript?: string;
+  /** Set when it came from a scanned receipt. */
+  receiptId?: string;
+}
+
+export interface Meal {
+  id: string;
+  memberId: string;
+  ts: number;
+  mealType: MealType;
+  foodName: string;
+  /** e.g. "1 plate" */
+  servingLabel: string;
+  quantity: number;
+  /** 'serving' (default) | 'g' | 'oz' | 'piece': what `quantity` counts. */
+  unit?: string;
+  portion: Portion;
+  /** Missing = no nutrition data yet (never invented). */
+  kcal?: number;
+  proteinG?: number;
+  carbsG?: number;
+  fatG?: number;
+  nutritionSource: 'reference-estimate' | 'web' | 'ai' | 'manual' | 'unknown' | 'inventory';
+  confidence: Confidence;
+  note?: string;
+  /** Link to a spend (e.g. a takeaway). */
+  expenseId?: string;
+  /** Link to a Rumah inventory item / usage event when eaten from stock. */
+  itemId?: string;
+  eventId?: string;
+  source?: InputSource;
+  transcript?: string;
+}
+
+export interface WeightRow {
+  id: string;
+  memberId: string;
+  ts: number;
+  weightKg: number;
+}
+
+/** One line of a recipe: the totals already include qty. */
+export interface RecipeIngredient {
+  name: string;
+  qty: number;
+  serving: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+/** A saved food or recipe. memberId empty = shared with the household. */
+export interface FoodRow {
+  id: string;
+  memberId?: string;
+  key: string;
+  name: string;
+  aliases: string[];
+  serving: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  kcalLow: number;
+  kcalHigh: number;
+  drink?: boolean;
+  note?: string;
+  source?: 'web' | 'ai';
+  servingG?: number;
+  pieceG?: number;
+  mine?: boolean;
+  ingredients?: RecipeIngredient[];
+  barcode?: string;
+}
+
+export type BudgetPeriod = 'daily' | 'weekly' | 'monthly';
+
+/** A spending limit. memberId empty = household; category empty = everything. */
+export interface Budget {
+  id: string;
+  memberId?: string;
+  category?: string;
+  period: BudgetPeriod;
+  limitSen: number;
+}
+
+/** Per-member calorie targets and body profile. id = member id. */
+export interface FoodProfile {
+  id: string;
+  kcalTarget?: number;
+  proteinTarget?: number;
+  carbsTarget?: number;
+  fatTarget?: number;
+  currentWeightKg?: number;
+  targetWeightKg?: number;
+  targetWeightDate?: string;
+  weightGoal?: WeightGoal;
+  age?: number;
+  heightCm?: number;
+  gender?: Gender;
+  activityLevel?: ActivityLevel;
+  voiceLang?: 'en-MY' | 'ms-MY';
+  aiEnabled?: boolean;
+}

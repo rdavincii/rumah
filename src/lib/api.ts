@@ -2,16 +2,15 @@
 //
 // Requests are POSTed as text/plain so the browser treats them as "simple"
 // requests and skips the CORS preflight, which Apps Script cannot answer.
-import type { Op, TableName } from './types';
+import type { Op } from './types';
 import type { ParsedReceipt } from './receipt';
 import type { ReminderRow } from './reminders';
+import type { PullResult } from './store';
 
 export interface RemoteConfig {
   url: string;
   passcode: string;
 }
-
-type RawTables = Partial<Record<TableName, Record<string, unknown>[]>>;
 
 export class ApiError extends Error {
   constructor(
@@ -45,7 +44,7 @@ async function call<T>(
       throw new ApiError(
         action === 'uploadPhoto'
           ? `Photo upload took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`
-          : action === 'parseReceipt' || action === 'identifyProduct'
+          : action === 'parseReceipt' || action === 'identifyProduct' || action === 'ai'
             ? `Gemini took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`
             : `Google Sheets took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`,
         'network',
@@ -72,8 +71,16 @@ async function call<T>(
 
 export const api = {
   ping: (cfg: RemoteConfig) => call<{ ok: true; sheetName: string; hasGemini: boolean }>(cfg, 'ping'),
-  pull: (cfg: RemoteConfig) => call<{ ok: true; tables: RawTables }>(cfg, 'pull'),
-  push: (cfg: RemoteConfig, ops: Op[]) => call<{ ok: true; tables: RawTables }>(cfg, 'push', { ops }),
+  pull: (cfg: RemoteConfig, since?: number) => call<{ ok: true } & PullResult>(cfg, 'pull', { since }),
+  push: (cfg: RemoteConfig, ops: Op[], since?: number) => call<{ ok: true } & PullResult>(cfg, 'push', { ops, since }),
+  /**
+   * General Gemini call through the Sheet (the key never reaches the browser).
+   * `schema` is a Gemini response schema; the parsed JSON reply is returned.
+   */
+  ai: <T = unknown>(
+    cfg: RemoteConfig,
+    req: { prompt: string; schema: Record<string, unknown>; image?: string; mimeType?: string; level?: 'minimal' | 'low' | 'medium' },
+  ) => call<{ ok: true; result: T }>(cfg, 'ai', req, 90_000).then((r) => r.result),
   parseReceipt: (cfg: RemoteConfig, image: string, mimeType: string) =>
     call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType }, 90_000),
   identifyProduct: (cfg: RemoteConfig, image: string, mimeType: string) =>

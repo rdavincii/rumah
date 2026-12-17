@@ -7,7 +7,7 @@ import { useSheets } from '@/app/sheets';
 import { PageHeader } from '@/components/Layout';
 import { ItemCard, ItemThumb, StatusBadge } from '@/components/ItemCard';
 import { ChoreRow } from '@/components/ChoreRow';
-import { Avatar, Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
+import { Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
 import { choreStatus, sortChores } from '@/lib/chores';
 import { monthKey, monthLabel } from '@/lib/dates';
 import { greeting, rm } from '@/lib/format';
@@ -66,13 +66,6 @@ export function HomePage() {
           </IconButton>
         }
       />
-      {tables.members.length > 1 && (
-        <div className="-mt-1 mb-4 flex -space-x-1.5">
-          {tables.members.map((m) => (
-            <Avatar key={m.id} member={m} size={34} ring />
-          ))}
-        </div>
-      )}
 
       <div className="grid grid-cols-3 gap-2">
         <StatChip icon={<Hourglass size={18} />} value={expiring.length} label="expiring" onClick={() => navigate('/inventory?filter=expiring')} />

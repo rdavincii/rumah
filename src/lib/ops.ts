@@ -1,6 +1,6 @@
 // Applying change operations to the in-memory tables (optimistic updates),
 // and normalising rows that come back from Google Sheets.
-import { BOOLEAN_FIELDS, NUMERIC_FIELDS, TABLE_NAMES, type Op, type TableName, type Tables } from './types';
+import { BOOLEAN_FIELDS, JSON_DEFAULTS, JSON_FIELDS, NUMERIC_FIELDS, TABLE_NAMES, type Op, type TableName, type Tables } from './types';
 
 type Row = { id: string } & Record<string, unknown>;
 
@@ -92,14 +92,27 @@ export function normalizeRow(table: TableName, raw: Record<string, unknown>): Ro
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (v === '' || v === null || v === undefined) continue;
+    if (k === '_u') continue; // server change stamp, not app data
     out[k] = v;
   }
   out.id = id;
   const numeric = NUMERIC_FIELDS[table] ?? [];
   const bools = BOOLEAN_FIELDS[table] ?? [];
+  const json = JSON_FIELDS[table] ?? [];
   for (const [k, v] of Object.entries(out)) {
     // Sheets may hand back text columns (e.g. barcodes) as numbers.
     if (typeof v === 'number' && !numeric.includes(k)) out[k] = String(v);
+  }
+  for (const f of json) {
+    const v = out[f];
+    if (typeof v === 'string') {
+      try {
+        out[f] = JSON.parse(v);
+      } catch {
+        delete out[f];
+      }
+    }
+    if (out[f] === undefined && JSON_DEFAULTS[f]) out[f] = JSON_DEFAULTS[f]!();
   }
   for (const f of numeric) {
     if (out[f] !== undefined) {
@@ -121,6 +134,36 @@ export function normalizeTables(raw: Partial<Record<TableName, Record<string, un
   const out = {} as Record<TableName, Row[]>;
   for (const t of TABLE_NAMES) {
     out[t] = (raw[t] ?? []).map((r) => normalizeRow(t, r)).filter((r): r is Row => r !== null);
+  }
+  return out as unknown as Tables;
+}
+
+export type DeletedRef = { table: string; id: string };
+
+/**
+ * Merge an incremental pull into the confirmed base: changed rows replace the
+ * old ones (whole rows, as stored in the Sheet), deleted rows are removed.
+ */
+export function mergeTables(
+  base: Tables,
+  raw: Partial<Record<TableName, Record<string, unknown>[]>>,
+  deleted: DeletedRef[] = [],
+): Tables {
+  const out = { ...base } as unknown as Record<TableName, Row[]>;
+  const gone = new Map<string, Set<string>>();
+  for (const d of deleted) {
+    if (!gone.has(d.table)) gone.set(d.table, new Set());
+    gone.get(d.table)!.add(String(d.id));
+  }
+  for (const t of TABLE_NAMES) {
+    const changed = (raw[t] ?? []).map((r) => normalizeRow(t, r)).filter((r): r is Row => r !== null);
+    const del = gone.get(t);
+    if (!changed.length && !del) continue;
+    const byId = new Map<string, Row>();
+    for (const r of (out[t] ?? []) as Row[]) byId.set(r.id, r);
+    for (const r of changed) byId.set(r.id, r);
+    if (del) for (const id of del) if (!changed.some((r) => r.id === id)) byId.delete(id);
+    out[t] = [...byId.values()];
   }
   return out as unknown as Tables;
 }

@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { Store, type Config, type Persistence, type Remote } from '@/lib/store';
 import { ApiError } from '@/lib/api';
 import { applyOps } from '@/lib/ops';
-import { emptyTables, type Op, type Tables } from '@/lib/types';
+import { emptyTables, type Op } from '@/lib/types';
 
-function memoryPersistence(config: Partial<Config>): Persistence & { saved?: { tables: Tables; queue: Op[] } } {
-  const p: Persistence & { saved?: { tables: Tables; queue: Op[] } } = {
+type SavedData = Parameters<Persistence['save']>[0];
+
+function memoryPersistence(config: Partial<Config>, initial: Awaited<ReturnType<Persistence['load']>> = {}): Persistence & { saved?: SavedData } {
+  const p: Persistence & { saved?: SavedData } = {
     async load() {
-      return {};
+      return structuredClone(initial);
     },
-    async save(tables, queue) {
-      p.saved = { tables, queue };
+    async save(data) {
+      p.saved = data;
     },
     async clear() {},
     loadConfig: () => ({ mode: 'sheets', url: 'https://x', passcode: 'p', bufferDays: 2, ...config }),
@@ -19,23 +21,48 @@ function memoryPersistence(config: Partial<Config>): Persistence & { saved?: { t
   return p;
 }
 
-/** Fake Apps Script: keeps its own tables, applies pushed ops, can be told to fail. */
+/**
+ * Fake Apps Script: keeps its own tables, applies pushed ops, can be told to fail.
+ * Like Code.gs it stamps changed rows and remembers deletes, so `since` pulls
+ * return only what changed.
+ */
 function fakeRemote() {
   let server = emptyTables();
+  let clock = 1_000_000;
+  const stamps = new Map<string, number>();
+  const deleted: { table: string; id: string; _u: number }[] = [];
+  const reply = (since?: number) => {
+    const now = (clock += 100_000);
+    if (since === undefined) return { tables: structuredClone(server) as never, now, full: true, deleted: [] };
+    const tables: Record<string, unknown[]> = {};
+    for (const [t, rows] of Object.entries(server)) {
+      tables[t] = (rows as { id: string }[]).filter((row) => (stamps.get(`${t}:${row.id}`) ?? 0) > since).map((row) => structuredClone(row));
+    }
+    return { tables: tables as never, now, full: false, deleted: deleted.filter((d) => d._u > since) };
+  };
   const r = {
     fail: null as ApiError | null,
     pushes: [] as Op[][],
+    sinces: [] as (number | undefined)[],
     gate: null as Promise<void> | null,
-    async pull() {
+    async pull(_cfg: unknown, since?: number) {
       if (r.fail) throw r.fail;
-      return { tables: structuredClone(server) as never };
+      r.sinces.push(since);
+      return reply(since);
     },
-    async push(_cfg: unknown, ops: Op[]) {
+    async push(_cfg: unknown, ops: Op[], since?: number) {
       if (r.gate) await r.gate;
       if (r.fail) throw r.fail;
       r.pushes.push(ops);
+      r.sinces.push(since);
+      clock += 100_000;
+      for (const op of ops) {
+        const id = op.t === 'upsert' ? op.row.id : op.id;
+        if (op.t === 'delete') deleted.push({ table: op.table, id, _u: clock });
+        else stamps.set(`${op.table}:${id}`, clock);
+      }
       server = applyOps(server, ops);
-      return { tables: structuredClone(server) as never };
+      return reply(since);
     },
     get server() {
       return server;
@@ -113,5 +140,62 @@ describe('Store', () => {
     s.commit([add('me')]);
     await s.sync();
     expect(s.getState().tables.members.map((m) => m.id).sort()).toEqual(['me', 'other-device']);
+  });
+
+  it('pulls only changes after the first full load, and applies deletes', async () => {
+    const remote = fakeRemote();
+    const s = new Store(memoryPersistence({}), remote, { flushDelayMs: 60_000, retryMs: 60_000 });
+    await s.init();
+    await remote.push(null, [add('a'), add('b')]);
+    await s.sync();
+    expect(remote.sinces[0]).toBeUndefined(); // the startup pass is a full load
+    expect(s.getState().tables.members).toHaveLength(2);
+
+    await remote.push(null, [{ t: 'delete', table: 'members', id: 'a' }, { t: 'upsert', table: 'members', row: { id: 'b', name: 'Bee' } }]);
+    await s.sync();
+    expect(typeof remote.sinces.at(-1)).toBe('number');
+    expect(s.getState().tables.members).toEqual([{ id: 'b', name: 'Bee', color: '#000' }]);
+  });
+
+  it('keeps unsent ops out of the saved base', async () => {
+    const remote = fakeRemote();
+    remote.fail = new ApiError('offline', 'network');
+    const p = memoryPersistence({});
+    const s = new Store(p, remote, { flushDelayMs: 60_000, retryMs: 60_000 });
+    await s.init();
+    s.commit([add('a')]);
+    await Promise.resolve();
+    expect(p.saved?.base.members).toHaveLength(0);
+    expect(p.saved?.queue).toHaveLength(1);
+    // Reloading the app rebuilds tables from base + queue.
+    const s2 = new Store(memoryPersistence({}, { base: p.saved!.base, queue: p.saved!.queue, since: 5 }), remote, { retryMs: 60_000 });
+    await s2.init();
+    expect(s2.getState().tables.members.map((m) => m.id)).toEqual(['a']);
+  });
+
+  it('does a full load after upgrading from the old save format', async () => {
+    const remote = fakeRemote();
+    await remote.push(null, [add('server')]);
+    const old = { ...emptyTables(), members: [{ id: 'stale', name: 'x', color: '#000' }] };
+    const s = new Store(memoryPersistence({}, { tables: old, queue: [] }), remote, { retryMs: 60_000 });
+    await s.init();
+    await s.sync();
+    expect(remote.sinces[0]).toBeUndefined();
+    expect(s.getState().tables.members.map((m) => m.id)).toEqual(['server']);
+  });
+
+  it('works with an older Code.gs that always returns everything', async () => {
+    const remote = fakeRemote();
+    const legacy: Remote = {
+      pull: async (c) => ({ tables: (await remote.pull(c)).tables }),
+      push: async (c, ops) => ({ tables: (await remote.push(c, ops)).tables }),
+    };
+    const s = new Store(memoryPersistence({}), legacy, { flushDelayMs: 60_000, retryMs: 60_000 });
+    await s.init();
+    s.commit([add('a')]);
+    await s.sync();
+    await remote.push(null, [{ t: 'delete', table: 'members', id: 'a' }]);
+    await s.sync();
+    expect(s.getState().tables.members).toHaveLength(0);
   });
 });
