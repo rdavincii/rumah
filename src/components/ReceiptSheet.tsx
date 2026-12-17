@@ -3,15 +3,16 @@ import { Camera, Loader2, Receipt as ReceiptIcon } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { api } from '@/lib/api';
-import { buyItem } from '@/lib/actions';
 import { isoDate } from '@/lib/dates';
 import { rm } from '@/lib/format';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
 import { newId, round } from '@/lib/ops';
 import { prepareImage } from '@/lib/photos';
-import { guessCategory, matchItem, type ParsedReceipt } from '@/lib/receipt';
-import type { Item, Op } from '@/lib/types';
-import { Button, Field, Input, NumberInput, Select, Sheet } from './ui';
+import { classifyReceiptLine, matchItem, planReceiptSave, type LineKind, type ParsedReceipt } from '@/lib/receipt';
+import { EXPENSE_CATEGORIES, type SpendScope } from '@/lib/food/types';
+import { TZ, toRef } from '@/pages/food/useFood';
+import { Toggle } from '@/pages/food/ReviewSheet';
+import { Button, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
 import { StoreInput } from './BuySheet';
 import { toast } from './toast';
 
@@ -24,6 +25,13 @@ interface Line {
   unitPrice: number;
   /** item id, '__new' to create an item, or '__skip' for spending only. */
   target: string;
+  /** Stock (item + grocery purchase) or not stock (a spend, e.g. takeaway). */
+  kind: LineKind;
+  scope: SpendScope;
+  expenseCategory: string;
+  /** Not-stock food: also log a meal. */
+  ate: boolean;
+  food: boolean;
 }
 
 export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?: ParsedReceipt }) {
@@ -92,12 +100,19 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
       (r.items ?? []).map((l) => {
         const m = matchItem(l.name, activeItems);
         const qty = l.qty > 0 ? l.qty : 1;
+        const c = classifyReceiptLine(l.name, l.category);
         return {
           key: newId(),
           name: l.name,
           qty,
           unitPrice: l.unitPrice > 0 ? l.unitPrice : round(l.total / qty, 2),
           target: m ? m.item.id : '__new',
+          // A line that matches something you keep in stock stays stock.
+          kind: m ? 'stock' : c.kind,
+          scope: 'personal',
+          expenseCategory: c.expenseCategory === 'Groceries' ? 'Food & Drinks' : c.expenseCategory,
+          ate: false,
+          food: c.food,
         };
       }),
     );
@@ -116,58 +131,24 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
 
   const save = () => {
     if (!lines?.length) return;
-    const receiptId = newId();
-    const ctx = { memberId: me?.id };
-    const ops: Op[] = [
-      {
-        t: 'upsert',
-        table: 'receipts',
-        row: { id: receiptId, store: store.trim(), date, total, itemCount: lines.length, memberId: me?.id },
-      },
-    ];
-    const shopping = appStore.getState().tables.shopping;
-    let added = 0;
-    for (const l of lines) {
-      const buy = { qty: l.qty, unitPrice: l.unitPrice, store: store.trim(), date, receiptId };
-      if (l.target === '__skip') {
-        ops.push({
-          t: 'upsert',
-          table: 'purchases',
-          row: {
-            id: newId(),
-            name: l.name,
-            category: guessCategory(l.name),
-            qty: l.qty,
-            unitPrice: l.unitPrice,
-            total: round(l.qty * l.unitPrice, 2),
-            store: store.trim(),
-            date,
-            receiptId,
-            memberId: me?.id,
-          },
-        });
-        continue;
-      }
-      let item: Item | undefined = tables.items.find((i) => i.id === l.target);
-      if (!item) {
-        item = {
-          id: newId(),
-          name: l.name,
-          category: guessCategory(l.name),
-          unit: 'pcs',
-          qty: 0,
-          lowThreshold: 0,
-          useStep: 1,
-          defaultStore: store.trim() || undefined,
-          createdAt: new Date().toISOString(),
-        };
-        ops.push({ t: 'upsert', table: 'items', row: { ...item } as unknown as { id: string } });
-        added++;
-      }
-      ops.push(...buyItem(item, buy, ctx, shopping));
-    }
-    commit(ops);
-    toast(`Saved receipt: ${lines.length} items, ${rm(total)}${added ? ` (${added} new)` : ''}`);
+    const st = appStore.getState().tables;
+    const foods = st.foods.filter((f) => !f.memberId || f.memberId === me?.id).map(toRef);
+    const plan = planReceiptSave({
+      lines: lines.map((l) => ({ ...l, ate: l.kind === 'notStock' && l.ate })),
+      store,
+      date,
+      memberId: me?.id,
+      items: st.items,
+      shopping: st.shopping,
+      foods,
+      tz: TZ,
+    });
+    commit(plan.ops);
+    const spends = lines.filter((l) => l.kind === 'notStock').length;
+    const extra = [plan.added ? `${plan.added} new` : '', spends ? `${spends} as spends` : '', plan.meals ? `${plan.meals} meal${plan.meals > 1 ? 's' : ''} logged` : '']
+      .filter(Boolean)
+      .join(', ');
+    toast(`Saved receipt: ${lines.length} items, ${rm(total)}${extra ? ` (${extra})` : ''}`);
     onClose();
   };
 
@@ -257,17 +238,58 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
                   <NumberInput value={l.unitPrice} onChange={(n) => update(l.key, { unitPrice: n ?? 0 })} className="h-9 text-sm" />
                   <span className="w-20 text-right text-sm font-medium">{rm(l.qty * l.unitPrice)}</span>
                 </div>
-                <Select value={l.target} onChange={(e) => update(l.key, { target: e.target.value })} className="h-9 text-sm">
-                  <option value="__new">+ Add as new item</option>
-                  <option value="__skip">Spending only (don&apos;t track stock)</option>
-                  <optgroup label="Match to existing item">
-                    {activeItems.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                </Select>
+                <div className="mb-2">
+                  <Segmented
+                    value={l.kind}
+                    onChange={(kind) => update(l.key, { kind })}
+                    options={[
+                      { value: 'stock', label: 'Stock' },
+                      { value: 'notStock', label: 'Not stock' },
+                    ]}
+                  />
+                </div>
+                {l.kind === 'stock' ? (
+                  <Select value={l.target} onChange={(e) => update(l.key, { target: e.target.value })} className="h-9 text-sm">
+                    <option value="__new">+ Add as new item</option>
+                    <option value="__skip">Groceries spend only (don&apos;t track stock)</option>
+                    <optgroup label="Match to existing item">
+                      {activeItems.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </Select>
+                ) : (
+                  <>
+                    <div className="grid gap-2">
+                      <Select
+                        aria-label="Category"
+                        value={l.expenseCategory}
+                        onChange={(e) => update(l.key, { expenseCategory: e.target.value })}
+                        className="h-9 text-sm"
+                      >
+                        {EXPENSE_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </Select>
+                      <Segmented
+                        value={l.scope}
+                        onChange={(scope) => update(l.key, { scope })}
+                        options={[
+                          { value: 'personal', label: 'Mine' },
+                          { value: 'household', label: 'Household' },
+                        ]}
+                      />
+                    </div>
+                    {(l.food || l.expenseCategory === 'Food & Drinks') && me && (
+                      <Toggle label="I ate this" on={l.ate} onToggle={(ate) => update(l.key, { ate })} />
+                    )}
+                    <p className="mt-1 text-xs text-ink-3">Saved as a spend, not added to stock.</p>
+                  </>
+                )}
               </div>
             ))}
           </div>

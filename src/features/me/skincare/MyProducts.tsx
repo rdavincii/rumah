@@ -4,9 +4,9 @@ import { Package } from 'lucide-react';
 import { useApp } from '@/app/state';
 import type { Item } from '@/lib/types';
 import { useMemberId } from '@/lib/me/data';
+import { inRoutine, memberSkincare } from '@/lib/me/skincareUsage';
 import { Card } from '@/features/me/ui/Card';
 
-const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** Rough routine order from the product name, so the list reads like the steps. */
 const ORDER: [RegExp, number, string][] = [
@@ -25,21 +25,13 @@ function stepOf(name: string): { order: number; label: string } {
   return { order: 5.5, label: '' };
 }
 
-/** Does this item belong in the routine for `period` on `weekday` (0 = Sunday)? */
-export function inRoutine(item: Pick<Item, 'routine' | 'routineDays'>, period: 'am' | 'pm', weekday: number): boolean {
-  const r = item.routine;
-  if (!r || (r !== 'both' && r !== period)) return false;
-  const days = (item.routineDays ?? '').split(/[,\s]+/).map(d => d.trim().slice(0, 3).toLowerCase()).filter(Boolean);
-  return days.length === 0 || days.includes(DAY_NAMES[weekday] ?? '');
-}
+export { inRoutine };
 
 /** The member's skincare products from the household inventory (their own plus shared ones). */
 export function useMyProducts() {
   const { tables } = useApp();
   const memberId = useMemberId();
-  return useMemo(() => tables.items.filter(i =>
-    i.category === 'skincare' && !i.archived && (!i.ownerId || i.ownerId === memberId),
-  ), [tables.items, memberId]);
+  return useMemo(() => memberSkincare(tables.items, memberId), [tables.items, memberId]);
 }
 
 export function routineProducts(items: readonly Item[], period: 'am' | 'pm', weekday: number) {

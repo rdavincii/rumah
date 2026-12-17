@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, BellOff, ListPlus, Pencil, Trash } from 'lucide-react';
+import { ArrowLeft, BellOff, ListPlus, Pencil, Trash, Utensils, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -14,6 +14,8 @@ import { fmtQty, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/li
 import { daysLeftLabel, routineLabel, suggestedBuyQty } from '@/lib/predict';
 import { photoUrl } from '@/lib/photos';
 import type { EventType } from '@/lib/types';
+import { EatLogToggle } from '@/pages/food/EatLogToggle';
+import { removeUse } from '@/pages/food/stockLog';
 
 const EVENT_LABEL: Record<EventType, string> = {
   used: 'Used',
@@ -86,6 +88,7 @@ export function ItemDetailPage() {
   const onList = tables.shopping.some((s) => s.itemId === item.id);
   const priceData = purchases.map((p) => ({ date: formatDate(p.date), price: p.unitPrice }));
   const duration = f.mode === 'duration';
+  const mealEvents = new Set(tables.meals.map((m) => m.eventId).filter(Boolean));
   const owner = item.ownerId ? members.get(item.ownerId) : undefined;
 
   return (
@@ -162,6 +165,7 @@ export function ItemDetailPage() {
           </div>
         )}
         <QuickActions item={item} f={f} />
+        {!duration && <EatLogToggle item={item} />}
         <div className="mt-3 flex flex-wrap gap-2">
           {!onList && (
             <Button
@@ -279,9 +283,15 @@ export function ItemDetailPage() {
                   {e.type === 'adjusted' ? (e.qty > 0 ? '+' : '') : e.type === 'bought' ? '+' : '−'}
                   {e.type === 'used' || e.type === 'adjusted' ? usedLabel(item, Math.abs(e.qty)) : `${fmtQty(Math.abs(e.qty))} ${item.unit}`}
                 </span>)}
+                {mealEvents.has(e.id) && <Utensils size={13} className="ml-1.5 inline align-[-2px] text-accent" aria-label="Logged as a meal" />}
               </p>
             </div>
             <span className="text-xs text-ink-3">{formatDate(e.at)}</span>
+            {e.type === 'used' && (
+              <IconButton label={mealEvents.has(e.id) ? 'Remove (also logged as a meal)' : 'Remove'} onClick={() => removeUse(e)}>
+                <X size={15} />
+              </IconButton>
+            )}
           </div>
         ))}
         {events.length > 12 && !showAll && (

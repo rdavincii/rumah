@@ -2,7 +2,7 @@ import { CheckCheck, ListPlus, Minus, PackageOpen, ShoppingCart, Trash2 } from '
 import { useNavigate } from 'react-router-dom';
 import { appStore, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { addToShopping, deleteItemOps, finishItem, consumeItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
+import { addToShopping, deleteItemOps, finishItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
@@ -11,6 +11,7 @@ import type { Item, Member } from '@/lib/types';
 import { Avatar, Badge, Button, Card, ProgressBar, cx } from './ui';
 import { SwipeRow } from './SwipeRow';
 import { commitWithUndo, toast } from './toast';
+import { tapUsed } from '@/pages/food/stockLog';
 
 export function ItemThumb({ item, size = 48 }: { item: Item; size?: number }) {
   const cat = categoryInfo(item.category);
@@ -60,10 +61,7 @@ export function useQuickActions() {
   const { openBuy } = useSheets();
   const ctx = { memberId: me?.id };
   return {
-    used: (item: Item) => {
-      const amount = Math.min(tapAmount(item), item.qty);
-      commitWithUndo(consumeItem(item, ctx), `Used ${usedLabel(item, amount)} of ${item.name}. ${stockLabel({ ...item, qty: item.qty - amount })} left.`);
-    },
+    used: (item: Item) => tapUsed(item, me?.id),
     finished: (item: Item) => {
       if (item.qty > tapAmount(item) && !confirm(`Mark all ${stockLabel(item)} of ${item.name} as finished?`)) return;
       commitWithUndo(finishItem(item, ctx), `${item.name} finished. Added to shopping.`);

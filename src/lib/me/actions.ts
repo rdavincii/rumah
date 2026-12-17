@@ -6,6 +6,7 @@
 import type { MemberEngine as SyncEngine } from './engine';
 import { uuid, stableId } from './uuid';
 import { IRRITATED_NOTE, parseSkincare } from './skincare';
+import { countUsageOn, skincareUsageOps } from './skincareUsage';
 import {
   addDays, addMonths, endOfWeek, startOfWeek, weekdayOf, type LocalDate, type Weekday,
 } from './dates';
@@ -17,6 +18,7 @@ import { entryStreak, isScheduled, streaks, type Completion } from './streaks';
 import { toast } from './toast';
 import { parseLog, sessionTotals, type LoggedExercise } from './workout/analysis';
 import { parsePlan } from './workout/goals';
+import { savedKcal } from './workout/kcal';
 import type { RoutineDay } from './workout/catalog';
 import type {
   DailyCheckin, GratitudeEntry, Habit, HabitCategory, FrequencyType, OnboardingState, Plan, PlanKind, Recurrence, WorkoutSession,
@@ -138,12 +140,27 @@ export function setCompletion(ctx: Ctx, habit: Habit, date: LocalDate, input: { 
   if (input.status === 'done') {
     awardXp(ctx, { event_key: xpKey.habit(habit.id, date), kind: 'habit', xp: XP_VALUES.habit, local_date: date });
   }
+  syncSkincareUsage(ctx, habit.id, date, input.status === 'done');
   refreshAchievements(ctx);
 }
 
 export function clearCompletion(ctx: Ctx, habitId: string, date: LocalDate): void {
   const id = completionId(ctx, habitId, date);
   if (ctx.engine.get('habit_completions', id)) ctx.engine.remove('habit_completions', id);
+  syncSkincareUsage(ctx, habitId, date, false);
+}
+
+/**
+ * If this habit is the morning / night skincare routine and the member counts product usage,
+ * log (or undo) one use of each product scheduled for that slot. Safe to call repeatedly.
+ */
+function syncSkincareUsage(ctx: Ctx, habitId: string, date: LocalDate, done: boolean): void {
+  const raw = ctx.engine.get('profiles', ctx.userId)?.onboarding?.skincare;
+  const period = raw?.am_habit === habitId ? 'am' : raw?.pm_habit === habitId ? 'pm' : null;
+  if (!period || !countUsageOn(raw) || typeof ctx.engine.householdTables !== 'function') return;
+  const t = ctx.engine.householdTables();
+  const ops = skincareUsageOps({ items: t.items ?? [], events: t.events ?? [], memberId: ctx.userId, period, date, done, today: ctx.today });
+  if (ops.length) ctx.engine.commitRaw(ops);
 }
 
 /** One tap: done <-> not done. Numeric habits count as done at their target. */
@@ -383,10 +400,20 @@ export function startWorkout(ctx: Ctx, input: { title: string; date?: LocalDate;
 }
 
 export function saveWorkoutLog(ctx: Ctx, id: string, exercises: LoggedExercise[], extra: { title?: string; note?: string | null } = {}): void {
-  const patch: Record<string, unknown> = { log: { exercises: cleanExercises(exercises) } };
+  const kcal = savedKcal(ctx.engine.get('workout_sessions', id)?.log);
+  const patch: Record<string, unknown> = { log: { exercises: cleanExercises(exercises), ...(kcal !== null ? { kcal } : {}) } };
   if (extra.title !== undefined) patch.title = extra.title.trim().slice(0, 80) || 'Workout';
   if (extra.note !== undefined) patch.note = clean(extra.note);
   ctx.engine.upsert('workout_sessions', id, patch);
+}
+
+/** Set (or clear with null, going back to the estimate) the calories burned saved on a workout. */
+export function setWorkoutKcal(ctx: Ctx, id: string, kcal: number | null): void {
+  const s = ctx.engine.get('workout_sessions', id);
+  if (!s || s.deleted_at) return;
+  const exercises = cleanExercises(parseLog(s.log));
+  const n = kcal !== null && Number.isFinite(kcal) && kcal >= 0 ? Math.min(5000, Math.round(kcal)) : null;
+  ctx.engine.upsert('workout_sessions', id, { log: { exercises, ...(n !== null ? { kcal: n } : {}) } });
 }
 
 /**
@@ -564,7 +591,7 @@ export function refreshAchievements(ctx: Ctx): void {
 // ===========================================================================
 export const skincarePrefs = (ctx: Pick<Ctx, 'engine' | 'userId'>) => {
   const raw = ctx.engine.get('profiles', ctx.userId)?.onboarding?.skincare;
-  return { ...parseSkincare(raw), amHabit: raw?.am_habit ?? null, pmHabit: raw?.pm_habit ?? null };
+  return { ...parseSkincare(raw), amHabit: raw?.am_habit ?? null, pmHabit: raw?.pm_habit ?? null, countUsage: countUsageOn(raw) };
 };
 
 export function setSkincare(ctx: Ctx, patch: NonNullable<OnboardingState['skincare']>): void {

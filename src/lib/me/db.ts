@@ -63,7 +63,7 @@ export interface OnboardingState {
    */
   workout?: { goal?: string; days?: number; level?: string; habit_id?: string; weekdays?: number[] };
   /** Skincare skin type, retinol experience, when the frequency was set and the two habits the routines tick. Read with parseSkincare(). */
-  skincare?: { skin?: string; experience?: string; since?: string; am_habit?: string; pm_habit?: string };
+  skincare?: { skin?: string; experience?: string; since?: string; am_habit?: string; pm_habit?: string; count_usage?: boolean };
 }
 
 export interface Habit extends OwnedRow {

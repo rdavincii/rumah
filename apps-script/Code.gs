@@ -621,7 +621,11 @@ function parseReceipt_(imageBase64, mimeType) {
     'purchased line item. For each item give a clean, readable product name (expand abbreviations, keep brand ' +
     'and size, e.g. "DUTCH LADY F/CRM 1L" -> "Dutch Lady Full Cream Milk 1L"), quantity, unit price and line ' +
     'total in RM. Merge discount lines into the item they apply to. Skip subtotal, tax, rounding, payment and ' +
-    'change lines. If a value is unreadable, make your best estimate.';
+    'change lines. If a value is unreadable, make your best estimate. For each item also give a category: use ' +
+    '"Groceries" for anything taken home to keep or use up later (food and drinks to store, toiletries, skincare, ' +
+    'cleaning and household supplies). Use "Food & Drinks" for ready-to-eat takeaway or restaurant food and drinks, ' +
+    'and otherwise one of: Transport, Shopping, Bills & Utilities, Healthcare, Entertainment, Subscriptions, ' +
+    'Education, Travel, Other.';
   return gemini_(prompt, imageBase64, mimeType, {
     type: 'OBJECT',
     properties: {
@@ -637,6 +641,7 @@ function parseReceipt_(imageBase64, mimeType) {
             qty: { type: 'NUMBER' },
             unitPrice: { type: 'NUMBER' },
             total: { type: 'NUMBER' },
+            category: { type: 'STRING' },
           },
           required: ['name', 'qty', 'unitPrice', 'total'],
         },

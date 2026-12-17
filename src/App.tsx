@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { appStore, useApp } from '@/app/state';
@@ -11,11 +11,12 @@ import { InventoryPage } from '@/pages/Inventory';
 import { ItemDetailPage } from '@/pages/ItemDetail';
 import { ShoppingPage } from '@/pages/Shopping';
 import { ChoresPage } from '@/pages/Chores';
-import { SpendingPage } from '@/pages/Spending';
 import { SettingsPage, applyTheme, getTheme } from '@/pages/Settings';
 import { PickMember, SetupPage } from '@/pages/Setup';
-import { FoodRoutes } from '@/pages/food/FoodRoutes';
-import { MeRoutes } from '@/features/me/MeRoutes';
+const SpendingPage = lazy(() => import('@/pages/Spending').then((m) => ({ default: m.SpendingPage })));
+const FoodRoutes = lazy(() => import('@/pages/food/FoodRoutes').then((m) => ({ default: m.FoodRoutes })));
+const MeRoutes = lazy(() => import('@/features/me/MeRoutes').then((m) => ({ default: m.MeRoutes })));
+const lazyPage = (el: ReactNode) => <Suspense fallback={<Splash />}>{el}</Suspense>;
 
 /** Background sync triggers: tab visible again, back online, and every minute. */
 function useSyncTriggers(enabled: boolean) {
@@ -71,10 +72,10 @@ export function App() {
             <Route path="item/:id" element={<ItemDetailPage />} />
             <Route path="shopping" element={<ShoppingPage />} />
             <Route path="chores" element={<ChoresPage />} />
-            <Route path="spending" element={<SpendingPage />} />
+            <Route path="spending" element={lazyPage(<SpendingPage />)} />
             <Route path="money" element={<Navigate to="/spending" replace />} />
-            <Route path="food/*" element={<FoodRoutes />} />
-            <Route path="me/*" element={<MeRoutes />} />
+            <Route path="food/*" element={lazyPage(<FoodRoutes />)} />
+            <Route path="me/*" element={lazyPage(<MeRoutes />)} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

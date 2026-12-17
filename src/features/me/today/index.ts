@@ -6,3 +6,4 @@ export { TodayWater } from './TodayWater';
 export { TodayWorkout } from './TodayWorkout';
 export { TodaySkincare } from './TodaySkincare';
 export { TodayCheckin } from './TodayCheckin';
+export { QuickAddAll } from './QuickAddAll';

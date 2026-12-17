@@ -104,6 +104,12 @@ export default function SettingsPage() {
           <Link to="/me/skincare" className="flex min-h-14 items-center gap-3 px-4">
             <Sparkles size={20} className="text-accent" /><span className="flex-1"><span className="block font-medium">Skincare routine</span><span className="block text-xs text-ink-2">Skin type, retinoid experience and routine habits</span></span><ChevronRight size={18} className="text-ink-3" />
           </Link>
+          <div className="p-4">
+            <Toggle label="Count product usage when I tick skincare"
+              description="Ticking your morning or night routine logs one use of each of your products for that slot (from Inventory), so Rumah knows when to buy more. Un-ticking takes it back."
+              checked={profile.onboarding?.skincare?.count_usage !== false}
+              onChange={v => update({ onboarding: { ...profile.onboarding, skincare: { ...profile.onboarding?.skincare, count_usage: v } } })} />
+          </div>
         </Card>
       </Section>
     </div>

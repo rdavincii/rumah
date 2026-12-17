@@ -299,6 +299,11 @@ export class MemberEngine {
     return uuid();
   }
 
+  /** The whole household's tables (inventory etc.), read-only, for links such as skincare -> product usage. */
+  householdTables(): Tables {
+    return this.store.getState().tables;
+  }
+
   // ---- drafts (unsaved journal text): memory only, so private words never touch storage unencrypted
   private drafts = new Map<string, string>();
   async getDraft(key: string): Promise<string | undefined> {

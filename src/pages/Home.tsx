@@ -11,7 +11,7 @@ import { Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
 import { choreStatus, sortChores } from '@/lib/chores';
 import { monthKey, monthLabel } from '@/lib/dates';
 import { greeting, rm } from '@/lib/format';
-import { TodayCheckin, TodayGame, TodayHabits, TodaySkincare, TodayWater, TodayWorkout } from '@/features/me/today';
+import { TodayCheckin, TodayGame, TodayHabits, TodaySkincare, TodayWater, TodayWorkout, QuickAddAll } from '@/features/me/today';
 import { TodayFoodCard } from '@/pages/food/TodayFoodCard';
 
 export function HomePage() {
@@ -73,6 +73,10 @@ export function HomePage() {
         <StatChip icon={<Hourglass size={18} />} value={expiring.length} label="expiring" onClick={() => navigate('/inventory?filter=expiring')} />
         <StatChip icon={<ArrowDown size={18} />} value={attention.length} label="running low" onClick={() => navigate('/inventory?filter=low')} />
         <StatChip icon={<ClipboardCheck size={18} />} value={dueChores.length} label="chores due" onClick={() => navigate('/chores')} />
+      </div>
+
+      <div className="mt-4">
+        <QuickAddAll />
       </div>
 
       <SectionTitle>Your day</SectionTitle>

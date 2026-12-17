@@ -1,0 +1,115 @@
+/**
+ * Skincare tick -> product usage.
+ *
+ * When a member ticks their morning or night skincare routine, each of their inventory products
+ * scheduled for that slot today gets one "used" event (one pump / one portion), through the same
+ * path as the item page's "Used" button (consumeItem), so stock, forecasts and "buy next" update.
+ *
+ *  - Ids are deterministic (member + item + date + slot), so ticking twice never counts twice.
+ *  - Un-ticking deletes those events and gives the stock back.
+ *  - Products tracked by DURATION (the default for skincare: a bottle is "in use" from the day it
+ *    is opened until it is finished) are not decremented, because their forecast comes from the
+ *    open date, not from taps, and a fractional stock would break "Finished". For them the tick
+ *    logs a zero-quantity "used" event (so you can see the days you used it) and, if no unit is
+ *    open yet but there is stock, opens one, which starts the "when to buy next" countdown.
+ */
+import type { Item, ItemEvent, Op } from '@/lib/types';
+import { consumeItem } from '@/lib/actions';
+import { isDurationItem } from '@/lib/predict';
+import { stableId } from './uuid';
+import { weekdayOf, type LocalDate } from './dates';
+
+export type Slot = 'am' | 'pm';
+
+const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** Does this item belong in the routine for `period` on `weekday` (0 = Sunday)? Empty days = every day. */
+export function inRoutine(item: Pick<Item, 'routine' | 'routineDays'>, period: Slot, weekday: number): boolean {
+  const r = item.routine;
+  if (!r || (r !== 'both' && r !== period)) return false;
+  const days = String(item.routineDays ?? '').split(/[,\s]+/).map(d => d.trim().slice(0, 3).toLowerCase()).filter(Boolean);
+  return days.length === 0 || days.includes(DAY_NAMES[weekday] ?? '') || days.includes(String(weekday));
+}
+
+/** The member's skincare products (their own plus shared ones), not archived. */
+export function memberSkincare(items: readonly Item[], memberId: string): Item[] {
+  return items.filter(i => i.category === 'skincare' && !i.archived && (!i.ownerId || i.ownerId === memberId));
+}
+
+/** Products the member uses in this slot on this date. */
+export function routineItems(items: readonly Item[], memberId: string, period: Slot, date: LocalDate): Item[] {
+  const wd = weekdayOf(date);
+  return memberSkincare(items, memberId).filter(i => inRoutine(i, period, wd));
+}
+
+export const skincareUsageId = (memberId: string, itemId: string, date: LocalDate, period: Slot) =>
+  stableId(memberId, 'skincare-use', itemId, date, period);
+export const skincareOpenId = (memberId: string, itemId: string, date: LocalDate, period: Slot) =>
+  stableId(memberId, 'skincare-open', itemId, date, period);
+
+/** The switch lives in profiles.onboarding.skincare.count_usage; missing = on. */
+export const countUsageOn = (raw: { count_usage?: boolean } | null | undefined): boolean => raw?.count_usage !== false;
+
+/** When the usage happened: now if it is for today, else a typical time on that day (08:00 / 21:00 local). */
+function usageTime(date: LocalDate, period: Slot, today: LocalDate, now: Date): Date {
+  if (date === today) return now;
+  return new Date(`${date}T${period === 'am' ? '08:00:00' : '21:00:00'}`);
+}
+
+export interface UsageInput {
+  items: readonly Item[];
+  events: readonly ItemEvent[];
+  memberId: string;
+  period: Slot;
+  date: LocalDate;
+  /** true = routine ticked, false = un-ticked */
+  done: boolean;
+  today: LocalDate;
+  now?: Date;
+}
+
+/** Ops that make the products' usage match the routine tick. Pure. */
+export function skincareUsageOps(input: UsageInput): Op[] {
+  const { items, events, memberId, period, date, done, today } = input;
+  const now = input.now ?? new Date();
+  const byId = new Map(events.map(e => [e.id, e]));
+  const ops: Op[] = [];
+
+  if (!done) {
+    // Undo whatever this slot logged, for every product (even one taken off the routine since).
+    for (const item of memberSkincare(items, memberId)) {
+      const used = byId.get(skincareUsageId(memberId, item.id, date, period));
+      if (used) {
+        ops.push({ t: 'delete', table: 'events', id: used.id });
+        if (used.qty > 0) ops.push({ t: 'inc', table: 'items', id: item.id, field: 'qty', delta: used.qty });
+      }
+      const opened = byId.get(skincareOpenId(memberId, item.id, date, period));
+      if (opened) {
+        ops.push({ t: 'delete', table: 'events', id: opened.id });
+        if (item.openedAt === opened.at) ops.push({ t: 'upsert', table: 'items', row: { id: item.id, openedAt: '' } });
+      }
+    }
+    return ops;
+  }
+
+  const when = usageTime(date, period, today, now);
+  for (const item of routineItems(items, memberId, period, date)) {
+    const id = skincareUsageId(memberId, item.id, date, period);
+    if (byId.has(id)) continue; // already counted
+    if (isDurationItem(item)) {
+      ops.push({ t: 'upsert', table: 'events', row: { id, itemId: item.id, type: 'used', qty: 0, memberId, at: when.toISOString() } });
+      if (!item.openedAt && item.qty > 0) {
+        const at = when.toISOString();
+        ops.push({ t: 'upsert', table: 'events', row: { id: skincareOpenId(memberId, item.id, date, period), itemId: item.id, type: 'opened', qty: 0, memberId, at } });
+        ops.push({ t: 'upsert', table: 'items', row: { id: item.id, openedAt: at } });
+      }
+      continue;
+    }
+    const consumed = consumeItem(item, { memberId, now: when });
+    for (const op of consumed) {
+      if (op.t === 'upsert' && op.table === 'events') ops.push({ ...op, row: { ...op.row, id } });
+      else ops.push(op);
+    }
+  }
+  return ops;
+}

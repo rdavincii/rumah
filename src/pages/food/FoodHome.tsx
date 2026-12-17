@@ -14,6 +14,7 @@ import { CalorieTrend, WeightCard } from './FoodCharts';
 import { MealSheet } from './MealSheet';
 import { ConfidenceBadge, ReviewSheet, type ReviewState } from './ReviewSheet';
 import { TZ, useFood } from './useFood';
+import { burnedKcalFrom } from '@/lib/me/burned';
 import { useVoice } from './useVoice';
 
 type Adder = 'search' | 'barcode' | 'photo' | null;
@@ -63,7 +64,8 @@ export function FoodHome() {
     return out;
   }, [meals, todayKey, historyDays]);
 
-  const left = targets.kcal - n.kcal;
+  const burned = useMemo(() => burnedKcalFrom(tables, memberId, day), [tables, memberId, day]);
+  const left = targets.kcal + burned - n.kcal;
 
   return (
     <>
@@ -113,7 +115,7 @@ export function FoodHome() {
                   <span className="font-semibold text-danger">{-left}</span> kcal over
                 </>
               )}
-              <span className="text-ink-3"> of {targets.kcal}</span>
+              <span className="text-ink-3"> of {targets.kcal}{burned > 0 ? ` + ${burned} burned` : ''}</span>
             </p>
             <Macro label="Protein" v={n.proteinG} t={targets.protein} />
             <Macro label="Carbs" v={n.carbsG} t={targets.carbs} />

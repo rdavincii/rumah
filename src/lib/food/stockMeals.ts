@@ -91,7 +91,7 @@ export interface MealFromUseInput {
 }
 
 /** Nutrition for what was used: grams when the item is weighed (g/ml), else 1 portion = 1 serving. */
-export function useNutrition(
+export function stockNutrition(
   item: MealFromUseInput['item'],
   units: number,
   food: FoodRef | null,
@@ -113,7 +113,7 @@ export function mealFromUse({ item, event, memberId, food, tz }: MealFromUseInpu
   const ts = Date.parse(event.at) || Date.now();
   const portions = portionsUsed(item, event.qty);
   const word = portionsPer(item) ? item.portionName || 'portion' : item.unit || 'serving';
-  const n = useNutrition(item, event.qty, food);
+  const n = stockNutrition(item, event.qty, food);
   return {
     id: newId(),
     memberId,
@@ -144,7 +144,7 @@ function clean<T extends object>(row: T): { id: string } & Record<string, unknow
 }
 
 /** "Used" ops plus, when asked, a linked meal. One commit, so one Undo removes both. */
-export function useItemOps(
+export function consumeWithMealOps(
   item: Item,
   ctx: Ctx,
   opts: { logMeal: boolean; memberId?: string; food: FoodRef | null; tz: string; amount?: number },
@@ -159,7 +159,7 @@ export function useItemOps(
 
 /** Fill in nutrition on a stock meal once a barcode lookup arrives. */
 export function stockMealNutritionOps(meal: Meal, item: MealFromUseInput['item'], units: number, food: FoodRef): Op[] {
-  const n = useNutrition(item, units, food);
+  const n = stockNutrition(item, units, food);
   if (n.kcal === undefined) return [];
   return [
     {

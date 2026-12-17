@@ -5,13 +5,15 @@ import { Plus, UtensilsCrossed } from 'lucide-react';
 import { Button, Card, ProgressBar } from '@/components/ui';
 import { nutritionOnDay } from '@/lib/food/stats';
 import { TZ, useFood } from './useFood';
+import { burnedKcalFrom } from '@/lib/me/burned';
 
 export function TodayFoodCard() {
   const nav = useNavigate();
-  const { meals, targets, todayKey } = useFood();
+  const { tables, memberId, meals, targets, todayKey } = useFood();
   const n = useMemo(() => nutritionOnDay(meals, todayKey, TZ), [meals, todayKey]);
-  const ratio = targets.kcal > 0 ? n.kcal / targets.kcal : 0;
-  const left = targets.kcal - n.kcal;
+  const burned = useMemo(() => burnedKcalFrom(tables, memberId, todayKey), [tables, memberId, todayKey]);
+  const ratio = targets.kcal > 0 ? n.kcal / (targets.kcal + burned) : 0;
+  const left = targets.kcal + burned - n.kcal;
   return (
     <Card className="p-4" onClick={() => nav('/food')}>
       <div className="flex items-center gap-3">
@@ -24,6 +26,7 @@ export function TodayFoodCard() {
           </p>
           <p className="text-xs text-ink-3">
             {n.meals === 0 ? 'Nothing logged today' : left >= 0 ? `${left} kcal left today` : `${-left} kcal over today`}
+            {burned > 0 && ` · ${burned} burned`}
           </p>
         </div>
         <Button

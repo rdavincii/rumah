@@ -7,7 +7,7 @@ import { Avatar, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
 import { useForecastUpload } from '@/lib/reminders';
-import { MeReminders } from '@/features/me/MeRoutes';
+import { useReminders } from '@/features/me/settings/reminders';
 import { ConfirmHost } from '@/features/me/ui/Confirm';
 
 /** Pages that live under the Home tab (household stock and jobs). */
@@ -32,6 +32,7 @@ function useShoppingCount() {
 
 export function Layout() {
   useForecastUpload();
+  useReminders();
   const { openScan } = useSheets();
   const { pathname } = useLocation();
   const shoppingCount = useShoppingCount();
@@ -78,7 +79,6 @@ export function Layout() {
       <JobTray />
       <Toaster />
       <ConfirmHost />
-      <MeReminders />
     </div>
   );
 }

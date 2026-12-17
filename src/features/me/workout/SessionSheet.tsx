@@ -7,7 +7,9 @@ import { Card } from '@/features/me/ui/Card';
 import { useConfirm } from '@/features/me/ui/Confirm';
 import { useRows } from '@/lib/me/data';
 import { useSettings } from '@/lib/me/data';
-import { deleteWorkout, finishWorkout, moveWorkout, reopenWorkout, saveWorkoutLog, toSessionData } from '@/lib/me/actions';
+import { deleteWorkout, finishWorkout, moveWorkout, reopenWorkout, saveWorkoutLog, setWorkoutKcal, toSessionData } from '@/lib/me/actions';
+import { estimateKcal, memberWeightKg, savedKcal } from '@/lib/me/workout/kcal';
+import { useApp } from '@/app/state';
 import { addDays } from '@/lib/me/dates';
 import { toast } from '@/lib/me/toast';
 import { amount, muscleLabel, type Place } from '@/lib/me/workout/catalog';
@@ -37,8 +39,27 @@ function NumInput({ value, onCommit, label, max, decimal }: { value: number; onC
   );
 }
 
+/** Calories burned: empty = use the estimate (shown as the placeholder). */
+function KcalField({ saved, estimate, onCommit }: { saved: number | null; estimate: number; onCommit: (n: number | null) => void }) {
+  const [text, setText] = useState(saved !== null ? String(saved) : '');
+  useEffect(() => setText(saved !== null ? String(saved) : ''), [saved]);
+  const commit = () => {
+    const t = text.trim();
+    if (t === '') { if (saved !== null) onCommit(null); return; }
+    const n = Number(t.replace(',', '.'));
+    if (Number.isFinite(n) && n >= 0 && n <= 5000) { if (Math.round(n) !== saved) onCommit(Math.round(n)); }
+    else setText(saved !== null ? String(saved) : '');
+  };
+  return (
+    <TextInput label="Calories burned (optional)" inputMode="numeric" value={text} placeholder={estimate > 0 ? `About ${estimate} kcal` : 'kcal'}
+      onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      hint={saved !== null ? 'Your number. Clear it to use the estimate.' : estimate > 0 ? 'Estimated from the time and your weight. Type your own (e.g. from your watch) to change it.' : 'Filled in from the workout time when you finish. Or type your own.'} />
+  );
+}
+
 export function SessionSheet({ id, place, onClose }: { id: string | null; place: Place; onClose: () => void }) {
   const { ctx, today, profile } = useSettings();
+  const { tables } = useApp();
   const { plan } = parsePlan(profile.onboarding.workout);
   const rows = useRows('workout_sessions');
   const confirm = useConfirm();
@@ -52,6 +73,8 @@ export function SessionSheet({ id, place, onClose }: { id: string | null; place:
 
   if (!row) return <Sheet open={false} onClose={onClose} title="Workout">{null}</Sheet>;
   const done = !!row.finished_at;
+  const elapsed = Math.round((Date.now() - Date.parse(row.created_at)) / 60000);
+  const kcalMins = row.duration_min ?? (!done && elapsed > 0 && elapsed <= 240 ? elapsed : null);
 
   const save = (next: LoggedExercise[]) => saveWorkoutLog(ctx, row.id, next);
   const setSets = (ei: number, sets: WorkoutSet[]) => save(exercises.map((e, i) => (i === ei ? { ...e, sets } : e)));
@@ -137,6 +160,8 @@ export function SessionSheet({ id, place, onClose }: { id: string | null; place:
           })}
 
           <Button variant="secondary" block icon={<Plus size={18} />} onClick={() => setPicking(true)}>Add exercise</Button>
+          <KcalField key={`k-${row.id}`} saved={savedKcal(row.log)} estimate={estimateKcal(kcalMins, memberWeightKg(tables, ctx.userId))}
+            onCommit={n => setWorkoutKcal(ctx, row.id, n)} />
           <TextArea label="Notes (optional)" defaultValue={row.note ?? ''} key={`n-${row.id}`} rows={2} maxLength={1000}
             onBlur={e => { if ((row.note ?? '') !== e.target.value.trim()) saveWorkoutLog(ctx, row.id, exercises, { note: e.target.value }); }} />
         </div>
