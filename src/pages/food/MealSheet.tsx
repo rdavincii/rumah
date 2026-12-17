@@ -1,60 +1,87 @@
 // Edit, duplicate or delete a logged meal.
-import { useState } from 'react';
-import { Copy, Link2, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Camera, Copy, Trash2, X } from 'lucide-react';
 import { useApp } from '@/app/state';
-import { commitWithUndo } from '@/components/toast';
+import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Field, Input, Segmented, Sheet } from '@/components/ui';
-import { MEAL_TYPES } from '@/lib/food/model';
-import { formatRM } from '@/lib/food/money';
-import { deleteMealOps, duplicateMealOps, updateMealOps } from '@/lib/food/ops';
+import { sumComponents } from '@/lib/food/combined';
+import { MEAL_TYPES, type MealComponent } from '@/lib/food/model';
+import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
+import { deleteMealOps, duplicateMealOps, mealPriceOps, updateMealOps } from '@/lib/food/ops';
 import { fromFormFields, toFormFields } from '@/lib/food/time';
-import type { Meal } from '@/lib/food/types';
+import type { Meal, SpendScope } from '@/lib/food/types';
+import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
+import { ComponentsEditor } from './ComponentsEditor';
 import { Group, MacroInputs } from './ReviewSheet';
-import { TZ } from './useFood';
+import { TZ, useFood } from './useFood';
 
 type Macro = 'kcal' | 'proteinG' | 'carbsG' | 'fatG';
 
 export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }) {
   const { tables } = useApp();
+  const { myFoods } = useFood();
   const expense = meal.expenseId ? tables.expenses.find((e) => e.id === meal.expenseId) : undefined;
   const [m, setM] = useState<Meal>(meal);
   const [nut, setNut] = useState<Record<Macro, number | null>>({
     kcal: meal.kcal ?? null, proteinG: meal.proteinG ?? null, carbsG: meal.carbsG ?? null, fatG: meal.fatG ?? null,
   });
+  const [parts, setParts] = useState<MealComponent[] | null>(meal.components?.length ? meal.components : null);
   const [qtyText, setQtyText] = useState(String(meal.quantity ?? 1));
+  const [priceText, setPriceText] = useState(expense ? senToInput(expense.amountSen) : '');
+  const [scope, setScope] = useState<SpendScope>('personal');
   const [asking, setAsking] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const local = usePendingPhoto(meal.id);
+  const live = tables.meals.find((x) => x.id === meal.id);
+  const img = local ?? photoUrl(live?.photoUrl, 400);
   const when = toFormFields(m.ts, TZ);
+  const priceSen = priceText.trim() === '' ? null : parseToSen(priceText);
 
   function setMacro(k: Macro, v: string) {
     const n = v.trim() === '' ? null : Number(v);
     setNut((x) => ({ ...x, [k]: n != null && Number.isFinite(n) && n >= 0 ? (k === 'kcal' ? Math.round(n) : Math.round(n * 10) / 10) : null }));
   }
   function save() {
+    if (priceText.trim() !== '' && priceSen == null) {
+      toast('That price doesn\u2019t look right.');
+      return;
+    }
     const q = parseFloat(qtyText);
-    const changedNut = (['kcal', 'proteinG', 'carbsG', 'fatG'] as Macro[]).some((k) => (meal[k] ?? null) !== nut[k]);
-    // Changing only the amount scales the nutrition with it.
-    const f = !changedNut && q > 0 && meal.quantity > 0 && q !== meal.quantity ? q / meal.quantity : 1;
-    const scaled = (v: number | null, k: Macro) => (v == null || f === 1 ? v : k === 'kcal' ? Math.round(v * f) : Math.round(v * f * 10) / 10);
-    commitWithUndo(
-      updateMealOps(meal.id, {
-        foodName: m.foodName.trim() || meal.foodName,
-        mealType: m.mealType,
-        ts: m.ts,
+    const foodName = m.foodName.trim() || meal.foodName;
+    let patch: Record<string, unknown>;
+    if (parts) {
+      const t = sumComponents(parts);
+      const changed = JSON.stringify(parts) !== JSON.stringify(meal.components ?? []);
+      patch = { ...t, components: parts.filter((p) => p.name.trim() || p.kcal != null), ...(changed ? { nutritionSource: 'manual', confidence: 'high' } : {}) };
+    } else {
+      const changedNut = (['kcal', 'proteinG', 'carbsG', 'fatG'] as Macro[]).some((k) => (meal[k] ?? null) !== nut[k]);
+      // Changing only the amount scales the nutrition with it.
+      const f = !changedNut && q > 0 && meal.quantity > 0 && q !== meal.quantity ? q / meal.quantity : 1;
+      const scaled = (v: number | null, k: Macro) => (v == null || f === 1 ? v : k === 'kcal' ? Math.round(v * f) : Math.round(v * f * 10) / 10);
+      patch = {
         quantity: q > 0 ? q : meal.quantity,
-        note: m.note?.trim() || null,
         kcal: scaled(nut.kcal, 'kcal'),
         proteinG: scaled(nut.proteinG, 'proteinG'),
         carbsG: scaled(nut.carbsG, 'carbsG'),
         fatG: scaled(nut.fatG, 'fatG'),
         ...(changedNut ? { nutritionSource: 'manual', confidence: 'high' } : {}),
-      }),
-      'Meal updated',
-    );
+      };
+    }
+    const ops = [
+      ...updateMealOps(meal.id, { foodName, mealType: m.mealType, ts: m.ts, note: m.note?.trim() || null, ...patch }),
+      ...mealPriceOps({ ...meal, foodName, ts: m.ts }, priceSen, expense, { scope }),
+    ];
+    commitWithUndo(ops, 'Meal updated');
     onClose();
   }
   function remove(alsoExpense: boolean) {
     commitWithUndo(deleteMealOps(meal, alsoExpense), alsoExpense ? 'Meal and spend deleted' : 'Meal deleted');
     onClose();
+  }
+  function addPhoto(file: File | undefined) {
+    if (!file) return;
+    void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: meal.id, name: m.foodName || 'Meal', file, maxSide: 800, quality: 0.7 })
+      .catch((e: Error) => toast(`Photo not saved: ${e.message}`));
   }
 
   return (
@@ -91,33 +118,79 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         )
       }
     >
-      <Field label="Food">
-        <Input value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
-      </Field>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <Field label="Food">
+            <Input value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
+          </Field>
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+        {img ? (
+          <div className="relative mt-1 shrink-0">
+            <button type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()}>
+              <img src={img} alt="" decoding="async" className="aspect-square h-[72px] w-[72px] rounded-xl bg-muted object-cover" />
+            </button>
+            <button
+              type="button"
+              aria-label="Remove photo"
+              onClick={() => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed')}
+              className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-label="Add photo"
+            onClick={() => fileRef.current?.click()}
+            className="mt-6 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dashed border-line text-ink-3"
+          >
+            <Camera size={18} />
+          </button>
+        )}
+      </div>
       <Group label="Meal">
         <Segmented value={m.mealType} onChange={(v) => setM({ ...m, mealType: v })} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
       </Group>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={parts ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
         <Field label="Date">
           <Input type="date" value={when.date} onChange={(e) => { const ts = fromFormFields(e.target.value, when.time, TZ); if (ts) setM({ ...m, ts }); }} />
         </Field>
         <Field label="Time">
           <Input type="time" value={when.time} onChange={(e) => { const ts = fromFormFields(when.date, e.target.value, TZ); if (ts) setM({ ...m, ts }); }} />
         </Field>
-        <Field label={`Amount (${m.unit && m.unit !== 'serving' ? m.unit : 'servings'})`}>
-          <Input inputMode="decimal" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
-        </Field>
+        {!parts && (
+          <Field label={`Amount (${m.unit && m.unit !== 'serving' ? m.unit : 'servings'})`}>
+            <Input inputMode="decimal" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
+          </Field>
+        )}
       </div>
-      <MacroInputs values={nut} onChange={setMacro} />
-      <p className="-mt-1 mb-3 text-xs text-ink-3">Totals for what you ate. Leave calories empty if you don't know.</p>
+      {parts ? (
+        <ComponentsEditor parts={parts} onChange={setParts} myFoods={myFoods} />
+      ) : (
+        <>
+          <MacroInputs values={nut} onChange={setMacro} />
+          <p className="-mt-1 mb-3 text-xs text-ink-3">Totals for what you ate. Leave calories empty if you don't know.</p>
+        </>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Price (RM)">
+          <Input inputMode="decimal" value={priceText} placeholder="Optional" onChange={(e) => setPriceText(e.target.value)} />
+        </Field>
+        {!expense && priceSen != null && priceSen > 0 ? (
+          <Group label="Spend goes to">
+            <Segmented value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Home' }]} />
+          </Group>
+        ) : (
+          <p className="mt-6 text-xs text-ink-3">
+            {expense ? `Linked spend${expense.merchant ? ` at ${expense.merchant}` : ''}. Clear the price to remove it.` : 'Add a price to log it as a spend.'}
+          </p>
+        )}
+      </div>
       <Field label="Note (optional)">
         <Input value={m.note ?? ''} onChange={(e) => setM({ ...m, note: e.target.value })} />
       </Field>
-      {expense && (
-        <p className="flex items-center gap-1.5 text-sm text-ink-2">
-          <Link2 size={14} /> Paid {formatRM(expense.amountSen)}{expense.merchant ? ` at ${expense.merchant}` : ''}
-        </p>
-      )}
     </Sheet>
   );
 }

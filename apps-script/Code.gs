@@ -56,13 +56,13 @@ var HEADERS = {
   expenses: ['id', 'ts', 'item', 'merchant', 'category', 'amountSen', 'currency', 'scope', 'memberId', 'notes', 'source',
     'transcript', 'receiptId'],
   meals: ['id', 'memberId', 'ts', 'mealType', 'foodName', 'servingLabel', 'quantity', 'unit', 'portion', 'kcal', 'proteinG',
-    'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript'],
+    'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript', 'components', 'photoUrl'],
   weights: ['id', 'memberId', 'ts', 'weightKg'],
   foods: ['id', 'memberId', 'key', 'name', 'aliases', 'serving', 'kcal', 'proteinG', 'carbsG', 'fatG', 'kcalLow', 'kcalHigh',
     'drink', 'note', 'source', 'servingG', 'pieceG', 'mine', 'ingredients', 'barcode'],
   budgets: ['id', 'memberId', 'category', 'period', 'limitSen'],
   foodProfiles: ['id', 'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg',
-    'targetWeightDate', 'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang', 'aiEnabled'],
+    'targetWeightDate', 'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang', 'aiEnabled', 'keepMealPhotos'],
   profiles: ['id', 'display_name', 'tz_mode', 'timezone', 'week_start', 'theme', 'date_format', 'time_format',
     'gamification_enabled', 'weekly_goal_days', 'reminders', 'prompts', 'onboarding', 'journal_lock', 'created_at', 'updated_at', 'deleted_at', 'version'],
   habits: ['id', 'user_id', 'name', 'description', 'category', 'icon', 'color', 'frequency_type', 'weekdays', 'weekly_target',
@@ -95,7 +95,7 @@ var NUMERIC = ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', '
   'morning_mood', 'evening_mood', 'xp', 'duration_min',
   // change stamp (ms) used for incremental sync
   '_u'];
-var BOOLEAN = ['archived', 'checked', 'rotate', 'drink', 'mine', 'aiEnabled', 'gamification_enabled', 'all_day', 'active'];
+var BOOLEAN = ['archived', 'checked', 'rotate', 'drink', 'mine', 'aiEnabled', 'keepMealPhotos', 'gamification_enabled', 'all_day', 'active'];
 
 /** Hidden tab that remembers deleted rows, so phones can catch up incrementally. */
 var DELETED_SHEET = 'Deleted';

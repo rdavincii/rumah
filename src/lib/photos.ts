@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { appStore } from '@/app/state';
 import { api } from './api';
 import { startJob } from './jobs';
+import type { TableName } from './types';
 
 /**
  * Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix.
@@ -77,21 +78,31 @@ export function usePendingPhoto(itemId: string | undefined): string | undefined 
  * Attach a photo to an item. Returns immediately; in Sheets mode the upload
  * runs as a background job and the item's imageUrl is set when it finishes.
  */
-export async function attachPhoto(itemId: string, itemName: string, file: Blob): Promise<void> {
+export function attachPhoto(itemId: string, itemName: string, file: Blob): Promise<void> {
+  return attachPhotoTo({ table: 'items', field: 'imageUrl', id: itemId, name: itemName, file });
+}
+
+/**
+ * Attach a compressed 1:1 photo to any row (items.imageUrl, meals.photoUrl…). Sheets mode uploads
+ * to Drive in the background (about 800 px, JPEG ~70%, usually under 120 KB) and stores only the URL;
+ * device-only mode stores a small data URL on the row.
+ */
+export async function attachPhotoTo(opts: { table: TableName; field: string; id: string; name: string; file: Blob; maxSide?: number; quality?: number }): Promise<void> {
+  const { table, field, id: itemId, name: itemName, file } = opts;
   const { config } = appStore.getState();
   if (config.mode !== 'sheets' || !config.url) {
     const small = await prepareImage(file, 360, 0.72, true);
-    appStore.commit([{ t: 'upsert', table: 'items', row: { id: itemId, imageUrl: `data:${small.mime};base64,${small.data}` } }]);
+    appStore.commit([{ t: 'upsert', table, row: { id: itemId, [field]: `data:${small.mime};base64,${small.data}` } }]);
     return;
   }
-  const img = await prepareImage(file, 900, 0.8, true);
+  const img = await prepareImage(file, opts.maxSide ?? 900, opts.quality ?? 0.8, true);
   setPending(itemId, `data:${img.mime};base64,${img.data}`);
   const cfg = { url: config.url, passcode: config.passcode };
   startJob({
     label: `Uploading photo of ${itemName}`,
     work: () => api.uploadPhoto(cfg, img.data, img.mime, itemName),
     onSuccess: (res) => {
-      appStore.commit([{ t: 'upsert', table: 'items', row: { id: itemId, imageUrl: res.url } }]);
+      appStore.commit([{ t: 'upsert', table, row: { id: itemId, [field]: res.url } }]);
       // Keep the local preview a moment so the swap to the Drive copy isn't a flash of empty.
       setTimeout(() => setPending(itemId, null), 4000);
     },

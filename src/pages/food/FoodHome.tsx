@@ -1,5 +1,5 @@
 // Food home: today's calories, meals by type, quick log (type / voice), add by search, barcode or photo.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Camera, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, MicOff, ScanBarcode, Search, SendHorizontal, Settings2, UtensilsCrossed } from 'lucide-react';
 import { PageHeader } from '@/components/Layout';
@@ -16,6 +16,8 @@ import { ConfidenceBadge, ReviewSheet, type ReviewState } from './ReviewSheet';
 import { TZ, useFood } from './useFood';
 import { burnedKcalFrom } from '@/lib/me/burned';
 import { useVoice } from './useVoice';
+import { setPendingReview, usePendingReview } from './pendingReview';
+import { photoUrl, usePendingPhoto } from '@/lib/photos';
 
 type Adder = 'search' | 'barcode' | 'photo' | null;
 
@@ -28,6 +30,14 @@ export function FoodHome() {
   const [adder, setAdder] = useState<Adder>(null);
   const [editing, setEditing] = useState<Meal | null>(null);
   const [historyDays, setHistoryDays] = useState(7);
+  // A photo scan that finished in the background: show it here.
+  const pending = usePendingReview();
+  useEffect(() => {
+    if (!pending) return;
+    setAdder(null);
+    setReview(pending);
+    setPendingReview(null);
+  }, [pending]);
 
   const voice = useVoice(profile?.voiceLang ?? 'en-MY', (t, final) => {
     setText(t);
@@ -74,6 +84,9 @@ export function FoodHome() {
         subtitle={me?.name ? `${me.name}'s meals` : undefined}
         actions={
           <>
+            <IconButton label="Scan a meal or receipt" onClick={() => setAdder('photo')}>
+              <Camera size={20} />
+            </IconButton>
             <IconButton label="Recipes and my foods" onClick={() => nav('/food/library')}>
               <BookOpen size={20} />
             </IconButton>
@@ -168,7 +181,7 @@ export function FoodHome() {
             <ScanBarcode size={16} /> Barcode
           </Button>
           <Button variant="soft" onClick={() => setAdder('photo')}>
-            <Camera size={16} /> Photo
+            <Camera size={16} /> Scan
           </Button>
         </div>
         {favourites.length > 0 && (
@@ -264,10 +277,15 @@ export function FoodHome() {
 }
 
 function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; showType?: boolean }) {
-  const qty = m.unit && m.unit !== 'serving' ? `${m.quantity} ${m.unit}` : m.quantity !== 1 ? `${m.quantity} × ${m.servingLabel}` : m.servingLabel;
+  const qty = m.components?.length
+    ? `${m.components.length} foods`
+    : m.unit && m.unit !== 'serving' ? `${m.quantity} ${m.unit}` : m.quantity !== 1 ? `${m.quantity} × ${m.servingLabel}` : m.servingLabel;
+  const local = usePendingPhoto(m.id);
+  const img = local ?? photoUrl(m.photoUrl, 96);
   return (
     <li>
       <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-muted">
+        {img && <img src={img} alt="" loading="lazy" decoding="async" className="aspect-square h-10 w-10 shrink-0 rounded-lg bg-muted object-cover" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{m.foodName}</p>
           <p className="truncate text-xs text-ink-3">

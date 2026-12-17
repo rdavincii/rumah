@@ -30,6 +30,7 @@ export function FoodSettings() {
       'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang',
     ];
     for (const k of keys) row[k] = p[k] ?? '';
+    row.keepMealPhotos = p.keepMealPhotos !== false;
     commit([{ t: 'upsert', table: 'foodProfiles', row: row as { id: string } }]);
     setKey('fdc', fdc.trim());
     toast('Food settings saved');
@@ -141,6 +142,15 @@ export function FoodSettings() {
             ? 'Photo scan and AI calorie guesses run through your household Sheet.'
             : 'Connect your household Sheet in Settings to use photo scan and AI calorie guesses.'}
         </p>
+        <div className="mt-4">
+          <span className="mb-1 block text-[13px] font-medium text-ink-2">Meal photos</span>
+          <Segmented
+            value={p.keepMealPhotos === false ? 'off' : 'on'}
+            onChange={(v) => set({ keepMealPhotos: v === 'on' })}
+            options={[{ value: 'on', label: 'Save with meal' }, { value: 'off', label: "Don't save" }]}
+          />
+          <p className="mt-1 text-xs text-ink-3">Saved photos are shrunk to about 100 KB and kept in the “Rumah Photos” folder of your Google Drive. You can still turn it off for one scan.</p>
+        </div>
       </Card>
 
       <Button variant="primary" size="lg" className="mt-4 w-full" onClick={save}>Save</Button>

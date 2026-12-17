@@ -1,7 +1,8 @@
 // Review what the quick log / search / scan found before saving: a spend and/or a meal per entry.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
-import { commitWithUndo } from '@/components/toast';
+import { useApp } from '@/app/state';
+import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, Field, Input, Segmented, Select, Sheet, cx } from '@/components/ui';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
 import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
@@ -11,6 +12,9 @@ import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
 import { fromFormFields, hourOf, toFormFields } from '@/lib/food/time';
 import type { FoodRow, InputSource, SpendScope } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
+import { attachPhotoTo } from '@/lib/photos';
+import { withComponents } from '@/lib/food/combined';
+import { ComponentsEditor } from './ComponentsEditor';
 import { FoodPicker } from './FoodPicker';
 import { TZ } from './useFood';
 
@@ -41,25 +45,36 @@ export function ReviewSheet({
 }: {
   state: ReviewState; memberId: string; myFoods: FoodRef[]; foodRows: FoodRow[]; onClose: () => void;
 }) {
+  const { tables } = useApp();
+  const keepDefault = tables.foodProfiles.find((p) => p.id === memberId)?.keepMealPhotos !== false;
   const [drafts, setDrafts] = useState<Draft[]>(state.drafts.length ? state.drafts : [blankDraft(Date.now(), state.transcript ?? '')]);
   const [scope, setScope] = useState<SpendScope>('personal');
+  const [keepPhoto, setKeepPhoto] = useState(keepDefault);
   const [error, setError] = useState<string | null>(null);
   const empty = state.drafts.length === 0;
-  const anySpend = drafts.some((d) => d.expense);
+  const paid = (d: Draft) => !!d.expense && d.expense.amountSen > 0;
+  const anySpend = drafts.some(paid);
+  const anyPhoto = drafts.some((d) => d.photo && d.meal?.eaten);
 
   const set = (i: number, d: Draft) => setDrafts((all) => all.map((x, j) => (j === i ? d : x)));
 
   function save() {
-    const bad = drafts.find((d) => d.expense && !(d.expense.amountSen > 0));
-    if (bad) return setError(`Enter a price for "${bad.item || 'this entry'}" or turn off the spend.`);
-    const useful = drafts.filter((d) => (d.expense && d.expense.amountSen > 0) || d.meal?.eaten);
+    const useful = drafts
+      .filter((d) => paid(d) || d.meal?.eaten)
+      .map((d) => (d.photo && keepPhoto && d.meal?.eaten ? { ...d, mealId: newId() } : d));
     if (!useful.length) return setError('Nothing to save yet. Add a price or tick "I ate this".');
     const ops = draftsToOps(useful, { memberId, scope, source: state.source, transcript: state.transcript });
     const remember = foodsToRemember(useful, myFoods).flatMap((f) => saveFoodOps(f, memberId, foodRows));
     const meals = useful.filter((d) => d.meal?.eaten).length;
-    const spends = useful.filter((d) => d.expense).length;
+    const spends = useful.filter(paid).length;
     const msg = [meals && `${meals} meal${meals > 1 ? 's' : ''}`, spends && `${spends} spend${spends > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
     commitWithUndo([...ops, ...remember], `Saved ${msg}`);
+    for (const d of useful) {
+      if (d.mealId && d.photo) {
+        void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: d.mealId, name: d.meal?.foodName || d.item || 'Meal', file: d.photo, maxSide: 800, quality: 0.7 })
+          .catch((e: Error) => toast(`Photo not saved: ${e.message}`));
+      }
+    }
     onClose();
   }
 
@@ -80,6 +95,9 @@ export function ReviewSheet({
         <Group label="Spends go to">
           <Segmented value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Household' }]} />
         </Group>
+      )}
+      {anyPhoto && (
+        <Toggle label="Save the photo with the meal" on={keepPhoto} onToggle={setKeepPhoto} />
       )}
       <div className="space-y-3">
         {drafts.map((d, i) => (
@@ -109,6 +127,8 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
   const meal = d.meal;
   const unit = meal?.unit ?? 'serving';
   const baseFood = meal?.baseKey ? foodByKey(meal.baseKey, myFoods) : undefined;
+  const photoSrc = useMemo(() => (d.photo ? URL.createObjectURL(d.photo) : null), [d.photo]);
+  useEffect(() => () => { if (photoSrc) URL.revokeObjectURL(photoSrc); }, [photoSrc]);
 
   function setWhen(date: string, time: string) {
     const ts = fromFormFields(date, time, TZ);
@@ -182,25 +202,20 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
         </Field>
       </div>
 
-      {/* Spend */}
-      <Toggle
-        label="I paid for this"
-        on={!!d.expense}
-        onToggle={(on) => onChange({ ...d, expense: on ? { amountSen: parseToSen(amountText) ?? 0, category: 'Food & Drinks' } : null })}
-      />
-      {d.expense && (
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <Field label="Price (RM)">
-            <Input
-              inputMode="decimal"
-              value={amountText}
-              placeholder="0.00"
-              onChange={(e) => {
-                setAmountText(e.target.value);
-                onChange({ ...d, expense: { ...d.expense!, amountSen: parseToSen(e.target.value) ?? 0 } });
-              }}
-            />
-          </Field>
+      {/* Spend: a price makes it a spend; leave it empty for none. */}
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <Field label="Price (RM)">
+          <Input
+            inputMode="decimal"
+            value={amountText}
+            placeholder="Optional"
+            onChange={(e) => {
+              setAmountText(e.target.value);
+              onChange({ ...d, expense: { category: 'Food & Drinks', ...(d.expense ?? {}), amountSen: parseToSen(e.target.value) ?? 0 } });
+            }}
+          />
+        </Field>
+        {d.expense && d.expense.amountSen > 0 ? (
           <Field label="Category">
             <Select value={d.expense.category} onChange={(e) => onChange({ ...d, expense: { ...d.expense!, category: e.target.value as Category } })}>
               {CATEGORIES.map((c) => (
@@ -208,17 +223,33 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
               ))}
             </Select>
           </Field>
+        ) : (
+          <p className="mt-6 text-xs text-ink-3">Add a price to log it as a spend too.</p>
+        )}
+        {d.expense && d.expense.amountSen > 0 && (
           <div className="col-span-2">
             <Field label="Shop (optional)">
               <Input value={d.expense.merchant ?? ''} placeholder="e.g. Mamak Ali" onChange={(e) => onChange({ ...d, expense: { ...d.expense!, merchant: e.target.value } })} />
             </Field>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Meal */}
       <Toggle label="I ate this" on={!!meal?.eaten} onToggle={(on) => onChange({ ...d, meal: on ? { ...(meal ?? blankMeal(d.item, d.ts)), eaten: true } : meal ? { ...meal, eaten: false } : null })} />
-      {meal?.eaten && (
+      {meal?.eaten && meal.components && (
+        <div className="mt-2">
+          {photoSrc && (
+            <img src={photoSrc} alt="" className="mb-3 aspect-square w-24 rounded-xl object-cover" />
+          )}
+          <Group label="Meal">
+            <Segmented value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
+          </Group>
+          <ComponentsEditor parts={meal.components} myFoods={myFoods} onChange={(parts) => onChange(withComponents(d, parts))} />
+          {meal.note && <p className="text-xs text-ink-3">{meal.note}</p>}
+        </div>
+      )}
+      {meal?.eaten && !meal.components && (
         <div className="mt-2">
           <div className="mb-3 flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-sm">

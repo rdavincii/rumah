@@ -77,6 +77,19 @@ export interface Meal {
   eventId?: string;
   source?: InputSource;
   transcript?: string;
+  /** What's in a scanned meal; the meal totals are the sum of these. */
+  components?: MealComponent[];
+  /** Compressed photo of the meal (Drive thumbnail URL, or a small data URL on device-only setups). */
+  photoUrl?: string;
+}
+
+/** One food inside a combined meal (totals for the amount eaten). */
+export interface MealComponent {
+  name: string;
+  kcal: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
 }
 
 export interface WeightRow {
@@ -149,4 +162,6 @@ export interface FoodProfile {
   activityLevel?: ActivityLevel;
   voiceLang?: 'en-MY' | 'ms-MY';
   aiEnabled?: boolean;
+  /** Save scanned meal photos (default on). */
+  keepMealPhotos?: boolean;
 }

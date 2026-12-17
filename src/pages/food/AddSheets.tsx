@@ -1,19 +1,26 @@
 // Ways to add a meal besides typing: search, barcode and photo (AI).
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Sparkles } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, Sparkles } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
+import { sheetsRef } from '@/app/sheets';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
+import { toast } from '@/components/toast';
 import { Button, Field, Input, Sheet } from '@/components/ui';
-import { aiEstimator, detectFoods } from '@/lib/food/ai';
+import { api, type RemoteConfig } from '@/lib/api';
+import { scanFoodPhoto } from '@/lib/food/ai';
+import { scanToDraft } from '@/lib/food/combined';
 import type { FoodRef } from '@/lib/food/model';
 import { saveFoodOps } from '@/lib/food/ops';
-import { foodToDraft, resolveFood } from '@/lib/food/scanDrafts';
+import { foodToDraft } from '@/lib/food/scanDrafts';
 import type { FoodRow } from '@/lib/food/types';
 import { lookupBarcode } from '@/lib/food/webFood';
+import { dismissJob, startJob, useJob } from '@/lib/jobs';
+import type { ParsedReceipt } from '@/lib/receipt';
 import type { Op } from '@/lib/types';
 import { commit } from '@/app/state';
 import { prepareImage } from '@/lib/photos';
 import { FoodPicker } from './FoodPicker';
+import { setPendingReview } from './pendingReview';
 import { blankDraft, type ReviewState } from './ReviewSheet';
 import { toRef, TZ } from './useFood';
 
@@ -107,43 +114,62 @@ export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common &
 export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
   const { config } = useApp();
   const cfg = remoteConfig();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const job = useJob(jobId);
+  const busy = job?.status === 'running';
   const [err, setErr] = useState<string | null>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const galRef = useRef<HTMLInputElement>(null);
-  const abort = useRef<AbortController | null>(null);
-  useEffect(() => () => abort.current?.abort(), []);
 
   async function run(file: File | undefined) {
     if (!file || !cfg) return;
     setErr(null);
-    setBusy('Reading your photo…');
-    const ctl = new AbortController();
-    abort.current = ctl;
     try {
-      const { data, mime } = await prepareImage(file, 1024, 0.85);
-      const found = await detectFoods(cfg, data, mime);
-      if (ctl.signal.aborted) return;
-      if (!found.length) {
-        setErr("I couldn't see any food in that photo. Try a closer shot, or type it instead.");
-        return;
-      }
-      setBusy('Looking up calories…');
-      const est = aiEstimator(cfg);
-      const now = Date.now();
-      const drafts = await Promise.all(
-        found.map(async (f) => foodToDraft(f.name, await resolveFood(f.name, myFoods, ctl.signal, est), f.servings, now, TZ)),
+      // Small copy for the AI (fast upload); the original stays in memory for saving with the meal.
+      const { data, mime } = await prepareImage(file, 1024, 0.8);
+      const foods = myFoods;
+      setJobId(
+        startJob<ScanResult>({
+          label: 'Reading your photo',
+          work: () => scanPhoto(cfg, data, mime, file, foods),
+          doneLabel: (r) => (r.kind === 'receipt' ? 'Receipt ready' : r.kind === 'meal' ? `Meal ready: ${r.review.drafts[0]?.item ?? 'meal'}` : 'No food found in the photo'),
+          // Only used if this sheet was closed while the AI was reading.
+          review: (r) => {
+            if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed });
+            else if (r.kind === 'meal') {
+              setPendingReview(r.review);
+              if (location.hash.replace(/\/$/, '') !== '#/food') location.hash = '#/food';
+            }
+          },
+        }),
       );
-      if (!ctl.signal.aborted) onReview({ drafts, source: 'image', transcript: 'Photo: ' + found.map((f) => f.name).join(', ') });
     } catch (e) {
-      if (!ctl.signal.aborted) setErr((e as Error).message || 'Photo scan failed. Try again.');
-    } finally {
-      setBusy(null);
+      setErr((e as Error).message || 'Could not read the photo.');
     }
   }
 
+  // Sheet still open when the job finishes: carry on straight away.
+  useEffect(() => {
+    if (!job || !jobId) return;
+    if (job.status === 'done') {
+      const r = job.result as ScanResult;
+      dismissJob(jobId);
+      setJobId(null);
+      if (r.kind === 'meal') onReview(r.review);
+      else if (r.kind === 'receipt') {
+        onClose();
+        sheetsRef.current?.openReceipt({ parsed: r.parsed });
+      } else setErr("I couldn't see any food or receipt in that photo. Try a closer shot, or type it instead.");
+    } else if (job.status === 'error') {
+      setErr(job.error || 'Photo scan failed. Try again.');
+      dismissJob(jobId);
+      setJobId(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.status]);
+
   return (
-    <Sheet open onClose={onClose} title="Snap your meal">
+    <Sheet open onClose={onClose} title="Scan a photo">
       {!cfg ? (
         <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Connect your household Sheet in Settings to use photo AI.</p>
       ) : config.hasGemini === false ? (
@@ -152,22 +178,55 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
         <>
           <p className="mb-3 flex items-start gap-2 text-sm text-ink-2">
             <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
-            Take a photo of your plate. AI will guess the foods and you can fix anything before saving.
+            Snap your plate or a receipt. A meal is logged as one entry you can fix; a receipt opens the receipt check.
           </p>
-          <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => run(e.target.files?.[0])} />
-          <input ref={galRef} type="file" accept="image/*" hidden onChange={(e) => run(e.target.files?.[0])} />
+          <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={galRef} type="file" accept="image/*" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="primary" size="lg" disabled={!!busy} onClick={() => camRef.current?.click()}>
+            <Button variant="primary" size="lg" disabled={busy} onClick={() => camRef.current?.click()}>
               <Camera size={18} /> Camera
             </Button>
-            <Button variant="outline" size="lg" disabled={!!busy} onClick={() => galRef.current?.click()}>
+            <Button variant="outline" size="lg" disabled={busy} onClick={() => galRef.current?.click()}>
               <ImagePlus size={18} /> Photos
             </Button>
           </div>
-          {busy && <p className="mt-3 text-center text-sm text-ink-3">{busy}</p>}
+          {busy && (
+            <div className="mt-3 rounded-xl bg-muted p-3 text-center text-sm text-ink-2">
+              <p className="flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin" /> Reading your photo…
+              </p>
+              <Button size="sm" variant="ghost" className="mt-2" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
+                Keep using Rumah
+              </Button>
+            </div>
+          )}
           {err && <p className="mt-3 text-sm text-warn">{err}</p>}
+          <button
+            type="button"
+            className="mt-4 w-full text-center text-xs text-ink-3"
+            onClick={() => { onClose(); sheetsRef.current?.openReceipt(); }}
+          >
+            Scanning a shopping receipt? Open the receipt scanner
+          </button>
         </>
       )}
     </Sheet>
   );
+}
+
+type ScanResult =
+  | { kind: 'meal'; review: ReviewState }
+  | { kind: 'receipt'; parsed: ParsedReceipt }
+  | { kind: 'none' };
+
+/** One AI call decides meal vs receipt; a receipt then gets the full receipt reader. */
+async function scanPhoto(cfg: RemoteConfig, data: string, mime: string, file: Blob, myFoods: FoodRef[]): Promise<ScanResult> {
+  const scan = await scanFoodPhoto(cfg, data, mime);
+  if (scan.kind === 'receipt') {
+    const { receipt } = await api.parseReceipt(cfg, data, mime);
+    return { kind: 'receipt', parsed: receipt };
+  }
+  if (scan.kind === 'none') return { kind: 'none' };
+  const draft = { ...scanToDraft(scan, myFoods, Date.now(), TZ), photo: file };
+  return { kind: 'meal', review: { drafts: [draft], source: 'image', transcript: 'Photo: ' + draft.item } };
 }

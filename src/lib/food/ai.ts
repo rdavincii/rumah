@@ -91,6 +91,95 @@ export async function detectFoods(cfg: RemoteConfig, base64: string, mimeType = 
   return parseDetected(res);
 }
 
+/** One AI look at a photo: a meal (with what's in it), a receipt, or neither. */
+export interface PhotoScan {
+  kind: 'meal' | 'receipt' | 'none';
+  mealName: string;
+  items: { name: string; servings: number; kcal: number | null; proteinG: number | null; carbsG: number | null; fatG: number | null }[];
+  /** Price in sen if one is visible (menu board, price tag, bill), else null. */
+  priceSen: number | null;
+  merchant?: string;
+}
+
+/** Model reply -> PhotoScan. Tolerates junk; never throws. */
+export function parsePhotoScan(input: unknown): PhotoScan {
+  const o = (toData(input) ?? {}) as Record<string, unknown>;
+  const kind = o.kind === 'receipt' ? 'receipt' : o.kind === 'meal' ? 'meal' : 'none';
+  const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
+  const items: PhotoScan['items'] = [];
+  if (Array.isArray(o.items)) {
+    for (const x of o.items as Record<string, unknown>[]) {
+      const name = typeof x?.name === 'string' ? x.name.trim().slice(0, 80) : '';
+      if (!name || items.some((i) => i.name.toLowerCase() === name.toLowerCase())) continue;
+      const s = Number(x.servings);
+      const kcal = num(x.kcal, 3000);
+      items.push({
+        name,
+        servings: Number.isFinite(s) && s > 0 ? Math.min(10, Math.max(0.25, s)) : 1,
+        kcal: kcal == null ? null : Math.round(kcal),
+        proteinG: r1(num(x.proteinG, 300)),
+        carbsG: r1(num(x.carbsG, 500)),
+        fatG: r1(num(x.fatG, 300)),
+      });
+      if (items.length === 10) break;
+    }
+  }
+  const price = num(o.priceRM, 100000);
+  const mealName = typeof o.mealName === 'string' && o.mealName.trim() ? o.mealName.trim().slice(0, 80) : '';
+  const merchant = typeof o.merchant === 'string' && o.merchant.trim() ? o.merchant.trim().slice(0, 60) : undefined;
+  return {
+    kind: kind === 'meal' && !items.length ? 'none' : kind,
+    mealName: mealName || items.map((i) => i.name).join(', ').slice(0, 80),
+    items,
+    priceSen: price ? Math.round(price * 100) : null,
+    merchant,
+  };
+}
+
+const r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
+
+const SCAN_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    kind: { type: 'STRING', enum: ['meal', 'receipt', 'none'] },
+    mealName: { type: 'STRING' },
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' },
+          servings: { type: 'NUMBER' },
+          kcal: { type: 'NUMBER' },
+          proteinG: { type: 'NUMBER' },
+          carbsG: { type: 'NUMBER' },
+          fatG: { type: 'NUMBER' },
+        },
+        required: ['name', 'kcal'],
+      },
+    },
+    priceRM: { type: 'NUMBER' },
+    merchant: { type: 'STRING' },
+  },
+  required: ['kind'],
+};
+
+/** Reads a photo in one call: is it a meal or a receipt, and for a meal, what's in it with nutrition. */
+export async function scanFoodPhoto(cfg: RemoteConfig, base64: string, mimeType = 'image/jpeg'): Promise<PhotoScan> {
+  const res = await api.ai<unknown>(cfg, {
+    prompt:
+      'Look at this photo. kind = "receipt" if it is a printed shop receipt or bill listing several items, "meal" if it shows food or drink to be eaten, otherwise "none". ' +
+      'For a meal: mealName = one short name for the whole plate as a Malaysian would say it (e.g. "Nasi lemak with fried chicken"); ' +
+      'items = each distinct food or drink on it (e.g. rice, sambal, egg, chicken, teh tarik) with servings eaten and the kcal, proteinG, carbsG and fatG for that amount, realistic for Malaysian portions. ' +
+      'priceRM only if a price is clearly visible in the photo (menu, tag, bill), else omit; merchant only if a shop name is visible. For a receipt or none, items can be empty.',
+    schema: SCAN_SCHEMA,
+    image: base64,
+    mimeType,
+    level: 'low',
+  });
+  return parsePhotoScan(res);
+}
+
 const ESTIMATE_SCHEMA = {
   type: 'OBJECT',
   properties: {

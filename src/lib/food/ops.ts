@@ -50,7 +50,7 @@ export function draftsToOps(drafts: Draft[], meta: DraftMeta): Op[] {
     }
     if (d.meal && d.meal.eaten) {
       const m: Meal = {
-        id: newId(),
+        id: d.mealId ?? newId(),
         memberId: meta.memberId,
         ts: d.ts,
         mealType: d.meal.mealType,
@@ -66,6 +66,7 @@ export function draftsToOps(drafts: Draft[], meta: DraftMeta): Op[] {
         nutritionSource: d.meal.nutritionSource,
         confidence: d.meal.confidence,
         note: d.meal.note,
+        components: d.meal.components?.length ? d.meal.components : undefined,
         expenseId,
         source: meta.source,
         transcript: meta.transcript,
@@ -78,7 +79,42 @@ export function draftsToOps(drafts: Draft[], meta: DraftMeta): Op[] {
 
 /** Patch a meal. null nutrition values clear the cell (unknown). */
 export function updateMealOps(id: string, patch: Partial<Record<keyof Meal, unknown>>): Op[] {
-  return [{ t: 'upsert', table: 'meals', row: clean({ ...patch, id }, ['kcal', 'proteinG', 'carbsG', 'fatG', 'note', 'unit']) }];
+  return [{ t: 'upsert', table: 'meals', row: clean({ ...patch, id }, ['kcal', 'proteinG', 'carbsG', 'fatG', 'note', 'unit', 'expenseId', 'photoUrl']) }];
+}
+
+/**
+ * Set, change or clear the price of a logged meal. Creates a linked spend when there is none,
+ * updates it when there is, and deletes it (unlinking the meal) when the price is cleared.
+ */
+export function mealPriceOps(
+  meal: Pick<Meal, 'id' | 'ts' | 'foodName' | 'memberId' | 'expenseId'>,
+  amountSen: number | null,
+  existing: Pick<Expense, 'id' | 'amountSen'> | undefined,
+  opts: { scope?: SpendScope; merchant?: string } = {},
+): Op[] {
+  const has = amountSen != null && Number.isSafeInteger(amountSen) && amountSen > 0;
+  if (existing) {
+    if (!has) return [{ t: 'delete', table: 'expenses', id: existing.id }, { t: 'upsert', table: 'meals', row: { id: meal.id, expenseId: '' } }];
+    if (existing.amountSen === amountSen && opts.merchant === undefined) return [];
+    return [{ t: 'upsert', table: 'expenses', row: clean({ id: existing.id, amountSen, merchant: opts.merchant?.trim() || undefined }) }];
+  }
+  if (!has) return [];
+  const e: Expense = {
+    id: newId(),
+    memberId: meal.memberId,
+    scope: opts.scope ?? 'personal',
+    ts: meal.ts,
+    item: meal.foodName || 'Meal',
+    merchant: opts.merchant?.trim() || undefined,
+    category: 'Food & Drinks',
+    amountSen: amountSen!,
+    currency: 'MYR',
+    source: 'manual',
+  };
+  return [
+    { t: 'upsert', table: 'expenses', row: clean({ ...e }) },
+    { t: 'upsert', table: 'meals', row: { id: meal.id, expenseId: e.id } },
+  ];
 }
 
 /** Delete a meal, and its linked spend too when asked. */
@@ -100,9 +136,10 @@ export function deleteExpenseOps(expenseId: string, meals: Pick<Meal, 'id' | 'ex
 
 /** Log a meal again now (copy without its spend link). */
 export function duplicateMealOps(meal: Meal, now: number): Op[] {
-  const { expenseId: _e, eventId: _ev, ...rest } = meal;
+  const { expenseId: _e, eventId: _ev, photoUrl: _p, ...rest } = meal;
   void _e;
   void _ev;
+  void _p;
   return [{ t: 'upsert', table: 'meals', row: clean({ ...rest, id: newId(), ts: now }) }];
 }
 

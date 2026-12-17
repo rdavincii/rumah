@@ -288,7 +288,7 @@ export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
   shopping: ['checked'],
   chores: ['rotate', 'archived'],
   foods: ['drink', 'mine'],
-  foodProfiles: ['aiEnabled'],
+  foodProfiles: ['aiEnabled', 'keepMealPhotos'],
   profiles: ['gamification_enabled'],
   plans: ['all_day'],
   workout_routines: ['active'],
@@ -297,6 +297,7 @@ export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
 /** Fields stored as JSON text in the Sheet (objects / arrays in the app). */
 export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
   foods: ['aliases', 'ingredients'],
+  meals: ['components'],
   profiles: ['reminders', 'prompts', 'onboarding'],
   habits: ['weekdays'],
   workout_routines: ['days'],

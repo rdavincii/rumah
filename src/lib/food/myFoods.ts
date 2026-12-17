@@ -10,7 +10,7 @@ export function foodsToRemember(drafts: Draft[], known: FoodRef[]): FoodRef[] {
   const has = (key: string) => known.some((k) => k.key === key) || out.some((o) => o.key === key);
   for (const d of drafts) {
     const m = d.meal;
-    if (!m?.eaten || m.kcal === null) continue;
+    if (!m?.eaten || m.kcal === null || m.components?.length) continue;
     if (m.baseKey && (m.nutritionSource === 'web' || m.nutritionSource === 'ai')) {
       const f = foodByKey(m.baseKey, known);
       if (f && !has(f.key)) out.push({ ...f, mine: true });
