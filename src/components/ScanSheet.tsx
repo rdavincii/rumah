@@ -9,7 +9,8 @@ import { startJob } from '@/lib/jobs';
 import { lookupBarcode } from '@/lib/off';
 import { prepareImage } from '@/lib/photos';
 import { guessCategory } from '@/lib/receipt';
-import { stockLabel } from '@/lib/format';
+import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
+import { tapAmount } from '@/lib/actions';
 import type { Category, Item } from '@/lib/types';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ItemThumb, useQuickActions } from './ItemCard';
@@ -93,6 +94,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
     <Sheet open onClose={onClose} title="Scan">
       <div className="mb-4">
         <Segmented
+          aria-label="Scan type"
           value={mode}
           onChange={setMode}
           options={[
@@ -106,17 +108,17 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
         <>
           <BarcodeScanner onDetected={handle} paused={!!busy || !!live || !!unknown} />
           {busy && (
-            <p className="mt-3 flex items-center gap-2 text-sm text-ink-2">
+            <p className="mt-3 flex items-center gap-2 text-sm text-ink-2" role="status">
               <Loader2 size={16} className="animate-spin" /> {busy}
             </p>
           )}
-          {message && <p className="mt-3 text-sm text-danger">{message}</p>}
+          {message && <p className="mt-3 text-sm text-danger" role="alert">{message}</p>}
 
           {unknown && !busy && (
             <div className="mt-3 rounded-2xl border border-line p-3">
               <p className="font-medium">New product</p>
               <p className="mt-0.5 text-xs text-ink-3">
-                Barcode {unknown} isn&apos;t in the free product databases (common for local brands). The barcode is
+                Barcode <span className="tabular-nums">{unknown}</span> isn’t in the free product databases (common for local brands). The barcode is
                 saved with the item, so next time it opens straight away.
               </p>
               <input
@@ -153,7 +155,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
                   Reading the product from a photo needs a connected Google Sheet with a Gemini key.
                 </p>
               )}
-              <button type="button" className="mt-3 w-full text-center text-xs text-ink-3" onClick={() => setUnknown(null)}>
+              <button type="button" className="mt-1 w-full py-2.5 text-center text-xs text-ink-3" onClick={() => setUnknown(null)}>
                 Scan another
               </button>
             </div>
@@ -165,7 +167,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
                 <ItemThumb item={live} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{live.name}</p>
-                  <p className="text-xs text-ink-3">
+                  <p className="text-xs text-ink-3 tabular-nums">
                     {stockLabel(live)} in stock
                   </p>
                 </div>
@@ -182,7 +184,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button onClick={() => q.used(live)} disabled={live.qty <= 0}>
-                  Used 1
+                  {portionsOf(live) ? `Used ${usedLabel(live, tapAmount(live))}` : 'Used 1'}
                 </Button>
                 <Button
                   variant="primary"
@@ -194,7 +196,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
                   Bought
                 </Button>
               </div>
-              <button type="button" className="mt-3 w-full text-center text-xs text-ink-3" onClick={() => setFound(null)}>
+              <button type="button" className="mt-1 w-full py-2.5 text-center text-xs text-ink-3" onClick={() => setFound(null)}>
                 Scan another
               </button>
             </div>
@@ -207,8 +209,18 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
               void handle(manual);
             }}
           >
-            <Input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Or type a barcode" inputMode="numeric" />
-            <Button type="submit" variant="soft" className="h-11 shrink-0">
+            <Input
+              value={manual}
+              onChange={(e) => setManual(e.target.value)}
+              placeholder="Or type a barcode…"
+              aria-label="Barcode number"
+              name="barcode"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              inputMode="numeric"
+            />
+            <Button type="submit" variant="soft" className="h-11 shrink-0" aria-label="Look up barcode">
               <ScanBarcode size={18} />
             </Button>
           </form>

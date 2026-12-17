@@ -115,13 +115,14 @@ export default function SkincarePage() {
 
       <Section title="Your week">
         <Card className="p-3 space-y-2">
-          <div className="grid grid-cols-7 gap-1.5 text-center" role="table" aria-label="Weekly rotation">
+          <div className="grid grid-cols-7 gap-1.5 text-center" role="list" aria-label="Weekly rotation">
             {weekRotation(s.cfg, false).map(d => (
-              <div key={d.weekday} role="row" aria-label={`${weekdayName(d.weekday, true)}: morning ${ACTIVE_NAME[d.am]}, night ${ACTIVE_NAME[d.pm]}`}
+              <div key={d.weekday} role="listitem"
                 className={cn('rounded-xl border px-0.5 py-1.5 space-y-1', d.weekday === weekday ? 'border-accent bg-accent-soft' : 'border-line')}>
-                <p className="text-[11px] font-semibold text-ink-2">{weekdayName(d.weekday)}</p>
-                <p className="text-[10px] leading-tight"><Sun size={10} className="inline" aria-hidden /> {SHORT[d.am]}</p>
-                <p className={cn('text-[10px] leading-tight', d.pm === 'retinol' && 'font-semibold text-accent')}><Moon size={10} className="inline" aria-hidden /> {SHORT[d.pm]}</p>
+                <span className="sr-only">{`${weekdayName(d.weekday, true)}: morning ${ACTIVE_NAME[d.am]}, night ${ACTIVE_NAME[d.pm]}`}</span>
+                <p className="text-[11px] font-semibold text-ink-2" aria-hidden>{weekdayName(d.weekday)}</p>
+                <p className="text-[10px] leading-tight" aria-hidden><Sun size={10} className="inline" aria-hidden /> {SHORT[d.am]}</p>
+                <p className={cn('text-[10px] leading-tight', d.pm === 'retinol' && 'font-semibold text-accent')} aria-hidden><Moon size={10} className="inline" aria-hidden /> {SHORT[d.pm]}</p>
               </div>
             ))}
           </div>

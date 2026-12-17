@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
 import { TextArea, TextInput } from '@/features/me/ui/Field';
-import { deleteGratitude, gratitudeId, saveGratitude, type GratitudeField } from '@/lib/me/actions';
+import { GRATITUDE_FIELDS, deleteGratitude, gratitudeId, saveGratitude, type GratitudeField } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { formatDate, type LocalDate } from '@/lib/me/dates';
 import { toast } from '@/lib/me/toast';
@@ -31,7 +31,13 @@ export function GratitudeSheet({ open, onClose, date, onDateChange }: { open: bo
   return (
     <Sheet open={open} onClose={onClose} title={`Gratitude · ${formatDate(date, dateFormat)}`} wide
       footer={<div className="flex gap-3">
-        {live && <Button variant="ghost" className="text-danger" onClick={() => { deleteGratitude(ctx, date); toast('Entry deleted'); onClose(); }}>Delete</Button>}
+        {live && <Button variant="ghost" className="text-danger" onClick={() => {
+          const snap: Partial<Record<GratitudeField, string | null>> = {};
+          for (const f of GRATITUDE_FIELDS) snap[f] = live[f] ?? null;
+          deleteGratitude(ctx, date);
+          toast('Entry deleted', { action: { label: 'Undo', run: () => saveGratitude(ctx, date, snap) } });
+          onClose();
+        }}>Delete</Button>}
         <Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
         <Button className="flex-1" onClick={save}>Save</Button>
       </div>}>
@@ -49,7 +55,7 @@ export function GratitudeSheet({ open, onClose, date, onDateChange }: { open: bo
           <legend className="sr-only">Three things I’m grateful for</legend>
           {(['grateful_1', 'grateful_2', 'grateful_3'] as const).map((k, i) => (
             <TextInput key={k} aria-label={`Grateful for, number ${i + 1}`} value={v[k]} onChange={set(k)} maxLength={1000}
-              placeholder={gratitudePrompt('grateful', date, i)} autoFocus={i === 0 && !live} />
+              placeholder={gratitudePrompt('grateful', date, i)} autoComplete="off" />
           ))}
         </fieldset>
         <TextInput label="A person I appreciate" value={v.person} onChange={set('person')} maxLength={1000} placeholder={gratitudePrompt('person', date)} />

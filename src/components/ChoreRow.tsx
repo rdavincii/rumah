@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { AlertTriangle, Check, RotateCw } from 'lucide-react';
 import { commit, useApp, useMe, useMembersMap } from '@/app/state';
 import { completeChoreOps } from '@/lib/actions';
@@ -31,16 +32,35 @@ export function ChoreRow({ chore, onOpen }: { chore: Chore; onOpen?: () => void 
         type="button"
         onClick={done}
         aria-label={`Mark ${chore.name} done`}
-        className={cx(
-          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition active:scale-90',
-          status === 'overdue' ? 'border-danger/60 hover:bg-danger-soft' : 'border-line hover:border-accent hover:bg-accent-soft',
-        )}
+        className="group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-90"
       >
-        <Check size={14} className="text-transparent hover:text-accent" strokeWidth={3} />
+        <span
+          className={cx(
+            'flex h-7 w-7 items-center justify-center rounded-full border-2 transition',
+            status === 'overdue' ? 'border-danger/60 group-hover:bg-danger-soft' : 'border-line group-hover:border-accent group-hover:bg-accent-soft',
+          )}
+        >
+          <Check size={14} className="text-transparent group-hover:text-accent" strokeWidth={3} />
+        </span>
       </button>
-      <div className="min-w-0 flex-1 cursor-pointer" onClick={onOpen}>
+      <div
+        className="min-w-0 flex-1 cursor-pointer"
+        onClick={onOpen}
+        {...(onOpen
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              onKeyDown: (e: KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onOpen();
+                }
+              },
+            }
+          : {})}
+      >
         <p className="truncate text-[15px] font-medium">{chore.name}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs">
+        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-xs tabular-nums">
           {status === 'overdue' ? (
             <span className="flex items-center gap-1 font-semibold text-danger">
               <AlertTriangle size={12} /> Overdue {-days} day{days === -1 ? '' : 's'}

@@ -70,14 +70,14 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-2">{formatDate(today, dateFormat, { long: true, year: true })}</p>
             <p className="font-semibold">{data.configured ? goal.label : 'Set your goal'}</p>
           </div>
-          {data.configured && <p className="text-right shrink-0"><span className="tracking-tight text-xl">{data.weekDone}</span><span className="text-sm text-ink-2"> of {plan.days} workouts this week</span></p>}
+          {data.configured && <p className="text-right shrink-0 tabular-nums"><span className="tracking-tight text-xl">{data.weekDone}</span><span className="text-sm text-ink-2"> of {plan.days} workouts this week</span></p>}
         </div>
         {data.configured ? (
           <>
             <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-label="Workouts this week" aria-valuemin={0} aria-valuemax={plan.days} aria-valuenow={Math.min(data.weekDone, plan.days)}>
               <div className="h-full bg-accent rounded-full" style={{ width: `${Math.min(100, (data.weekDone / plan.days) * 100)}%` }} />
             </div>
-            <p className="text-sm text-ink-2">{startSets(plan)} sets per exercise · rest {goal.rest} · {goal.blurb}</p>
+            <p className="text-sm text-ink-2 tabular-nums">{startSets(plan)} sets per exercise · rest {goal.rest} · {goal.blurb}</p>
           </>
         ) : (
           <>
@@ -167,7 +167,7 @@ function HistoryTab({ data, onOpen }: { data: WorkoutData; onOpen: (id: string) 
                   <p className="font-semibold truncate">{r.title}</p>
                   <span className="text-xs text-ink-2 shrink-0">{formatDate(r.local_date, dateFormat, { year: true })}</span>
                 </div>
-                <p className="text-sm text-ink-2">{t.exercises} exercises · {t.sets} sets{t.volumeKg > 0 ? ` · ${t.volumeKg.toLocaleString()} kg lifted` : ''}{r.duration_min ? ` · ${r.duration_min} min` : ''}{r.finished_at ? '' : ' · not finished'}</p>
+                <p className="text-sm text-ink-2 tabular-nums">{t.exercises} exercises · {t.sets} sets{t.volumeKg > 0 ? ` · ${t.volumeKg.toLocaleString('en-MY')} kg lifted` : ''}{r.duration_min ? ` · ${r.duration_min} min` : ''}{r.finished_at ? '' : ' · not finished'}</p>
               </Card>
             </button>
           </li>

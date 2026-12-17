@@ -5,7 +5,7 @@ import { useSheets } from '@/app/sheets';
 import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ItemThumb } from '@/components/ItemCard';
 import { Button, Card, Empty, Input, cx } from '@/components/ui';
-import { toast } from '@/components/toast';
+import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, snoozeItem } from '@/lib/actions';
 import { fmtQty, rm, stockLabel } from '@/lib/format';
 import { suggestedBuyQty } from '@/lib/predict';
@@ -101,16 +101,13 @@ export function ShoppingPage() {
   };
 
   const remove = (r: Row) => {
-    if (r.entry) commit([{ t: 'delete', table: 'shopping', id: r.entry.id }]);
-    else if (r.item) {
-      commit(snoozeItem(r.item, 7));
-      toast(`Hidden ${r.name} for 7 days`);
-    }
+    if (r.entry) commitWithUndo([{ t: 'delete', table: 'shopping', id: r.entry.id }], `Removed ${r.name}`);
+    else if (r.item) commitWithUndo(snoozeItem(r.item, 7), `Hidden ${r.name} for 7 days`);
   };
 
   const clearManual = () => {
     const manual = tables.shopping.filter((s) => !s.itemId);
-    if (!manual.length || !confirm(`Remove ${manual.length} free-text item(s) from the list?`)) return;
+    if (!manual.length || !confirm(`Remove ${manual.length} free-text item${manual.length === 1 ? '' : 's'} from the list?`)) return;
     commit(manual.map((s) => ({ t: 'delete' as const, table: 'shopping' as const, id: s.id })));
   };
 
@@ -121,7 +118,7 @@ export function ShoppingPage() {
       </div>
       <PageHeader
         title="Shopping"
-        subtitle={rows.length ? `${rows.length} items${estimate > 0 ? ` · about ${rm(estimate)}` : ''}` : undefined}
+        subtitle={rows.length ? `${rows.length} item${rows.length === 1 ? '' : 's'}${estimate > 0 ? ` · about ${rm(estimate)}` : ''}` : undefined}
       />
       <form
         className="mb-4 flex gap-2"
@@ -130,13 +127,22 @@ export function ShoppingPage() {
           add();
         }}
       >
-        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add something to buy" list="rumah-item-names" />
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Add something to buy…"
+          aria-label="Add something to buy"
+          name="shopping-add"
+          autoComplete="off"
+          enterKeyHint="done"
+          list="rumah-item-names"
+        />
         <datalist id="rumah-item-names">
           {tables.items.filter((i) => !i.archived).map((i) => (
             <option key={i.id} value={i.name} />
           ))}
         </datalist>
-        <Button type="submit" variant="primary" className="h-11 w-11 shrink-0 px-0" aria-label="Add">
+        <Button type="submit" variant="primary" className="h-11 w-11 shrink-0 px-0" aria-label="Add to list">
           <Plus size={20} />
         </Button>
       </form>
@@ -154,7 +160,7 @@ export function ShoppingPage() {
           <section key={store} className="mb-5">
             <div className="mb-2 flex items-baseline justify-between px-1">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-3">{store}</h2>
-              <span className="text-xs text-ink-3">
+              <span className="text-xs text-ink-3 tabular-nums">
                 {list.length} item{list.length === 1 ? '' : 's'}
                 {list.some((r) => r.price) ? ` · ${rm(list.reduce((s, r) => s + (r.price ?? 0) * r.qty, 0))}` : ''}
               </span>
@@ -166,25 +172,29 @@ export function ShoppingPage() {
                     type="button"
                     onClick={() => tick(r)}
                     aria-label={`Got ${r.name}`}
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-line text-transparent transition hover:border-accent hover:text-accent active:scale-90"
+                    className="group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-90"
                   >
-                    <Check size={14} strokeWidth={3} />
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-line text-transparent transition group-hover:border-accent group-hover:text-accent">
+                      <Check size={14} strokeWidth={3} />
+                    </span>
                   </button>
                   {r.item && <ItemThumb item={r.item} size={34} />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-medium">{r.name}</p>
-                    <p className={cx('flex items-center gap-1 truncate text-xs', r.suggested ? 'text-accent' : 'text-ink-3')}>
-                      {r.suggested && <Sparkles size={11} />}
-                      {r.qty > 0 && `${fmtQty(r.qty)}${r.unit ? ` ${r.unit}` : ''}`}
-                      {r.reason ? ` · ${r.reason}` : ''}
-                      {r.price ? ` · ~${rm(r.price * r.qty)}` : ''}
+                    <p className={cx('flex min-w-0 items-center gap-1 text-xs tabular-nums', r.suggested ? 'text-accent' : 'text-ink-3')}>
+                      {r.suggested && <Sparkles size={11} className="shrink-0" />}
+                      <span className="min-w-0 truncate">
+                        {r.qty > 0 && `${fmtQty(r.qty)}${r.unit ? ` ${r.unit}` : ''}`}
+                        {r.reason ? ` · ${r.reason}` : ''}
+                        {r.price ? ` · ~${rm(r.price * r.qty)}` : ''}
+                      </span>
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => remove(r)}
                     aria-label={r.suggested ? `Hide ${r.name}` : `Remove ${r.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
                   >
                     <X size={16} />
                   </button>

@@ -26,7 +26,7 @@ export function StoreInput({ value, onChange }: { value: string; onChange: (v: s
       options={stores}
       emptyLabel="Not set"
       addLabel="+ Add store…"
-      placeholder="e.g. Lotus's, Watsons"
+      placeholder="e.g. Lotus’s, Watsons…"
       aria-label="Store"
     />
   );
@@ -69,16 +69,16 @@ export function BuySheet({ itemId, onClose }: { itemId: string; onClose: () => v
       title={`Bought: ${item.name}`}
       footer={
         <Button variant="primary" size="lg" className="w-full" onClick={save} disabled={!qty || qty <= 0}>
-          <ShoppingCart size={18} /> Add to stock{total > 0 ? ` · ${rm(total)}` : ''}
+          <ShoppingCart size={18} /> Add to stock{total > 0 ? <span className="tabular-nums">{` · ${rm(total)}`}</span> : ''}
         </Button>
       }
     >
       <div className="grid grid-cols-2 gap-3">
         <Field label={`Quantity (${item.unit})`}>
-          <NumberInput value={qty} onChange={setQty} min={0} />
+          <NumberInput value={qty} onChange={setQty} min={0} aria-label={`Quantity (${item.unit})`} />
         </Field>
         <Field label="Price per unit (RM)">
-          <NumberInput value={price} onChange={setPrice} min={0} step={0.01} placeholder="0.00" />
+          <NumberInput value={price} onChange={setPrice} min={0} step={0.01} placeholder="0.00" aria-label="Price per unit (RM)" />
         </Field>
       </div>
       <Field label="Store">
@@ -86,13 +86,13 @@ export function BuySheet({ itemId, onClose }: { itemId: string; onClose: () => v
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date bought">
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Input type="date" aria-label="Date bought" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
         <Field label="Expiry date (optional)">
-          <DateInput value={expiry} onChange={setExpiry} />
+          <DateInput value={expiry} onChange={setExpiry} aria-label="Expiry date" />
         </Field>
       </div>
-      <p className="text-xs text-ink-3">
+      <p className="text-xs text-ink-3 tabular-nums">
         Stock goes from {stockLabel(item)} to {stockLabel({ ...item, qty: item.qty + (qty ?? 0) })}. It will also be
         removed from the shopping list.
       </p>

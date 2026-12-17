@@ -32,9 +32,9 @@ function NumInput({ value, onCommit, label, max, decimal }: { value: number; onC
   };
   return (
     <input
-      aria-label={label} inputMode={decimal ? 'decimal' : 'numeric'} value={text} placeholder="0"
+      aria-label={label} name={label} autoComplete="off" inputMode={decimal ? 'decimal' : 'numeric'} value={text} placeholder="0"
       onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-      className="w-full min-h-11 text-center bg-surface text-ink border border-line rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
+      className="w-full min-h-11 text-center tabular-nums bg-surface text-ink border border-line rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
     />
   );
 }
@@ -51,7 +51,7 @@ function KcalField({ saved, estimate, onCommit }: { saved: number | null; estima
     else setText(saved !== null ? String(saved) : '');
   };
   return (
-    <TextInput label="Calories burned (optional)" inputMode="numeric" value={text} placeholder={estimate > 0 ? `About ${estimate} kcal` : 'kcal'}
+    <TextInput label="Calories burned (optional)" inputMode="numeric" value={text} placeholder={estimate > 0 ? `About ${estimate} kcal…` : 'kcal'}
       onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
       hint={saved !== null ? 'Your number. Clear it to use the estimate.' : estimate > 0 ? 'Estimated from the time and your weight. Type your own (e.g. from your watch) to change it.' : 'Filled in from the workout time when you finish. Or type your own.'} />
   );
@@ -119,12 +119,12 @@ export function SessionSheet({ id, place, onClose }: { id: string | null; place:
                     <p className="font-semibold">{r?.name ?? e.name ?? e.ex}</p>
                     {r && <p className="text-xs text-ink-2">{muscleLabel(r.primary)}{r.secondary.length ? ` · also ${r.secondary.map(muscleLabel).join(', ').toLowerCase()}` : ''}</p>}
                   </div>
-                  <IconButton label={`Remove ${r?.name ?? 'exercise'}`} className="-mr-2 -mt-1" onClick={() => save(exercises.filter((_, i) => i !== ei))}><X size={18} /></IconButton>
+                  <IconButton label={`Remove ${r?.name ?? 'exercise'}`} className="-mr-2 -mt-1" onClick={() => { const before = exercises; save(exercises.filter((_, i) => i !== ei)); toast(`Removed ${r?.name ?? 'exercise'}`, { action: { label: 'Undo', run: () => save(before) } }); }}><X size={18} aria-hidden /></IconButton>
                 </div>
 
                 <div className="rounded-xl bg-accent-soft text-accent px-3 py-2 text-sm">
                   <p className="font-semibold">{sug.headline}</p>
-                  {sug.tag !== 'start' && <p className="text-xs mt-0.5">Target: {sug.sets} × {amount(sug.reps, sug.unit)}{sug.kg > 0 ? ` at ${sug.kg} kg` : ''}</p>}
+                  {sug.tag !== 'start' && <p className="text-xs mt-0.5 tabular-nums">Target: {sug.sets} × {amount(sug.reps, sug.unit)}{sug.kg > 0 ? ` at ${sug.kg} kg` : ''}</p>}
                   <p className="text-xs mt-0.5">Rest {GOALS[plan.goal].rest} between sets.</p>
                   <ul className="text-xs mt-1 space-y-0.5 text-ink/80">{sug.reasons.map((t, i) => <li key={i}>{t}</li>)}</ul>
                 </div>
@@ -136,10 +136,10 @@ export function SessionSheet({ id, place, onClose }: { id: string | null; place:
                     </div>
                     {e.sets.map((s, si) => (
                       <div key={si} className="grid grid-cols-[2rem_1fr_1fr_2.75rem] gap-2 items-center">
-                        <span className="text-sm text-ink-2 text-center">{si + 1}</span>
+                        <span className="text-sm text-ink-2 text-center tabular-nums">{si + 1}</span>
                         <NumInput decimal max={1000} label={`Set ${si + 1} weight in kilograms`} value={s.kg} onCommit={kg => setSets(ei, e.sets.map((x, i) => (i === si ? { ...x, kg } : x)))} />
                         <NumInput max={1000} label={`Set ${si + 1} ${sug.unit === 'sec' ? 'seconds' : 'reps'}`} value={s.reps} onCommit={reps => setSets(ei, e.sets.map((x, i) => (i === si ? { ...x, reps } : x)))} />
-                        <IconButton label={`Remove set ${si + 1}`} onClick={() => setSets(ei, e.sets.filter((_, i) => i !== si))}><X size={16} /></IconButton>
+                        <IconButton label={`Remove set ${si + 1}`} onClick={() => { const before = exercises; setSets(ei, e.sets.filter((_, i) => i !== si)); toast(`Removed set ${si + 1}`, { action: { label: 'Undo', run: () => save(before) } }); }}><X size={16} aria-hidden /></IconButton>
                       </div>
                     ))}
                   </div>

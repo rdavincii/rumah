@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, Responsiv
 import { commit } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Card, NumberInput, Segmented } from '@/components/ui';
+import { formatDate } from '@/lib/dates';
 import { averageIntake, calorieTrend, type MealLike } from '@/lib/food/stats';
 import { dayKey } from '@/lib/food/time';
 import type { FoodProfile, WeightRow } from '@/lib/food/types';
@@ -31,11 +32,11 @@ export function CalorieTrend({ meals, todayKey, target }: { meals: MealLike[]; t
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-ink-3">Daily average</p>
-          <p className="text-xl font-semibold">{avg ? `${avg.avg} kcal` : '–'}</p>
-          {avg && <p className="text-xs text-ink-3">over {avg.days} logged day{avg.days > 1 ? 's' : ''}</p>}
+          <p className="text-xl font-semibold tabular-nums">{avg ? `${avg.avg} kcal` : '–'}</p>
+          {avg && <p className="text-xs text-ink-3 tabular-nums">over {avg.days} logged day{avg.days > 1 ? 's' : ''}</p>}
         </div>
         <div className="w-36">
-          <Segmented value={n} onChange={setN} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} />
+          <Segmented aria-label="Calorie trend period" value={n} onChange={setN} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} />
         </div>
       </div>
       <div className="h-40">
@@ -80,11 +81,11 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
       <div className="flex items-end justify-between">
         <div>
           <p className="text-sm text-ink-3">Latest</p>
-          <p className="text-xl font-semibold">{latest ? `${latest.weightKg} kg` : '–'}</p>
+          <p className="text-xl font-semibold tabular-nums">{latest ? `${latest.weightKg} kg` : '–'}</p>
         </div>
-        <div className="text-right text-xs text-ink-3">
-          {change != null && <p>{change > 0 ? '+' : ''}{change} kg since {dayKey(first!.ts, TZ)}</p>}
-          {profile?.targetWeightKg && <p>Goal {profile.targetWeightKg} kg{profile.targetWeightDate ? ` by ${profile.targetWeightDate}` : ''}</p>}
+        <div className="text-right text-xs text-ink-3 tabular-nums">
+          {change != null && <p>{change > 0 ? '+' : ''}{change} kg since {formatDate(dayKey(first!.ts, TZ), true)}</p>}
+          {profile?.targetWeightKg && <p>Goal {profile.targetWeightKg} kg{profile.targetWeightDate ? ` by ${formatDate(profile.targetWeightDate, true)}` : ''}</p>}
         </div>
       </div>
       {data.length > 1 && (
@@ -102,19 +103,19 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        <NumberInput value={kg} onChange={setKg} step={0.1} min={0} placeholder="Today's weight (kg)" className="flex-1" />
+        <NumberInput value={kg} onChange={setKg} step={0.1} min={0} placeholder="Today’s weight (kg)" aria-label="Today’s weight in kg" className="flex-1 tabular-nums" />
         <Button variant="primary" className="h-11" onClick={save} disabled={!kg}>Save</Button>
       </div>
       {rows.length > 0 && (
         <ul className="mt-3 divide-y divide-line">
           {(showAll ? rows : rows.slice(0, 3)).map((w) => (
             <li key={w.id} className="flex items-center gap-2 py-2 text-sm">
-              <span className="flex-1 text-ink-2">{dayKey(w.ts, TZ)}</span>
-              <span className="font-medium">{w.weightKg} kg</span>
+              <span className="min-w-0 flex-1 text-ink-2">{formatDate(dayKey(w.ts, TZ), true)}</span>
+              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{w.weightKg} kg</span>
               <button
                 type="button"
-                aria-label="Delete weight"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-3 hover:bg-muted"
+                aria-label={`Delete weight ${w.weightKg} kg on ${formatDate(dayKey(w.ts, TZ), true)}`}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-muted"
                 onClick={() => commitWithUndo([{ t: 'delete', table: 'weights', id: w.id }], 'Weight deleted')}
               >
                 <Trash2 size={15} />

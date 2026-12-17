@@ -2,9 +2,9 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens: minimal, off-white, deep-teal accent (mockup A) with a dark theme. */
+/* Design tokens: Apple-style system greys (grouped background, white cards), one colour per tab. */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
 
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -21,16 +21,17 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
 }
 
 :root {
-  --bg: #f6f5f1;
-  --surface: #fdfdfb;
-  --muted: #e9ebe8;
-  --line: #e2e4e0;
-  --ink: #1b1f1e;
-  --ink-2: #4c5553;
-  --ink-3: #848c8a;
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --muted: #e9e9ee;
+  --line: #e0e0e5;
+  --ink: #1c1c1e;
+  --ink-2: #4a4a50;
+  --ink-3: #6e6e73;
   --accent: #0f5e5c;
   --accent-ink: #ffffff;
   --accent-soft: #dcebe9;
@@ -38,18 +39,19 @@
   --warn-soft: #f8ecd7;
   --danger: #b4372f;
   --danger-soft: #f6dedb;
-  --ok: #2f7d55;
+  --ok: #2a7049;
+  --ok-soft: #e2f3e8;
   color-scheme: light;
 }
 
 .dark {
-  --bg: #121615;
-  --surface: #1a201f;
-  --muted: #252c2b;
-  --line: #2b3332;
-  --ink: #eef2f1;
-  --ink-2: #b4bfbc;
-  --ink-3: #7d8987;
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --muted: #2c2c2e;
+  --line: #38383a;
+  --ink: #ffffff;
+  --ink-2: #c7c7cc;
+  --ink-3: #8e8e93;
   --accent: #4fb3ab;
   --accent-ink: #0b1514;
   --accent-soft: #1d3634;
@@ -58,17 +60,18 @@
   --danger: #ec7a70;
   --danger-soft: #3d2321;
   --ok: #6cc596;
+  --ok-soft: #17301f;
   color-scheme: dark;
 }
 
 /* Each tab has its own colour so you always know where you are.
    Today = orange, Home = magenta, Food = cyan, Me = purple, Money = green. */
 :root {
-  --tab-today: #c2560c;
+  --tab-today: #b04a0a;
   --tab-home: #be185d;
   --tab-food: #0e7490;
   --tab-me: #7e22ce;
-  --tab-money: #15803d;
+  --tab-money: #137036;
 }
 .dark {
   --tab-today: #fb923c;
@@ -105,6 +108,24 @@ body {
   @apply bg-bg text-ink font-sans antialiased;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-x pan-y;
+  letter-spacing: -0.01em;
+}
+
+/* Keyboard / switch-control focus, never on tap. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Money and counts line up. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 /* iOS zooms into any field with text under 16px when it's focused. */
@@ -143,16 +164,14 @@ input[type='number'] {
 
 @keyframes sheet-up {
   from {
-    transform: translateY(24px);
-    opacity: 0;
+    transform: translateY(100%);
   }
   to {
     transform: translateY(0);
-    opacity: 1;
   }
 }
 .animate-sheet {
-  animation: sheet-up 0.18s ease-out;
+  animation: sheet-up 0.32s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @keyframes fade-in {
   from {
@@ -164,4 +183,20 @@ input[type='number'] {
 }
 .animate-fade {
   animation: fade-in 0.15s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet,
+  .animate-fade {
+    animation: none;
+  }
+  /* Covers spinners, Me tab bursts/checks/water level, presses and toggles. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

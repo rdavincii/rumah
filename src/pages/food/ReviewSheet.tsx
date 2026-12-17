@@ -62,7 +62,7 @@ export function ReviewSheet({
     const useful = drafts
       .filter((d) => paid(d) || d.meal?.eaten)
       .map((d) => (d.photo && keepPhoto && d.meal?.eaten ? { ...d, mealId: newId() } : d));
-    if (!useful.length) return setError('Nothing to save yet. Add a price or tick "I ate this".');
+    if (!useful.length) return setError('Nothing to save yet. Add a price or tick “I ate this”.');
     const ops = draftsToOps(useful, { memberId, scope, source: state.source, transcript: state.transcript });
     const remember = foodsToRemember(useful, myFoods).flatMap((f) => saveFoodOps(f, memberId, foodRows));
     const meals = useful.filter((d) => d.meal?.eaten).length;
@@ -89,11 +89,11 @@ export function ReviewSheet({
         </Button>
       }
     >
-      {state.transcript && <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-sm text-ink-2">"{state.transcript}"</p>}
-      {empty && state.transcript && <p className="mb-3 text-sm text-warn">I couldn't find a price or a food in that. Add the details below.</p>}
+      {state.transcript && <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-sm text-ink-2">“{state.transcript}”</p>}
+      {empty && state.transcript && <p className="mb-3 text-sm text-warn">I couldn’t find a price or a food in that. Add the details below.</p>}
       {anySpend && (
         <Group label="Spends go to">
-          <Segmented value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Household' }]} />
+          <Segmented aria-label="Spends go to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Household' }]} />
         </Group>
       )}
       {anyPhoto && (
@@ -174,7 +174,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
         eaten: true, foodName: f.name, servingLabel: f.serving, quantity: qty, unit: u, portion, ...n, baseKey: f.key,
         nutritionSource: f.source ?? 'reference-estimate',
         confidence: f.source === 'ai' ? 'low' : f.source === 'web' ? 'medium' : 'high',
-        note: f.note ?? `Approximate: typically ${f.kcalLow}-${f.kcalHigh} kcal per serving.`,
+        note: f.note ?? `Approximate: typically ${f.kcalLow}–${f.kcalHigh} kcal per serving.`,
       },
     });
   }
@@ -184,7 +184,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <Field label="What">
-            <Input value={d.item} placeholder="e.g. Nasi lemak" onChange={(e) => onChange({ ...d, item: e.target.value, meal: meal && !meal.baseKey ? { ...meal, foodName: e.target.value } : meal })} />
+            <Input name="item" autoComplete="off" value={d.item} placeholder="e.g. Nasi lemak…" onChange={(e) => onChange({ ...d, item: e.target.value, meal: meal && !meal.baseKey ? { ...meal, foodName: e.target.value } : meal })} />
           </Field>
         </div>
         {onRemove && (
@@ -207,6 +207,9 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
         <Field label="Price (RM)">
           <Input
             inputMode="decimal"
+            name="price"
+            autoComplete="off"
+            className="tabular-nums"
             value={amountText}
             placeholder="Optional"
             onChange={(e) => {
@@ -229,7 +232,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
         {d.expense && d.expense.amountSen > 0 && (
           <div className="col-span-2">
             <Field label="Shop (optional)">
-              <Input value={d.expense.merchant ?? ''} placeholder="e.g. Mamak Ali" onChange={(e) => onChange({ ...d, expense: { ...d.expense!, merchant: e.target.value } })} />
+              <Input name="merchant" autoComplete="off" value={d.expense.merchant ?? ''} placeholder="e.g. Mamak Ali…" onChange={(e) => onChange({ ...d, expense: { ...d.expense!, merchant: e.target.value } })} />
             </Field>
           </div>
         )}
@@ -240,10 +243,10 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
       {meal?.eaten && meal.components && (
         <div className="mt-2">
           {photoSrc && (
-            <img src={photoSrc} alt="" className="mb-3 aspect-square w-24 rounded-xl object-cover" />
+            <img src={photoSrc} alt="" width={96} height={96} className="mb-3 aspect-square w-24 rounded-xl object-cover" />
           )}
           <Group label="Meal">
-            <Segmented value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
+            <Segmented aria-label="Meal" value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
           </Group>
           <ComponentsEditor parts={meal.components} myFoods={myFoods} onChange={(parts) => onChange(withComponents(d, parts))} />
           {meal.note && <p className="text-xs text-ink-3">{meal.note}</p>}
@@ -267,11 +270,11 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
             </div>
           )}
           <Group label="Meal">
-            <Segmented value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
+            <Segmented aria-label="Meal" value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
           </Group>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Amount">
-              <Input inputMode="decimal" value={qtyText} onChange={(e) => typeQty(e.target.value)} />
+              <Input inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => typeQty(e.target.value)} />
             </Field>
             <Field label="Unit">
               {baseFood ? (
@@ -289,6 +292,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
           </div>
           <Group label="Portion">
             <Segmented
+              aria-label="Portion"
               value={meal.portion}
               onChange={(p) => rescale(p, meal.quantity)}
               options={[{ value: 'small', label: 'Small' }, { value: 'regular', label: 'Regular' }, { value: 'large', label: 'Large' }]}
@@ -330,14 +334,14 @@ export function MacroInputs({
         ['fatG', 'Fat g'],
       ] as const).map(([k, label]) => (
         <Field key={k} label={label}>
-          <MacroBox value={values[k]} onChange={(v) => onChange(k, v)} placeholder={k === 'kcal' ? '?' : '–'} />
+          <MacroBox label={label} value={values[k]} onChange={(v) => onChange(k, v)} placeholder={k === 'kcal' ? '?' : '–'} />
         </Field>
       ))}
     </div>
   );
 }
 
-function MacroBox({ value, onChange, placeholder }: { value: number | null | undefined; onChange: (v: string) => void; placeholder: string }) {
+function MacroBox({ label, value, onChange, placeholder }: { label: string; value: number | null | undefined; onChange: (v: string) => void; placeholder: string }) {
   const [text, setText] = useState(fmt(value));
   const [last, setLast] = useState(value);
   if (value !== last) {
@@ -348,8 +352,10 @@ function MacroBox({ value, onChange, placeholder }: { value: number | null | und
     <Input
       inputMode="decimal"
       value={text}
+      name={label}
+      autoComplete="off"
       placeholder={placeholder}
-      className="px-2 text-center"
+      className="px-2 text-center tabular-nums"
       onChange={(e) => {
         setText(e.target.value);
         onChange(e.target.value);
@@ -380,7 +386,7 @@ export function Toggle({ label, on, onToggle }: { label: string; on: boolean; on
     <button type="button" role="switch" aria-checked={on} onClick={() => onToggle(!on)} className="mt-1 flex w-full items-center justify-between py-2 text-[15px] font-medium">
       {label}
       <span className={cx('relative h-6 w-10 rounded-full transition', on ? 'bg-accent' : 'bg-line')}>
-        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all', on ? 'left-[18px]' : 'left-0.5')} />
+        <span className={cx('absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform', on ? 'translate-x-4' : 'translate-x-0')} />
       </span>
     </button>
   );

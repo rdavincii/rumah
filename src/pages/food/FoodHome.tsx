@@ -125,7 +125,7 @@ export function FoodHome() {
         <div className="flex items-center gap-4">
           <Ring value={n.kcal} target={targets.kcal} />
           <div className="min-w-0 flex-1 space-y-2">
-            <p className="text-sm text-ink-2">
+            <p className="text-sm text-ink-2 tabular-nums">
               {left >= 0 ? (
                 <>
                   <span className="font-semibold text-ink">{left}</span> kcal left
@@ -159,9 +159,12 @@ export function FoodHome() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
-            placeholder={voice.listening ? 'Listening…' : 'e.g. nasi lemak rm5 and teh tarik 2.50'}
-            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-base outline-none placeholder:text-ink-3 focus:border-accent"
+            placeholder={voice.listening ? 'Listening…' : 'e.g. nasi lemak rm5 and teh tarik 2.50…'}
+            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-base outline-none placeholder:text-ink-3 focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
             aria-label="Quick log"
+            name="quick-log"
+            autoComplete="off"
+            enterKeyHint="send"
           />
           {voice.supported && (
             <IconButton
@@ -176,7 +179,8 @@ export function FoodHome() {
             <SendHorizontal size={20} />
           </IconButton>
         </div>
-        {voice.error && <p className="mt-2 text-xs text-warn">{voice.error}</p>}
+        {voice.listening && <p role="status" className="sr-only">Listening…</p>}
+        {voice.error && <p role="alert" className="mt-2 text-xs text-warn">{voice.error}</p>}
         <p className="mt-2 text-xs text-ink-3">
           Type or say what you ate or bought, in English or Malay. Prices become spends.
         </p>
@@ -194,8 +198,8 @@ export function FoodHome() {
         {favourites.length > 0 && (
           <div className="no-scrollbar -mx-3 mt-3 flex gap-2 overflow-x-auto px-3">
             {favourites.map((f) => (
-              <Chip key={f.name} onClick={() => submit(f.name)}>
-                + {f.name}
+              <Chip key={f.name} onClick={() => submit(f.name)} className="max-w-[14rem] shrink-0">
+                <span className="truncate">+ {f.name}</span>
               </Chip>
             ))}
           </div>
@@ -217,7 +221,7 @@ export function FoodHome() {
               <Card key={type}>
                 <div className="flex items-center justify-between px-4 pt-3 text-[13px] font-semibold text-ink-2">
                   <span>{type}</span>
-                  <span>{list.reduce((s, m) => s + (m.kcal ?? 0), 0)} kcal</span>
+                  <span className="tabular-nums">{list.reduce((s, m) => s + (m.kcal ?? 0), 0)} kcal</span>
                 </div>
                 <ul className="divide-y divide-line">
                   {list.map((m) => (
@@ -257,7 +261,7 @@ export function FoodHome() {
             <Card key={h.key}>
               <button type="button" onClick={() => setDay(h.key)} className="flex w-full items-center justify-between px-4 pt-3 text-[13px] font-semibold text-ink-2">
                 <span>{dayHeading(h.key, todayKey)}</span>
-                <span>{h.kcal} kcal</span>
+                <span className="tabular-nums">{h.kcal} kcal</span>
               </button>
               <ul className="divide-y divide-line">
                 {h.meals.map((m) => (
@@ -292,7 +296,7 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
   return (
     <li>
       <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-muted">
-        {img && <img src={img} alt="" loading="lazy" decoding="async" className="aspect-square h-10 w-10 shrink-0 rounded-lg bg-muted object-cover" />}
+        {img && <img src={img} alt="" width={40} height={40} loading="lazy" decoding="async" className="aspect-square h-10 w-10 shrink-0 rounded-lg bg-muted object-cover" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{m.foodName}</p>
           <p className="truncate text-xs text-ink-3">
@@ -301,7 +305,7 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
             {m.expenseId ? ' · paid' : ''}
           </p>
         </div>
-        {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="text-sm font-semibold">{m.kcal} kcal</span>}
+        {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{m.kcal} kcal</span>}
       </button>
     </li>
   );
@@ -313,7 +317,7 @@ function Macro({ label, v, t }: { label: string; v: number; t: number }) {
     <div>
       <div className="mb-0.5 flex justify-between text-xs">
         <span className="text-ink-2">{label}</span>
-        <span className="text-ink-3">
+        <span className="text-ink-3 tabular-nums">
           {Math.round(v)} / {t} g
         </span>
       </div>
@@ -346,7 +350,7 @@ export function Ring({ value, target, size = 112 }: { value: number; target: num
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-semibold leading-none">{Math.round(value)}</span>
+        <span className="text-2xl font-semibold leading-none tabular-nums">{Math.round(value)}</span>
         <span className="mt-1 text-[11px] text-ink-3">kcal eaten</span>
       </div>
     </div>

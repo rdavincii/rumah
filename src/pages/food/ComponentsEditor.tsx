@@ -20,7 +20,7 @@ export function ComponentsEditor({
 
   return (
     <div className="mb-3">
-      <span className="mb-1 block text-[13px] font-medium text-ink-2">What's in it</span>
+      <span className="mb-1 block text-[13px] font-medium text-ink-2">What’s in it</span>
       <ul className="space-y-2">
         {parts.map((p, i) => (
           <li key={i}>
@@ -28,7 +28,8 @@ export function ComponentsEditor({
               <Input
                 aria-label={`Food ${i + 1}`}
                 value={p.name}
-                placeholder="e.g. Fried egg"
+                placeholder="e.g. Fried egg…"
+                autoComplete="off"
                 className="min-w-0 flex-1"
                 onChange={(e) => set(i, { ...p, name: e.target.value })}
               />
@@ -79,7 +80,7 @@ export function ComponentsEditor({
       >
         <Plus size={14} /> Add a food
       </Button>
-      <p className="mt-1 rounded-xl bg-muted px-3 py-2 text-sm">
+      <p className="mt-1 rounded-xl bg-muted px-3 py-2 text-sm tabular-nums">
         <span className="font-semibold">{t.kcal ?? '?'} kcal</span>
         <span className="text-ink-2">
           {' '}· Protein {t.proteinG ?? '–'} g · Carbs {t.carbsG ?? '–'} g · Fat {t.fatG ?? '–'} g
@@ -103,7 +104,8 @@ function KcalBox({ value, onChange }: { value: number | null; onChange: (v: numb
         inputMode="numeric"
         value={text}
         placeholder="?"
-        className="pr-9 text-right"
+        autoComplete="off"
+        className="pr-9 text-right tabular-nums"
         onChange={(e) => {
           setText(e.target.value);
           const v = e.target.value.trim();

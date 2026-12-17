@@ -60,7 +60,7 @@ export function PlanForm({ open, onClose, plan, defaultDate, defaults }: {
         <Button className="flex-1" onClick={save}>{plan ? 'Save' : 'Add plan'}</Button>
       </div>}>
       <form className="space-y-5" onSubmit={e => { e.preventDefault(); save(); }}>
-        <TextInput label="Title" value={title} onChange={e => { setTitle(e.target.value); setError(null); }} maxLength={200} autoFocus={!plan} placeholder="e.g. Submit report" />
+        <TextInput label="Title" value={title} onChange={e => { setTitle(e.target.value); setError(null); }} maxLength={200} autoComplete="off" placeholder="e.g. Submit report…" />
         <Field label="Type">
           <div className="flex flex-wrap gap-2">{KINDS.map(k => <Chip key={k.value} selected={kind === k.value} onClick={() => setKind(k.value)}>{k.label}</Chip>)}</div>
         </Field>
@@ -77,7 +77,7 @@ export function PlanForm({ open, onClose, plan, defaultDate, defaults }: {
         </Field>
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
-            <TextInput label="Category (optional)" list="plan-cats" value={category ?? ''} onChange={e => setCategory(e.target.value)} maxLength={40} placeholder="e.g. Work" />
+            <TextInput label="Category (optional)" list="plan-cats" value={category ?? ''} onChange={e => setCategory(e.target.value)} maxLength={40} autoComplete="off" placeholder="e.g. Work…" />
             <datalist id="plan-cats">{categories.map(c => <option key={c} value={c} />)}</datalist>
           </div>
           <Select label="Repeat" value={repeat} onChange={e => setRepeat(e.target.value as Recurrence | '')}>

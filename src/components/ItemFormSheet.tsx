@@ -13,7 +13,7 @@ import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
 import { Button, ComboSelect, DateInput, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
 import { StoreInput } from './BuySheet';
-import { toast } from './toast';
+import { commitWithUndo, toast } from './toast';
 
 const UNITS = ['pcs', 'pack', 'bottle', 'box', 'can', 'jar', 'tube', 'roll', 'kg', 'g', 'L', 'ml', 'egg', 'loaf', 'piece', 'stick', 'tub'];
 const PAO_OPTIONS = [3, 6, 9, 12, 18, 24, 36];
@@ -158,15 +158,14 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
 
   const remove = () => {
     if (!existing) return;
-    if (!confirm(`Delete "${existing.name}" and all its history? Purchases stay in spending.`)) return;
-    commit(deleteItemOps(existing, tables));
-    toast(`Deleted ${existing.name}`);
+    if (!confirm(`Delete “${existing.name}” and all its history? Purchases stay in spending.`)) return;
+    commitWithUndo(deleteItemOps(existing, tables), `Deleted ${existing.name}`);
     onClose();
     navigate('/inventory');
   };
 
   const addLocation = () => {
-    const n = prompt('New location name (e.g. "Pantry shelf")')?.trim();
+    const n = prompt('New location name (e.g. “Pantry shelf”)')?.trim();
     if (!n) return;
     const id = newId();
     commit([{ t: 'upsert', table: 'locations', row: { id, name: n } }]);
@@ -202,7 +201,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-line bg-muted text-ink-3"
           aria-label={shownImage ? 'Change photo' : 'Add photo'}
         >
-          {shownImage ? <img src={shownImage} alt="" className="h-full w-full object-cover" /> : <Camera size={24} />}
+          {shownImage ? <img src={shownImage} alt="" width={80} height={80} className="h-full w-full object-cover" /> : <Camera size={24} />}
         </button>
         <div className="flex flex-col items-start gap-1">
           <Button size="sm" variant="ghost" onClick={() => photoRef.current?.click()}>
@@ -224,11 +223,11 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       </div>
 
       <Field label="Name">
-        <Input autoFocus={!existing && !draft} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Dishwashing liquid" />
+        <Input name="item-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Dishwashing liquid…" />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Brand">
-          <Input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Optional" />
+          <Input name="item-brand" autoComplete="off" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Optional" />
         </Field>
         <Field label="Category">
           <Select value={category} onChange={(e) => pickCategory(e.target.value as Category)}>
@@ -268,7 +267,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Unit" hint="What you buy: loaf, bottle, pack…">
-          <ComboSelect value={unit} onChange={setUnit} options={unitOptions} addLabel="+ Add unit…" placeholder="e.g. loaf" aria-label="Unit" />
+          <ComboSelect value={unit} onChange={setUnit} options={unitOptions} addLabel="+ Add unit…" placeholder="e.g. loaf…" aria-label="Unit" />
         </Field>
         {!portions && (
           <Field label={existing ? 'In stock' : 'Have now'} hint={`${unit || 'units'}`}>
@@ -282,7 +281,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         <div className="flex items-center gap-2 text-sm">
           <span className="shrink-0 text-ink-2">1 {unit || 'unit'} has</span>
           <div className="w-20 shrink-0">
-            <NumberInput value={per} onChange={setPer} min={0} placeholder="14" />
+            <NumberInput value={per} onChange={setPer} min={0} placeholder="14" aria-label={`${pName(2)} per ${unit || 'unit'}`} inputMode="numeric" />
           </div>
           <div className="min-w-0 flex-1">
             <ComboSelect
@@ -291,14 +290,14 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
               options={portionOptions}
               emptyLabel="portions"
               addLabel="+ Add other…"
-              placeholder="e.g. slice"
+              placeholder="e.g. slice…"
               aria-label="Portion name"
             />
           </div>
         </div>
         <p className="mt-2 text-xs text-ink-3">
           {portions
-            ? `"Used" takes 1 ${pName(1)} at a time, not the whole ${unit || 'unit'}.`
+            ? `“Used” takes 1 ${pName(1)} at a time, not the whole ${unit || 'unit'}.`
             : `e.g. 1 loaf has 14 slices, 1 bottle has 120 pumps. Leave empty to count whole ones.`}
         </p>
         {portions && (
@@ -330,6 +329,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         <div className="mb-4 rounded-2xl border border-line p-3">
           <p className="mb-2 text-sm font-medium">How do you track it?</p>
           <Segmented
+            aria-label="Tracking mode"
             value={usageMode}
             onChange={(m) => {
               setUsageMode(m);
@@ -337,13 +337,13 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
             }}
             options={[
               { value: 'duration', label: 'Days in use' },
-              { value: 'count', label: 'Tap "Used"' },
+              { value: 'count', label: 'Tap “Used”' },
             ]}
           />
           <p className="mt-2 text-xs text-ink-3">
             {duration
               ? 'Nothing to tap every day. Mark it opened when you start a new one and finished when it runs out; Rumah learns how long one lasts and when to buy the next.'
-              : 'Tap "Used" each time you use some.'}
+              : 'Tap “Used” each time you use some.'}
           </p>
           {duration && (
             <div className="mt-3">
@@ -365,6 +365,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
               <div className="mb-3">
                 <span className="mb-1 block text-[13px] font-medium text-ink-2">Routine</span>
                 <Segmented
+                  aria-label="Routine"
                   value={routine || 'none'}
                   onChange={(v) => setRoutine(v === 'none' ? '' : (v as Routine))}
                   options={[
@@ -384,6 +385,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
                             key={d}
                             type="button"
                             aria-pressed={on}
+                            aria-label={d}
                             onClick={() => toggleDay(i)}
                             className={`h-9 flex-1 rounded-lg text-xs font-medium transition ${on ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-3'}`}
                           >
@@ -402,7 +404,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
                 label={`1 ${unit || 'unit'} lasts about`}
                 hint={portions && routine ? `days. Blank = ${portions} ${pName(2)} ÷ routine` : 'days, until Rumah learns'}
               >
-                <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder={portions && routine ? 'auto' : 'e.g. 60'} />
+                <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder={portions && routine ? 'auto' : 'e.g. 60…'} />
               </Field>
             </div>
           )}
@@ -410,18 +412,18 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       )}
 
       {!more ? (
-        <button type="button" className="mb-2 text-sm font-medium text-accent" onClick={() => setMore(true)}>
+        <button type="button" className="mb-2 text-sm font-medium text-accent" aria-expanded={false} onClick={() => setMore(true)}>
           More options (usage, price, barcode)
         </button>
       ) : (
         <>
           {!duration && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label='Each "Used" tap takes' hint={portions ? `${pName(2)} per tap` : `${unit || 'units'} per tap`}>
+              <Field label="Each “Used” tap takes" hint={portions ? `${pName(2)} per tap` : `${unit || 'units'} per tap`}>
                 <NumberInput value={step} onChange={setStep} min={0} />
               </Field>
               <Field label={`1 ${unit || 'unit'} lasts about`} hint="days (until real data)">
-                <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder="e.g. 30" />
+                <NumberInput value={lifetime} onChange={setLifetime} min={0} placeholder="e.g. 30…" />
               </Field>
             </div>
           )}
@@ -437,10 +439,10 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
             <StoreInput value={store} onChange={setStore} />
           </Field>
           <Field label="Barcode">
-            <Input value={barcode} onChange={(e) => setBarcode(e.target.value)} inputMode="numeric" />
+            <Input name="barcode" autoComplete="off" spellCheck={false} value={barcode} onChange={(e) => setBarcode(e.target.value)} inputMode="numeric" />
           </Field>
           <Field label="Notes">
-            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Buy the refill pack" />
+            <Input name="item-notes" autoComplete="off" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Buy the refill pack…" />
           </Field>
         </>
       )}

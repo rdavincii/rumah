@@ -57,12 +57,12 @@ export function FoodLibrary() {
                 <button type="button" onClick={() => setEditing({ kind: f.ingredients?.length ? 'recipe' : 'food', row: f })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-muted">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-medium">{f.name}</p>
-                    <p className="truncate text-xs text-ink-3">
+                    <p className="truncate text-xs text-ink-3 tabular-nums">
                       {f.serving} · P {f.proteinG}g · C {f.carbsG}g · F {f.fatG}g
                     </p>
                   </div>
                   {!f.memberId && <Badge>Shared</Badge>}
-                  <span className="text-sm font-semibold">{f.kcal} kcal</span>
+                  <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{f.kcal} kcal</span>
                 </button>
               </li>
             ))}
@@ -84,7 +84,7 @@ function DeleteBtn({ row, onDone }: { row?: FoodRow; onDone: () => void }) {
   return (
     <Button
       variant="danger"
-      aria-label="Delete"
+      aria-label={`Delete ${row.name}`}
       onClick={() => {
         commitWithUndo([{ t: 'delete', table: 'foods', id: row.id }], `Deleted ${row.name}`);
         onDone();
@@ -139,10 +139,10 @@ function FoodEditor({ row, memberId, foodRows, onClose }: { row?: FoodRow; membe
       }
     >
       <Field label="Name">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mum's fried rice" />
+        <Input name="food-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mum’s fried rice…" />
       </Field>
       <Field label="Serving">
-        <Input value={serving} onChange={(e) => setServing(e.target.value)} placeholder="1 plate" />
+        <Input name="serving" autoComplete="off" value={serving} onChange={(e) => setServing(e.target.value)} placeholder="1 plate…" />
       </Field>
       <div className="grid grid-cols-4 gap-2">
         <Field label="kcal"><NumberInput value={kcal} onChange={setKcal} min={0} /></Field>
@@ -151,11 +151,11 @@ function FoodEditor({ row, memberId, foodRows, onClose }: { row?: FoodRow; membe
         <Field label="Fat g"><NumberInput value={f} onChange={setF} min={0} /></Field>
       </div>
       <Field label="Other names (optional)" hint="Separate with commas. Helps quick log find it, e.g. nasi goreng mak">
-        <Input value={aliases} onChange={(e) => setAliases(e.target.value)} />
+        <Input name="aliases" autoComplete="off" value={aliases} onChange={(e) => setAliases(e.target.value)} />
       </Field>
       <div className="mb-3">
         <span className="mb-1 block text-[13px] font-medium text-ink-2">Who can use it</span>
-        <Segmented value={shared} onChange={setShared} options={[{ value: 'me', label: 'Just me' }, { value: 'all', label: 'Whole household' }]} />
+        <Segmented aria-label="Who can use it" value={shared} onChange={setShared} options={[{ value: 'me', label: 'Just me' }, { value: 'all', label: 'Whole household' }]} />
       </div>
     </Sheet>
   );
@@ -200,7 +200,7 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
     >
       <div className="grid grid-cols-3 gap-2">
         <div className="col-span-2">
-          <Field label="Recipe name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Chicken curry" /></Field>
+          <Field label="Recipe name"><Input name="recipe-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Chicken curry…" /></Field>
         </div>
         <Field label="Servings"><NumberInput value={servings} onChange={setServings} min={1} step={1} /></Field>
       </div>
@@ -211,13 +211,13 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
           <li key={i} className="flex items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{l.food.name}</p>
-              <p className="text-xs text-ink-3">{Math.round(l.food.kcal * l.qty)} kcal</p>
+              <p className="text-xs text-ink-3 tabular-nums">{Math.round(l.food.kcal * l.qty)} kcal</p>
             </div>
             <div className="w-20">
-              <NumberInput value={l.qty} min={0} step={0.5} onChange={(q) => setLines((all) => all.map((x, j) => (j === i ? { ...x, qty: q ?? 0 } : x)))} />
+              <NumberInput aria-label={`Amount of ${l.food.name}`} className="tabular-nums" value={l.qty} min={0} step={0.5} onChange={(q) => setLines((all) => all.map((x, j) => (j === i ? { ...x, qty: q ?? 0 } : x)))} />
             </div>
             <span className="w-14 truncate text-xs text-ink-3">× {l.food.serving}</span>
-            <button type="button" aria-label="Remove" className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-3 hover:bg-muted" onClick={() => setLines((all) => all.filter((_, j) => j !== i))}>
+            <button type="button" aria-label={`Remove ${l.food.name}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-muted" onClick={() => setLines((all) => all.filter((_, j) => j !== i))}>
               <Trash2 size={15} />
             </button>
           </li>
@@ -227,7 +227,6 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
         <div className="mb-3 rounded-xl bg-muted/50 p-2">
           <FoodPicker
             myFoods={myFoods.filter((f) => !f.ingredients?.length)}
-            autoFocus
             onPick={(f) => {
               setLines((all) => [...all, { food: f, qty: 1 }]);
               setAdding(false);

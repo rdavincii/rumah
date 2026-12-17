@@ -130,8 +130,8 @@ export default function ProgressPage() {
 
       <Section title="Habit completion">
         <Card className="p-4 flex items-center gap-5">
-          <ProgressRing value={overall.rate ?? 0} size={96} label={`Overall completion ${pct(overall.rate)}`}><span className="tracking-tight text-lg font-semibold">{pct(overall.rate)}</span></ProgressRing>
-          <div className="text-sm space-y-1">
+          <ProgressRing value={overall.rate ?? 0} size={96} label={`Overall completion ${pct(overall.rate)}`}><span className="tracking-tight text-lg font-semibold tabular-nums">{pct(overall.rate)}</span></ProgressRing>
+          <div className="text-sm space-y-1 tabular-nums">
             {overall.scheduled > 0
               ? <p>{overall.done} of {overall.scheduled} scheduled check-ins done{overall.skipped ? `, ${overall.skipped} skipped` : ''}.</p>
               : <p className="text-ink-2">No habits have been due in this period yet.</p>}
@@ -149,7 +149,7 @@ export default function ProgressPage() {
                     <div className="h-full w-full bg-accent rounded-full dm-bar" style={{ transform: `scaleX(${p.stats.rate ?? 0})` }} />
                   </div>
                 </div>
-                <div className="text-right text-xs text-ink-2 w-16 shrink-0"><p className="text-sm font-semibold text-ink">{pct(p.stats.rate)}</p><p>{p.streak.current} {p.streak.unit === 'weeks' ? 'wk' : 'd'} streak</p></div>
+                <div className="text-right text-xs text-ink-2 min-w-16 shrink-0 whitespace-nowrap tabular-nums"><p className="text-sm font-semibold text-ink">{pct(p.stats.rate)}</p><p>{p.streak.current} {p.streak.unit === 'weeks' ? 'wk' : 'd'} streak</p></div>
               </div>
             ))}
           </Card>
@@ -173,7 +173,7 @@ export default function ProgressPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-xs text-ink-2 px-1 pt-2">
+          <p className="text-xs text-ink-2 px-1 pt-2 tabular-nums">
             {totalDone === 0 ? `Nothing completed in the last 12 ${unitWord}s yet.`
               : `${totalDone} completed in 12 ${unitWord}s · about ${(totalDone / 12).toFixed(1).replace(/\.0$/, '')} per ${unitWord} · best: ${bestBucket.label} (${bestBucket.count}). The last bar is this ${unitWord} so far.`}
           </p>
@@ -199,8 +199,8 @@ export default function ProgressPage() {
 
       <Section title="Gratitude & journaling">
         <div className="grid grid-cols-2 gap-3">
-          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold">{gDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with gratitude{gStreak.current ? ` · ${gStreak.current}-day streak` : ''}</p></Card>
-          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold">{jDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with a journal entry</p></Card>
+          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{gDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with gratitude{gStreak.current ? ` · ${gStreak.current}-day streak` : ''}</p></Card>
+          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{jDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with a journal entry</p></Card>
         </div>
       </Section>
 
@@ -219,7 +219,7 @@ export default function ProgressPage() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <p className="text-xs text-ink-2 px-1 pt-2"><span className="text-accent">■</span> Completed · <span className="text-ink-2">■</span> Planned</p>
+            <p className="text-xs text-ink-2 px-1 pt-2"><span className="text-accent" aria-hidden>■</span> Completed · <span className="text-ink-3" aria-hidden>■</span> Planned</p>
           </Card>
         )}
       </Section>
@@ -243,7 +243,7 @@ export default function ProgressPage() {
       </Section>
 
       <Section title="Records">
-        <Card className="p-4 text-sm space-y-1">
+        <Card className="p-4 text-sm space-y-1 tabular-nums">
           <p>Active days this month: <span className="font-semibold">{monthly.thisMonth}</span></p>
           {monthly.best ? <p>Best month: <span className="font-semibold">{monthName(parts(monthly.best.month).m, true)} {parts(monthly.best.month).y}</span> ({monthly.best.active} active days)</p> : <p className="text-ink-2">Complete a habit to start your records.</p>}
           {perHabit.length > 0 && <p>Longest streak: <span className="font-semibold">{Math.max(0, ...perHabit.map(p => p.streak.best))}</span> {perHabit.some(p => p.streak.unit === 'weeks') ? '(days or weeks, per habit)' : 'days'}</p>}
@@ -253,10 +253,10 @@ export default function ProgressPage() {
       {gamification && (
         <Section title="Level & badges">
           <Card className="p-4 space-y-2">
-            <div className="flex items-baseline justify-between"><p className="tracking-tight font-semibold">Level {lp.level} · {levelTitle(lp.level)}</p><p className="text-sm text-ink-2">{xp} XP</p></div>
+            <div className="flex items-baseline justify-between"><p className="tracking-tight font-semibold">Level {lp.level} · {levelTitle(lp.level)}</p><p className="text-sm text-ink-2 tabular-nums">{xp} XP</p></div>
             <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(lp.fraction * 100)} aria-label="Progress to next level">
               <div className="h-full w-full bg-accent dm-bar" style={{ transform: `scaleX(${lp.fraction})` }} /></div>
-            <p className="text-xs text-ink-2">{lp.toNext} XP to level {lp.level + 1}</p>
+            <p className="text-xs text-ink-2 tabular-nums">{lp.toNext} XP to level {lp.level + 1}</p>
           </Card>
           <ul className="grid grid-cols-2 gap-2">
             {ACHIEVEMENTS.map(a => {

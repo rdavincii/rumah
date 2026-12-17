@@ -451,7 +451,7 @@ function ChoreForm({ chore, onClose }: { chore?: Chore; onClose: () => void }) {
       }
     >
       <Field label="Chore">
-        <Input autoFocus={!chore} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Take out trash" />
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Take out trash…" name="chore" autoComplete="off" />
       </Field>
       <Field label="Area">
         <Input list="rumah-areas" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. Kitchen" />
@@ -468,7 +468,8 @@ function ChoreForm({ chore, onClose }: { chore?: Chore; onClose: () => void }) {
               key={p.days}
               type="button"
               onClick={() => setFreq(p.days)}
-              className={`h-8 rounded-full px-3 text-[13px] font-medium ${freq === p.days ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2'}`}
+              aria-pressed={freq === p.days}
+              className={`h-9 rounded-full px-3 text-[13px] font-medium ${freq === p.days ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2'}`}
             >
               {p.label}
             </button>
@@ -476,7 +477,7 @@ function ChoreForm({ chore, onClose }: { chore?: Chore; onClose: () => void }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-sm text-ink-2">Every</span>
-          <NumberInput value={freq} onChange={setFreq} min={1} className="w-24" />
+          <NumberInput value={freq} onChange={setFreq} min={1} className="w-24" inputMode="numeric" aria-label="Days between" />
           <span className="text-sm text-ink-2">days</span>
         </div>
       </Field>

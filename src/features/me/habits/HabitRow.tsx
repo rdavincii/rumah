@@ -8,7 +8,8 @@ import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
 import { TextInput } from '@/features/me/ui/Field';
 import { useSettings } from '@/lib/me/data';
-import { clearCompletion, logHabitValue, skipHabit, toggleHabit } from '@/lib/me/actions';
+import { clearCompletion, completionId, logHabitValue, setCompletion, skipHabit, toggleHabit } from '@/lib/me/actions';
+import { toast } from '@/lib/me/toast';
 import type { Habit } from '@/lib/me/db';
 import type { LocalDate } from '@/lib/me/dates';
 import { HabitCheck } from './HabitCheck';
@@ -48,7 +49,7 @@ export function HabitRow({ habit, map, date, showDots = false }: { habit: Habit;
           <span className={cn('block font-medium leading-snug line-clamp-2 break-words transition-colors', t.state === 'done' && 'text-ink-2 line-through decoration-1')}>{habit.name}</span>
           <span className="flex items-center gap-1.5 text-xs text-ink-2 mt-0.5">
             {streak.current >= 3 && !numeric && habit.frequency_type !== 'weekly_target' && <Flame size={13} className="text-accent shrink-0" aria-hidden />}
-            <span className="truncate">{sub}</span>
+            <span className="truncate tabular-nums">{sub}</span>
           </span>
           {showDots && <WeekDots days={weekStates(habit, map, today, weekStart)} today={today} className="mt-2" />}
         </span>
@@ -63,12 +64,20 @@ export function HabitRow({ habit, map, date, showDots = false }: { habit: Habit;
               const n = Number(amount.replace(',', '.'));
               if (Number.isFinite(n) && n >= 0) { logHabitValue(ctx, habit, day, n); setMenu(false); }
             }}>
-              <div className="flex-1"><TextInput label={`How much${habit.target_unit ? ` (${habit.target_unit})` : ''}?`} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} autoFocus /></div>
+              <div className="flex-1"><TextInput label={`How much${habit.target_unit ? ` (${habit.target_unit})` : ''}?`} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} autoComplete="off" /></div>
               <Button type="submit">Save</Button>
             </form>
           )}
           <Button block variant="secondary" onClick={() => { skipHabit(ctx, habit, day); setMenu(false); }}>Skip {day === today ? 'today' : 'this day'} (keeps your streak)</Button>
-          {(t.completion) && <Button block variant="secondary" onClick={() => { clearCompletion(ctx, habit.id, day); setMenu(false); }}>Clear this day</Button>}
+          {(t.completion) && <Button block variant="secondary" onClick={() => {
+            const prev = ctx.engine.get('habit_completions', completionId(ctx, habit.id, day));
+            clearCompletion(ctx, habit.id, day);
+            setMenu(false);
+            if (prev && !prev.deleted_at) {
+              const snap = { status: prev.status, value: prev.value, note: prev.note };
+              toast('Day cleared', { action: { label: 'Undo', run: () => setCompletion(ctx, habit, day, snap) } });
+            }
+          }}>Clear this day</Button>}
           <Link to={`/me/habits/${habit.id}`} className="press flex min-h-11 items-center justify-center rounded-xl border border-line font-medium" onClick={() => setMenu(false)}>Open history and details</Link>
         </div>
       </Sheet>

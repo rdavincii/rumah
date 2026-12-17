@@ -94,7 +94,15 @@ export function ItemDetailPage() {
   return (
     <>
       <div className="flex items-center justify-between pt-2">
-        <IconButton label="Back" onClick={() => navigate(-1)} className="-ml-2">
+        <IconButton
+          label="Back"
+          onClick={() => {
+            const idx = (window.history.state as { idx?: number } | null)?.idx;
+            if (idx === 0 || window.history.length <= 1) navigate('/inventory');
+            else navigate(-1);
+          }}
+          className="-ml-2"
+        >
           <ArrowLeft size={22} />
         </IconButton>
         <IconButton label="Edit item" onClick={() => openItemForm({ itemId: item.id })}>
@@ -103,11 +111,17 @@ export function ItemDetailPage() {
       </div>
 
       <div className="mt-2 flex items-center gap-4">
-        <button type="button" onClick={() => item.imageUrl && setZoom(true)} className="shrink-0" aria-label="View photo">
+        <button
+          type="button"
+          onClick={() => item.imageUrl && setZoom(true)}
+          disabled={!item.imageUrl}
+          className="shrink-0"
+          aria-label={item.imageUrl ? `View photo of ${item.name}` : undefined}
+        >
           <ItemThumb item={item} size={72} />
         </button>
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight">{item.name}</h1>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight break-words">{item.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-3">
             {[item.brand, cat.label, locations.get(item.locationId ?? '')].filter(Boolean).join(' · ')}
             {owner && (
@@ -119,13 +133,22 @@ export function ItemDetailPage() {
         </div>
       </div>
       {zoom && item.imageUrl && (
-        <div className="animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6" onClick={() => setZoom(false)}>
+        <div
+          className="animate-fade fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/80 p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Photo of ${item.name}`}
+          onClick={() => setZoom(false)}
+          onKeyDown={(e) => e.key === 'Escape' && setZoom(false)}
+        >
           <img
             src={photoUrl(item.imageUrl, 900)}
             alt={item.name}
+            width={448}
+            height={448}
             decoding="async"
             referrerPolicy="no-referrer"
-            className="aspect-square w-full max-w-md rounded-2xl bg-muted object-cover"
+            className="aspect-square h-auto w-full max-w-md rounded-2xl bg-muted object-cover"
           />
         </div>
       )}
@@ -134,7 +157,7 @@ export function ItemDetailPage() {
         <div className="mb-4 flex items-end justify-between">
           <div>
             <p className="text-sm text-ink-3">In stock</p>
-            <p className="text-3xl font-semibold tracking-tight">
+            <p className="text-3xl font-semibold tracking-tight tabular-nums">
               {portionsOf(item) ? (
                 <span className="text-2xl">{stockLabel(item)}</span>
               ) : (
@@ -146,14 +169,14 @@ export function ItemDetailPage() {
           </div>
           <div className="flex flex-col items-end gap-1">
             <StatusBadge f={f} />
-            <span className="text-sm text-ink-2">{daysLeftLabel(f)}</span>
+            <span className="text-sm text-ink-2 tabular-nums">{daysLeftLabel(f)}</span>
           </div>
         </div>
         {duration && item.qty > 0 && (
           <div className="mb-4">
             {item.openedAt ? (
               <>
-                <div className="mb-1 flex justify-between text-xs text-ink-3">
+                <div className="mb-1 flex justify-between text-xs text-ink-3 tabular-nums">
                   <span>Opened {formatDate(item.openedAt)} ({Math.floor(f.unit?.openedDays ?? 0)} days ago)</span>
                   {f.unit?.daysPerUnit && <span>lasts ~{Math.round(f.unit.daysPerUnit)} days</span>}
                 </div>
@@ -279,16 +302,16 @@ export function ItemDetailPage() {
             <div className="min-w-0 flex-1">
               <p className="text-sm">
                 <span className="font-medium">{EVENT_LABEL[e.type]}</span>{' '}
-                {e.type !== 'opened' && (<span className="text-ink-2">
+                {e.type !== 'opened' && (<span className="text-ink-2 tabular-nums">
                   {e.type === 'adjusted' ? (e.qty > 0 ? '+' : '') : e.type === 'bought' ? '+' : '−'}
                   {e.type === 'used' || e.type === 'adjusted' ? usedLabel(item, Math.abs(e.qty)) : `${fmtQty(Math.abs(e.qty))} ${item.unit}`}
                 </span>)}
                 {mealEvents.has(e.id) && <Utensils size={13} className="ml-1.5 inline align-[-2px] text-accent" aria-label="Logged as a meal" />}
               </p>
             </div>
-            <span className="text-xs text-ink-3">{formatDate(e.at)}</span>
+            <span className="text-xs text-ink-3 tabular-nums">{formatDate(e.at)}</span>
             {e.type === 'used' && (
-              <IconButton label={mealEvents.has(e.id) ? 'Remove (also logged as a meal)' : 'Remove'} onClick={() => removeUse(e)}>
+              <IconButton label={mealEvents.has(e.id) ? `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry (also logged as a meal)` : `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry from ${formatDate(e.at)}`} onClick={() => removeUse(e)}>
                 <X size={15} />
               </IconButton>
             )}
@@ -296,11 +319,11 @@ export function ItemDetailPage() {
         ))}
         {events.length > 12 && !showAll && (
           <button type="button" className="w-full py-3 text-sm font-medium text-accent" onClick={() => setShowAll(true)}>
-            Show all {events.length}
+            Show all <span className="tabular-nums">{events.length}</span>
           </button>
         )}
       </Card>
-      {item.notes && <p className="mt-4 px-1 text-sm text-ink-2">📝 {item.notes}</p>}
+      {item.notes && <p className="mt-4 px-1 text-sm text-ink-2 break-words">📝 {item.notes}</p>}
     </>
   );
 }
@@ -309,7 +332,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="bg-surface p-3.5">
       <p className="text-xs text-ink-3">{label}</p>
-      <p className="mt-0.5 text-[15px] font-semibold">{value}</p>
+      <p className="mt-0.5 text-[15px] font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-ink-3">{hint}</p>}
     </div>
   );

@@ -11,9 +11,21 @@ export function Card({ children, className, onClick }: { children: ReactNode; cl
   return (
     <div
       onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       className={cx(
-        'rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]',
-        onClick && 'cursor-pointer transition active:scale-[0.99]',
+        'rounded-2xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
+        onClick && 'cursor-pointer transition-transform active:scale-[0.99]',
         className,
       )}
     >
@@ -36,9 +48,9 @@ export function Button({
       type="button"
       {...rest}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-xl font-medium transition select-none',
+        'inline-flex items-center justify-center gap-1.5 rounded-xl font-medium transition-[transform,background-color,filter,opacity] select-none',
         'disabled:opacity-40 disabled:pointer-events-none active:scale-[0.97]',
-        size === 'sm' && 'h-8 px-3 text-[13px]',
+        size === 'sm' && 'h-9 px-3 text-[13px]',
         size === 'md' && 'h-10 px-4 text-sm',
         size === 'lg' && 'h-12 px-5 text-[15px]',
         variant === 'primary' && 'bg-accent text-accent-ink hover:brightness-110',
@@ -83,8 +95,9 @@ export function Chip({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active === undefined ? undefined : active}
       className={cx(
-        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition',
+        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors',
         active ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2 hover:bg-line',
         className,
       )}
@@ -103,7 +116,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn
         tone === 'warn' && 'bg-warn-soft text-warn',
         tone === 'danger' && 'bg-danger-soft text-danger',
         tone === 'accent' && 'bg-accent-soft text-accent',
-        tone === 'ok' && 'bg-accent-soft text-ok',
+        tone === 'ok' && 'bg-ok-soft text-ok',
       )}
     >
       {children}
@@ -115,7 +128,7 @@ export function ProgressBar({ value, tone = 'accent' }: { value: number; tone?: 
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
       <div
-        className={cx('h-full rounded-full transition-all', tone === 'accent' && 'bg-accent', tone === 'warn' && 'bg-warn', tone === 'danger' && 'bg-danger')}
+        className={cx('h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none', tone === 'accent' && 'bg-accent', tone === 'warn' && 'bg-warn', tone === 'danger' && 'bg-danger')}
         style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }}
       />
     </div>
@@ -138,7 +151,7 @@ export function Avatar({ member, size = 28, ring }: { member?: Member; size?: nu
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-2.5 mt-6 flex items-center justify-between">
-      <h2 className="text-[17px] font-semibold tracking-tight">{children}</h2>
+      <h2 className="text-[20px] font-bold tracking-tight">{children}</h2>
       {action}
     </div>
   );
@@ -184,15 +197,16 @@ export function Sheet({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="animate-fade absolute inset-0 bg-black/35" onClick={onClose} />
-      <div className="animate-sheet relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface shadow-xl sm:rounded-3xl">
-        <div className="flex items-center justify-between px-5 pb-2 pt-4">
+      <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="animate-sheet relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[22px] bg-surface shadow-xl sm:rounded-[22px]">
+        <div className="mx-auto mt-2 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/40 sm:hidden" aria-hidden="true" />
+        <div className="flex items-center justify-between px-5 pb-2 pt-2">
           <h3 className="text-[17px] font-semibold">{title}</h3>
-          <IconButton label="Close" onClick={onClose} className="-mr-2">
-            <X size={20} />
+          <IconButton label="Close" onClick={onClose} className="-mr-1 h-8! w-8! bg-muted text-ink-3">
+            <X size={18} strokeWidth={2.5} />
           </IconButton>
         </div>
-        <div className="overflow-y-auto px-5 pb-4">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
         {footer && <div className="pb-safe border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
@@ -201,7 +215,16 @@ export function Sheet({
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="mb-3 block">
+    <label
+      className="mb-3 block"
+      onClick={(e) => {
+        // A <label> forwards taps on its text to the first control inside it. When that control is a
+        // button (presets, Segmented), tapping the label would silently pick the first option.
+        const t = e.target as HTMLElement;
+        if (t.closest('input,select,textarea,button')) return;
+        if (e.currentTarget.querySelector('input,select,textarea,button')?.tagName === 'BUTTON') e.preventDefault();
+      }}
+    >
       <span className="mb-1 block text-[13px] font-medium text-ink-2">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-ink-3">{hint}</span>}
@@ -210,7 +233,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const inputCls =
-  'h-11 w-full rounded-xl border border-line bg-bg px-3 text-base outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-ink-3';
+  'h-11 w-full rounded-xl border border-line bg-bg px-3 text-base outline-none transition-[border-color,box-shadow] focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-ink-3';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputCls, props.className)} />;
@@ -224,6 +247,9 @@ export function NumberInput({
   min,
   placeholder,
   className,
+  inputMode = 'decimal',
+  name,
+  'aria-label': ariaLabel,
 }: {
   value: number | undefined;
   onChange: (n: number | undefined) => void;
@@ -231,6 +257,9 @@ export function NumberInput({
   min?: number;
   placeholder?: string;
   className?: string;
+  inputMode?: 'decimal' | 'numeric';
+  name?: string;
+  'aria-label'?: string;
 }) {
   const [draft, setDraft] = useState(value == null ? '' : String(value));
   useEffect(() => {
@@ -241,7 +270,10 @@ export function NumberInput({
   return (
     <input
       type="number"
-      inputMode="decimal"
+      inputMode={inputMode}
+      name={name}
+      aria-label={ariaLabel}
+      autoComplete="off"
       step={step ?? 'any'}
       min={min}
       placeholder={placeholder}
@@ -401,20 +433,24 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  'aria-label': ariaLabel,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
+  'aria-label'?: string;
 }) {
   return (
-    <div className="flex rounded-xl bg-muted p-1">
+    <div className="flex rounded-xl bg-muted p-1" role="radiogroup" aria-label={ariaLabel}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          role="radio"
+          aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-8 flex-1 rounded-lg text-[13px] font-medium transition',
+            'h-9 flex-1 rounded-lg text-[13px] font-medium transition-[background-color,color,box-shadow]',
             value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-3',
           )}
         >

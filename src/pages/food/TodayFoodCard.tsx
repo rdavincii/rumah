@@ -21,10 +21,10 @@ export function TodayFoodCard() {
           <UtensilsCrossed size={20} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold">
+          <p className="text-[15px] font-semibold tabular-nums">
             {n.kcal} <span className="font-normal text-ink-3">/ {targets.kcal} kcal</span>
           </p>
-          <p className="text-xs text-ink-3">
+          <p className="text-xs text-ink-3 tabular-nums">
             {n.meals === 0 ? 'Nothing logged today' : left >= 0 ? `${left} kcal left today` : `${-left} kcal over today`}
             {burned > 0 && ` · ${burned} burned`}
           </p>

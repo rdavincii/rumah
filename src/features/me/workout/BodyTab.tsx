@@ -46,12 +46,12 @@ function MuscleDetail({ id, data, place, onOpen }: { id: MuscleId; data: Workout
 
       <BodyMap reports={[]} mode="volume" selected={null} only={[id]} className="max-w-[11rem]" />
 
-      <dl className="grid grid-cols-3 gap-2 text-center">
+      <dl className="grid grid-cols-3 gap-2 text-center tabular-nums">
         <div className="rounded-xl bg-muted py-2"><dt className="text-xs text-ink-2">This week</dt><dd className="tracking-tight text-lg">{r.weekSets}</dd></div>
         <div className="rounded-xl bg-muted py-2"><dt className="text-xs text-ink-2">Last trained</dt><dd className="text-sm font-medium pt-1">{r.daysSince === null ? 'Never' : formatDate(addDays(today, -r.daysSince), dateFormat)}{r.daysSince !== null && r.daysSince > 0 ? <span className="block text-xs font-normal text-ink-2">{r.daysSince}d ago</span> : null}</dd></div>
         <div className="rounded-xl bg-muted py-2"><dt className="text-xs text-ink-2">Recovery</dt><dd className="text-sm font-medium pt-1">{r.daysSince === null ? '–' : r.readyInDays > 0 ? `${r.readyInDays}d to go` : 'Ready'}</dd></div>
       </dl>
-      <p className="text-sm flex items-center gap-2 text-ink-2"><TrendIcon size={16} aria-hidden /> {TREND_TEXT[r.trend]} ({r.avgSets} sets a week before this one).</p>
+      <p className="text-sm flex items-center gap-2 text-ink-2 tabular-nums"><TrendIcon size={16} aria-hidden /> {TREND_TEXT[r.trend]} ({r.avgSets} sets a week before this one).</p>
 
       <div>
         <h4 className="text-sm font-semibold mb-2">Exercises and next target</h4>
@@ -107,7 +107,7 @@ export function BodyTab({ data, place, onOpen }: { data: WorkoutData; place: Pla
                 className={cn('press w-full text-left px-3 py-2.5 space-y-1.5 hover:bg-muted first:rounded-t-lg last:rounded-b-lg', selected === m.id && 'bg-accent-soft')}>
                 <div className="flex items-center justify-between gap-2 text-sm">
                   <span className="font-medium">{MUSCLE_BY_ID[m.id].label}</span>
-                  <span className="text-ink-2 flex items-center gap-1.5">{r.weekSets} / {r.target[0]}–{r.target[1]} · {STATUS_TEXT[r.status]} <TrendIcon size={14} aria-label={TREND_TEXT[r.trend]} /></span>
+                  <span className="text-ink-2 flex items-center gap-1.5 tabular-nums">{r.weekSets} / {r.target[0]}–{r.target[1]} · {STATUS_TEXT[r.status]} <TrendIcon size={14} aria-label={TREND_TEXT[r.trend]} /></span>
                 </div>
                 <VolumeBar r={r} />
                 {r.neglected && <p className="text-xs text-warn">Not trained for 14+ days</p>}
@@ -124,9 +124,9 @@ export function BodyTab({ data, place, onOpen }: { data: WorkoutData; place: Pla
               <div key={t.ex} className="px-3 py-2.5 flex items-center justify-between gap-3 text-sm">
                 <div className="min-w-0">
                   <p className="font-medium truncate">{t.name}</p>
-                  <p className="text-xs text-ink-2">Estimated best single lift {t.latest} kg · {t.sessions} sessions{t.stalled ? ' · plateau' : ''}</p>
+                  <p className="text-xs text-ink-2 tabular-nums">Estimated best single lift {t.latest} kg · {t.sessions} sessions{t.stalled ? ' · plateau' : ''}</p>
                 </div>
-                <span className={cn('tracking-tight shrink-0', (t.changePct ?? 0) < 0 ? 'text-warn' : 'text-accent')}>{t.changePct === null ? '–' : `${t.changePct > 0 ? '+' : ''}${t.changePct}%`}</span>
+                <span className={cn('tracking-tight shrink-0 tabular-nums', (t.changePct ?? 0) < 0 ? 'text-warn' : 'text-accent')}>{t.changePct === null ? '–' : `${t.changePct > 0 ? '+' : ''}${t.changePct}%`}</span>
               </div>
             ))}
           </Card>

@@ -5,7 +5,7 @@ import { ArrowLeft, Sparkles } from 'lucide-react';
 import { commit, remoteConfig } from '@/app/state';
 import { PageHeader } from '@/components/Layout';
 import { toast } from '@/components/toast';
-import { Button, Card, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select } from '@/components/ui';
+import { Button, Card, DateInput, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select } from '@/components/ui';
 import { getKey, setKey } from '@/lib/food/keys';
 import { DEFAULT_TARGETS } from '@/lib/food/model';
 import { bmr, calculateSuggestedTargetDate, suggestedCalories, suggestMacros } from '@/lib/food/stats';
@@ -17,6 +17,12 @@ export function FoodSettings() {
   const { profile, memberId, me, todayKey } = useFood();
   const [p, setP] = useState<FoodProfile>(() => ({ ...(profile ?? {}), id: memberId }));
   const [fdc, setFdc] = useState(getKey('fdc'));
+  const [initial] = useState(() => JSON.stringify({ ...(profile ?? {}), id: memberId }) + '|' + getKey('fdc'));
+  const dirty = JSON.stringify(p) + '|' + fdc !== initial;
+  const back = () => {
+    if (dirty && !confirm('Discard your unsaved changes?')) return;
+    nav('/food');
+  };
   const set = (patch: Partial<FoodProfile>) => setP((x) => ({ ...x, ...patch }));
 
   const suggestion = suggestedCalories(p);
@@ -48,7 +54,7 @@ export function FoodSettings() {
         title="Food settings"
         subtitle={me?.name}
         actions={
-          <IconButton label="Back to Food" onClick={() => nav('/food')}>
+          <IconButton label="Back to Food" onClick={back}>
             <ArrowLeft size={20} />
           </IconButton>
         }
@@ -64,10 +70,10 @@ export function FoodSettings() {
         </div>
         {suggestion ? (
           <div className="rounded-xl bg-accent-soft p-3 text-sm">
-            <p className="flex items-center gap-1.5 font-medium text-ink">
+            <p className="flex items-center gap-1.5 font-medium text-ink tabular-nums">
               <Sparkles size={15} className="text-accent" /> Suggested: {suggestion} kcal a day
             </p>
-            <p className="mt-0.5 text-xs text-ink-2">
+            <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
               Your body burns about {base} kcal at rest.{' '}
               {p.weightGoal === 'lose' ? 'Includes a gentle cut to lose weight.' : p.weightGoal === 'gain' ? 'Includes a small surplus to gain.' : 'Keeps your weight steady.'}
               {macros && ` Protein ${macros.proteinTarget} g, carbs ${macros.carbsTarget} g, fat ${macros.fatTarget} g.`}
@@ -82,7 +88,7 @@ export function FoodSettings() {
       <SectionTitle>About you</SectionTitle>
       <Card className="p-4">
         <div className="grid grid-cols-2 gap-x-3">
-          <Field label="Age"><NumberInput value={p.age} onChange={(v) => set({ age: v })} min={10} step={1} /></Field>
+          <Field label="Age"><NumberInput value={p.age} onChange={(v) => set({ age: v })} min={10} step={1} inputMode="numeric" /></Field>
           <Field label="Height (cm)"><NumberInput value={p.heightCm} onChange={(v) => set({ heightCm: v })} min={80} /></Field>
           <Field label="Weight now (kg)"><NumberInput value={p.currentWeightKg} onChange={(v) => set({ currentWeightKg: v })} min={20} step={0.1} /></Field>
           <Field label="Sex">
@@ -105,6 +111,7 @@ export function FoodSettings() {
         <div className="mb-3">
           <span className="mb-1 block text-[13px] font-medium text-ink-2">Goal</span>
           <Segmented<WeightGoal>
+            aria-label="Goal"
             value={p.weightGoal ?? 'maintain'}
             onChange={(v) => set({ weightGoal: v })}
             options={[{ value: 'lose', label: 'Lose' }, { value: 'maintain', label: 'Maintain' }, { value: 'gain', label: 'Gain' }]}
@@ -114,12 +121,12 @@ export function FoodSettings() {
           <div className="grid grid-cols-2 gap-x-3">
             <Field label="Goal weight (kg)"><NumberInput value={p.targetWeightKg} onChange={(v) => set({ targetWeightKg: v })} min={20} step={0.1} /></Field>
             <Field label="By date">
-              <Input type="date" value={p.targetWeightDate ?? ''} onChange={(e) => set({ targetWeightDate: e.target.value || undefined })} />
+              <DateInput value={p.targetWeightDate ?? ''} onChange={(v) => set({ targetWeightDate: v || undefined })} />
             </Field>
             {p.currentWeightKg && p.targetWeightKg && (
               <p className="col-span-2 -mt-1 mb-3 text-xs text-ink-3">
                 A safe pace gets you there around {calculateSuggestedTargetDate(p.currentWeightKg, p.targetWeightKg, todayKey)}.{' '}
-                <button type="button" className="font-medium text-accent" onClick={() => set({ targetWeightDate: calculateSuggestedTargetDate(p.currentWeightKg!, p.targetWeightKg!, todayKey) })}>
+                <button type="button" className="py-2 font-medium text-accent" onClick={() => set({ targetWeightDate: calculateSuggestedTargetDate(p.currentWeightKg!, p.targetWeightKg!, todayKey) })}>
                   Use this date
                 </button>
               </p>
@@ -132,10 +139,10 @@ export function FoodSettings() {
       <Card className="p-4">
         <div className="mb-3">
           <span className="mb-1 block text-[13px] font-medium text-ink-2">Voice language</span>
-          <Segmented value={p.voiceLang ?? 'en-MY'} onChange={(v) => set({ voiceLang: v })} options={[{ value: 'en-MY', label: 'English' }, { value: 'ms-MY', label: 'Bahasa Melayu' }]} />
+          <Segmented aria-label="Voice language" value={p.voiceLang ?? 'en-MY'} onChange={(v) => set({ voiceLang: v })} options={[{ value: 'en-MY', label: 'English' }, { value: 'ms-MY', label: 'Bahasa Melayu' }]} />
         </div>
         <Field label="USDA food database key (optional)" hint="Online search works without it. A free key from fdc.nal.usda.gov gives more results. Saved on this phone only.">
-          <Input value={fdc} onChange={(e) => setFdc(e.target.value)} placeholder="Leave empty to use the demo key" autoComplete="off" />
+          <Input name="fdc-key" value={fdc} onChange={(e) => setFdc(e.target.value)} placeholder="Leave empty to use the demo key" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </Field>
         <p className="text-xs text-ink-3">
           {remoteConfig()
@@ -145,9 +152,10 @@ export function FoodSettings() {
         <div className="mt-4">
           <span className="mb-1 block text-[13px] font-medium text-ink-2">Meal photos</span>
           <Segmented
+            aria-label="Meal photos"
             value={p.keepMealPhotos === false ? 'off' : 'on'}
             onChange={(v) => set({ keepMealPhotos: v === 'on' })}
-            options={[{ value: 'on', label: 'Save with meal' }, { value: 'off', label: "Don't save" }]}
+            options={[{ value: 'on', label: 'Save with meal' }, { value: 'off', label: 'Don’t save' }]}
           />
           <p className="mt-1 text-xs text-ink-3">Saved photos are shrunk to about 100 KB and kept in the “Rumah Photos” folder of your Google Drive. You can still turn it off for one scan.</p>
         </div>

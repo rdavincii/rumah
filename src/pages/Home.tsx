@@ -78,7 +78,7 @@ export function HomePage() {
             action={
               attention.length > 3 && (
                 <button className="text-sm font-medium text-accent" onClick={() => navigate('/inventory?filter=low')}>
-                  See all {attention.length}
+                  See all <span className="tabular-nums">{attention.length}</span>
                 </button>
               )
             }
@@ -98,7 +98,19 @@ export function HomePage() {
           <SectionTitle>Use soon</SectionTitle>
           <Card className="divide-y divide-line">
             {expiring.slice(0, 4).map(({ item, f }) => (
-              <div key={item.id} className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5" onClick={() => navigate(`/item/${item.id}`)}>
+              <div
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5"
+                onClick={() => navigate(`/item/${item.id}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/item/${item.id}`);
+                  }
+                }}
+              >
                 <ItemThumb item={item} size={36} />
                 <p className="min-w-0 flex-1 truncate text-[15px] font-medium">{item.name}</p>
                 <StatusBadge f={f} />
@@ -139,7 +151,7 @@ export function HomePage() {
         <Card className="flex items-end justify-between gap-4 p-4" onClick={() => navigate('/spending')}>
           <div>
             <p className="text-sm text-ink-3">{monthLabel(thisMonth.key, true)}</p>
-            <p className="mt-0.5 text-[28px] font-semibold tracking-tight">{rm(thisMonth.total)}</p>
+            <p className="mt-0.5 text-[28px] font-semibold tracking-tight tabular-nums">{rm(thisMonth.total)}</p>
           </div>
           <div className="h-20 w-40">
             <ResponsiveContainer width="100%" height="100%">
@@ -217,7 +229,7 @@ function ArrangeSheet({ layout, onChange, onClose }: { layout: TodayLayout; onCh
       title="Arrange Today"
       footer={
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => onChange(() => normalizeLayout(null))}>
+          <Button variant="outline" onClick={() => confirm('Reset Today to the default layout?') && onChange(() => normalizeLayout(null))}>
             Reset
           </Button>
           <Button variant="primary" className="flex-1" onClick={onClose}>
@@ -226,7 +238,7 @@ function ArrangeSheet({ layout, onChange, onClose }: { layout: TodayLayout; onCh
         </div>
       }
     >
-      <p className="-mt-1 mb-3 text-sm text-ink-3">Move cards up or down. Tap the eye to hide one you don't use.</p>
+      <p className="-mt-1 mb-3 text-sm text-ink-3">Move cards up or down. Tap the eye to hide one you don’t use.</p>
       <ul className="divide-y divide-line">
         {layout.order.map((k, i) => {
           const hidden = layout.hidden.includes(k);
@@ -259,7 +271,7 @@ function StatChip({ icon, value, label, onClick }: { icon: ReactNode; value: num
     >
       <span className="text-accent">{icon}</span>
       <span className="min-w-0">
-        <span className="block text-lg font-semibold leading-none">{value}</span>
+        <span className="block text-lg font-semibold leading-none tabular-nums">{value}</span>
         <span className="mt-1 block truncate text-[11px] text-ink-2">{label}</span>
       </span>
     </button>

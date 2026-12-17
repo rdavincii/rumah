@@ -48,15 +48,15 @@ export function TodayGame(props: { data?: HabitData; due?: number; done?: number
       <div className="space-y-1.5">
         <div className="flex items-baseline justify-between gap-3">
           <p className="tracking-tight font-semibold">Level {lp.level} · {levelTitle(lp.level)}</p>
-          <p className="text-sm text-ink-2 flex items-center gap-3">
-            {streak > 0 && <span className="flex items-center gap-1"><Flame size={14} className="text-accent" aria-hidden />{streak}</span>}
+          <p className="text-sm text-ink-2 flex items-center gap-3 tabular-nums">
+            {streak > 0 && <span className="flex items-center gap-1"><Flame size={14} className="text-accent" aria-hidden />{streak}<span className="sr-only"> day streak</span></span>}
             <span>{xp} XP</span>
           </p>
         </div>
         <div className="h-2.5 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(lp.fraction * 100)} aria-label="Progress to next level">
           <div className="h-full w-full bg-accent dm-bar" style={{ transform: `scaleX(${lp.fraction})` }} />
         </div>
-        <p className="text-xs text-ink-2">{lp.toNext} XP to level {lp.level + 1}</p>
+        <p className="text-xs text-ink-2 tabular-nums">{lp.toNext} XP to level {lp.level + 1}</p>
       </div>
 
       <div className="space-y-2">
@@ -70,8 +70,8 @@ export function TodayGame(props: { data?: HabitData; due?: number; done?: number
           {quests.map(q => (
             <li key={q.key} className={cn('flex items-center gap-2.5 text-sm rounded-xl px-3 py-2 border', q.done ? 'border-accent/30 bg-accent-soft' : 'border-line')}>
               {q.done ? <Check size={16} className="text-accent shrink-0" aria-hidden /> : <Circle size={16} className="text-ink-2 shrink-0" aria-hidden />}
-              <span className={cn('flex-1', q.done && 'line-through text-ink-2')}>{q.title}</span>
-              {q.progress && <span className="text-xs text-ink-2">{q.progress}</span>}
+              <span className={cn('flex-1 min-w-0', q.done && 'line-through text-ink-2')}>{q.title}</span>
+              {q.progress && <span className="text-xs text-ink-2 tabular-nums">{q.progress}</span>}
               <span className="sr-only">{q.done ? 'done' : 'not done'}</span>
             </li>
           ))}

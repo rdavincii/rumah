@@ -3,14 +3,14 @@ import { cn } from '@/features/me/ui/cn';
 import '@/features/me/me.css';
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.04)]', className)} {...rest} />;
+  return <div className={cn('bg-surface rounded-2xl ring-1 ring-black/[0.04] dark:ring-white/[0.06]', className)} {...rest} />;
 }
 
 export function Section({ title, action, children, className, id }: { title: string; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
     <section className={cn('space-y-2', className)} aria-labelledby={id ? `${id}-h` : undefined}>
       <div className="flex items-center justify-between gap-3 px-1">
-        <h2 id={id ? `${id}-h` : undefined} className="text-sm font-semibold text-ink-2 tracking-wide uppercase">{title}</h2>
+        <h2 id={id ? `${id}-h` : undefined} className="text-[20px] font-bold tracking-tight text-ink">{title}</h2>
         {action}
       </div>
       {children}

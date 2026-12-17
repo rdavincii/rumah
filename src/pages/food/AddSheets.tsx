@@ -35,7 +35,6 @@ export function SearchSheet({ onClose, onReview, myFoods }: Common) {
     <Sheet open onClose={onClose} title="Find a food">
       <FoodPicker
         myFoods={myFoods}
-        autoFocus
         onPick={(f) => onReview({ drafts: [foodToDraft(f.name, f, 1, Date.now(), TZ)], source: 'manual' })}
       />
     </Sheet>
@@ -91,7 +90,17 @@ export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common &
       <div className="mt-4 flex items-end gap-2">
         <div className="flex-1">
           <Field label="Or type the number">
-            <Input inputMode="numeric" value={code} placeholder="e.g. 9556001234567" onChange={(e) => { setCode(e.target.value); setMsg(null); }} />
+            <Input
+              inputMode="numeric"
+              name="barcode"
+              autoComplete="off"
+              enterKeyHint="search"
+              className="tabular-nums"
+              value={code}
+              placeholder="e.g. 9556001234567…"
+              onChange={(e) => { setCode(e.target.value); setMsg(null); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !busy && code.replace(/\D/g, '').length >= 8) void look(code); }}
+            />
           </Field>
         </div>
         <Button variant="primary" className="mb-3 h-11" disabled={busy || code.replace(/\D/g, '').length < 8} onClick={() => look(code)}>
@@ -100,7 +109,7 @@ export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common &
       </div>
       {msg && (
         <div className="rounded-xl bg-muted p-3 text-sm text-ink-2">
-          <p>{msg}</p>
+          <p role="status">{msg}</p>
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setMsg(null)}>Scan again</Button>
             <Button size="sm" variant="primary" onClick={() => onReview({ drafts: [blankDraft(Date.now())], source: 'manual' })}>Enter it myself</Button>
@@ -173,7 +182,7 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
       {!cfg ? (
         <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Connect your household Sheet in Settings to use photo AI.</p>
       ) : config.hasGemini === false ? (
-        <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Photo AI needs a Gemini key added to your household Sheet's script settings.</p>
+        <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Photo AI needs a Gemini key added to your household Sheet’s script settings.</p>
       ) : (
         <>
           <p className="mb-3 flex items-start gap-2 text-sm text-ink-2">
@@ -192,18 +201,18 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
           </div>
           {busy && (
             <div className="mt-3 rounded-xl bg-muted p-3 text-center text-sm text-ink-2">
-              <p className="flex items-center justify-center gap-2">
-                <Loader2 size={16} className="animate-spin" /> Reading your photo…
+              <p role="status" className="flex items-center justify-center gap-2">
+                <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Reading your photo…
               </p>
               <Button size="sm" variant="ghost" className="mt-2" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
                 Keep using Rumah
               </Button>
             </div>
           )}
-          {err && <p className="mt-3 text-sm text-warn">{err}</p>}
+          {err && <p role="alert" className="mt-3 text-sm text-warn">{err}</p>}
           <button
             type="button"
-            className="mt-4 w-full text-center text-xs text-ink-3"
+            className="mt-4 min-h-11 w-full text-center text-xs text-ink-3"
             onClick={() => { onClose(); sheetsRef.current?.openReceipt(); }}
           >
             Scanning a shopping receipt? Open the receipt scanner

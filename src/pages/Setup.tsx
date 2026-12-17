@@ -13,7 +13,7 @@ export function SetupPage() {
   const [step, setStep] = useState<Step>('choose');
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 py-10">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
       <div className="mb-8 flex items-center gap-3">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-ink">
           <Home size={24} />
@@ -68,13 +68,16 @@ function MembersEditor({ names, setNames }: { names: string[]; setNames: (n: str
             <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: memberColor(i) }} />
             <Input
               value={n}
+              name={`person-${i + 1}`}
+              aria-label={i === 0 ? 'Your name' : `Person ${i + 1}`}
+              autoComplete={i === 0 ? 'given-name' : 'off'}
               placeholder={i === 0 ? 'Your name' : 'Name'}
               onChange={(e) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))}
             />
             {names.length > 1 && (
               <button
                 type="button"
-                aria-label="Remove"
+                aria-label={n.trim() ? `Remove ${n.trim()}` : `Remove person ${i + 1}`}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
                 onClick={() => setNames(names.filter((_, j) => j !== i))}
               >
@@ -116,6 +119,7 @@ function LocalSetup({ onBack }: { onBack: () => void }) {
             key={String(o.v)}
             type="button"
             onClick={() => setSample(o.v)}
+            aria-pressed={sample === o.v}
             className={cx(
               'rounded-2xl border p-3 text-left transition',
               sample === o.v ? 'border-accent bg-accent-soft' : 'border-line bg-surface',
@@ -202,9 +206,9 @@ function SheetsSetup({ onBack, onNeedsMember }: { onBack: () => void; onNeedsMem
           <input type="checkbox" checked={sample} onChange={(e) => setSample(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
           <span className="text-sm">Fill with sample items and chores (you can delete them later)</span>
         </label>
-        {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
         <Button variant="primary" size="lg" className="w-full" onClick={initialise} disabled={busy || !names[0]?.trim()}>
-          {busy && <Loader2 size={18} className="animate-spin" />} {busy ? 'Setting up the Sheet…' : 'Create household'}
+          {busy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />} <span aria-live="polite">{busy ? 'Setting up the Sheet…' : 'Create household'}</span>
         </Button>
       </>
     );
@@ -216,14 +220,25 @@ function SheetsSetup({ onBack, onNeedsMember }: { onBack: () => void; onNeedsMem
         Follow the README to add the Rumah script to your Google Sheet and deploy it as a web app, then paste its URL here.
       </p>
       <Field label="Apps Script web app URL">
-        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://script.google.com/macros/s/…/exec" />
+        <Input
+          type="url"
+          inputMode="url"
+          name="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="off"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://script.google.com/macros/s/…/exec"
+        />
       </Field>
       <Field label="Household passcode">
-        <Input type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} placeholder="Set in Script Properties" />
+        <Input type="password" name="passcode" autoComplete="current-password" value={passcode} onChange={(e) => setPasscode(e.target.value)} placeholder="Set in Script Properties" />
       </Field>
-      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
       <Button variant="primary" size="lg" className="w-full" onClick={connect} disabled={busy || !url || !passcode}>
-        {busy && <Loader2 size={18} className="animate-spin" />} {busy ? 'Connecting…' : 'Connect'}
+        {busy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />} <span aria-live="polite">{busy ? 'Connecting…' : 'Connect'}</span>
       </Button>
       <Button variant="ghost" className="mt-2 w-full" onClick={onBack}>
         Back
@@ -242,15 +257,15 @@ function PickMember() {
       <div className="space-y-2">
         {tables.members.map((m) => (
           <Card key={m.id} className="flex items-center gap-3 p-3" onClick={() => appStore.setConfig({ memberId: m.id })}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full font-semibold text-white" style={{ background: m.color }}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-semibold text-white" style={{ background: m.color }}>
               {m.name.slice(0, 1).toUpperCase()}
             </span>
-            <span className="font-medium">{m.name}</span>
+            <span className="min-w-0 truncate font-medium">{m.name}</span>
           </Card>
         ))}
       </div>
       <div className="mt-5 flex gap-2">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Someone new? Enter name" />
+        <Input name="new-person" aria-label="New person’s name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="Someone new? Enter name…" />
         <Button
           variant="primary"
           className="h-11 shrink-0"

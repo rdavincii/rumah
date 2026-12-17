@@ -55,7 +55,7 @@ export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: stri
 
     async function start() {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        setError('Camera needs HTTPS. Open Rumah through the https:// address (npm run dev:lan) or type the barcode below.');
+        setError('Camera needs a secure (https://) connection. Open Rumah from its https:// address, or type the barcode below.');
         return;
       }
       const video = videoRef.current!;
@@ -128,14 +128,14 @@ export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: stri
 
   return (
     <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-black">
-      <video ref={videoRef} className="h-full w-full object-cover" playsInline muted />
+      <video ref={videoRef} className="h-full w-full object-cover" playsInline muted aria-label="Camera preview" />
       {!error && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="h-1/3 w-3/4 rounded-xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/90">{error}</div>
+        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/90" role="alert">{error}</div>
       )}
     </div>
   );

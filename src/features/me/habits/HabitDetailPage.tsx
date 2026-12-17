@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Check, Flame, Minus, Pencil, Trash2 } from 'lucide-react';
 import { useRows } from '@/lib/me/data';
 import { useSettings } from '@/lib/me/data';
-import { archiveHabit, clearCompletion, deleteHabit, logHabitValue, restoreHabit, setCompletion, skipHabit } from '@/lib/me/actions';
+import { archiveHabit, clearCompletion, completionId, deleteHabit, logHabitValue, restoreHabit, setCompletion, skipHabit } from '@/lib/me/actions';
 import { Button, IconButton } from '@/features/me/ui/Button';
 import { Card, Section } from '@/features/me/ui/Card';
 import { Icon } from '@/features/me/ui/Icon';
@@ -74,7 +74,7 @@ export function HabitDetailPage() {
   return (
     <div className="space-y-6 pt-3">
       <div className="flex items-center gap-2">
-        <Link to="/me/habits" aria-label="Back to habits" className="press size-11 grid place-items-center rounded-full hover:bg-muted -ml-2"><ChevronLeft size={22} /></Link>
+        <Link to="/me/habits" aria-label="Back to habits" className="press size-11 grid place-items-center rounded-full hover:bg-muted -ml-2"><ChevronLeft size={22} aria-hidden /></Link>
         <div className="min-w-0 flex-1">
           <h1 className="tracking-tight text-2xl font-semibold truncate flex items-center gap-2">
             <span className="size-9 rounded-xl grid place-items-center bg-accent-soft text-accent shrink-0" style={habit.color ? { color: habit.color } : undefined}><Icon name={habit.icon} size={20} /></span>
@@ -87,7 +87,7 @@ export function HabitDetailPage() {
       {habit.description && <p className="text-ink-2 -mt-3">{habit.description}</p>}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Stat label={`Current streak`} value={`${stats.s.current}`} unit={stats.s.unit} icon={<Flame size={16} className="text-accent" />} />
+        <Stat label={`Current streak`} value={`${stats.s.current}`} unit={stats.s.unit} icon={<Flame size={16} className="text-accent" aria-hidden />} />
         <Stat label="Best streak" value={`${stats.s.best}`} unit={stats.s.unit} />
         <Stat label="Last 7 days" value={pct(stats.last7.rate)} unit={stats.last7.scheduled ? `${stats.last7.done} of ${stats.last7.scheduled}` : 'nothing due yet'} />
         <Stat label="Last 30 days" value={pct(stats.last30.rate)} unit={stats.last30.scheduled ? `${stats.last30.done} of ${stats.last30.scheduled}` : 'nothing due yet'} />
@@ -118,7 +118,7 @@ export function HabitDetailPage() {
                     st === 'pending' && 'border-accent text-ink',
                     (st === 'off' || st === 'upcoming') && 'border-transparent text-ink-2/60',
                     date === today && 'ring-2 ring-accent/40')}>
-                  <span className="text-[11px] leading-none absolute top-1 left-1.5">{parts(date).d}</span>
+                  <span className="text-[11px] leading-none absolute top-1 left-1.5 tabular-nums">{parts(date).d}</span>
                   {st === 'done' && <Check size={16} strokeWidth={3} aria-hidden />}
                   {st === 'skipped' && <Minus size={16} aria-hidden />}
                   {st === 'progress' && <span className="size-2 rounded-full bg-accent" aria-hidden />}
@@ -148,7 +148,7 @@ export function HabitDetailPage() {
               ))}
             </ol>
           )}
-          <p className="text-sm text-ink-2 mt-3">
+          <p className="text-sm text-ink-2 mt-3 tabular-nums">
             This week: <strong className="text-ink">{stats.thisWeek.scheduled ? `${stats.thisWeek.done} of ${stats.thisWeek.scheduled}` : 'nothing due yet'}</strong>
             {' · '}This month: <strong className="text-ink">{stats.thisMonth.scheduled ? `${stats.thisMonth.done} of ${stats.thisMonth.scheduled}` : 'nothing due yet'}</strong>
             {' · '}All time: <strong className="text-ink">{stats.total} completed</strong>
@@ -175,7 +175,16 @@ export function HabitDetailPage() {
               </form>
             )}
             <Button block variant="secondary" onClick={() => { skipHabit(ctx, habit, dayOpen); setDayOpen(null); }}>Skip this day</Button>
-            {map.get(dayOpen) && <Button block variant="ghost" onClick={() => { clearCompletion(ctx, habit.id, dayOpen); setDayOpen(null); }}>Clear this day</Button>}
+            {map.get(dayOpen) && <Button block variant="ghost" onClick={() => {
+              const day = dayOpen;
+              const prev = ctx.engine.get('habit_completions', completionId(ctx, habit.id, day));
+              clearCompletion(ctx, habit.id, day);
+              setDayOpen(null);
+              if (prev && !prev.deleted_at) {
+                const snap = { status: prev.status, value: prev.value, note: prev.note };
+                toast('Day cleared', { action: { label: 'Undo', run: () => setCompletion(ctx, habit, day, snap) } });
+              }
+            }}>Clear this day</Button>}
           </div>
         )}
       </Sheet>
@@ -189,8 +198,8 @@ function Stat({ label, value, unit, icon }: { label: string; value: string; unit
   return (
     <Card className="p-3.5">
       <p className="text-xs text-ink-2 flex items-center gap-1.5">{icon}{label}</p>
-      <p className="tracking-tight text-2xl font-semibold mt-1 leading-none">{value}</p>
-      {unit && <p className="text-xs text-ink-2 mt-1">{unit}</p>}
+      <p className="tracking-tight text-2xl font-semibold mt-1 leading-none tabular-nums">{value}</p>
+      {unit && <p className="text-xs text-ink-2 mt-1 tabular-nums">{unit}</p>}
     </Card>
   );
 }

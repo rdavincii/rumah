@@ -30,9 +30,10 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
       {open && (
         <div className={cn(
           'dm-sheet-panel bg-bg text-ink w-full flex flex-col shadow-lg',
-          'rounded-t-3xl sm:rounded-3xl max-h-[92dvh] sm:max-h-[85dvh]', wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
+          'rounded-t-[22px] sm:rounded-[22px] max-h-[92dvh] sm:max-h-[85dvh]', wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
         )}>
-          <div className="flex items-center justify-between gap-2 pl-5 pr-2 pt-2 pb-1 shrink-0">
+          <div className="mx-auto mt-2 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/40 sm:hidden" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2 pl-5 pr-2 pt-1 pb-1 shrink-0">
             <h2 id={titleId} className="tracking-tight text-lg font-semibold truncate">{title}</h2>
             <IconButton label="Close" onClick={onClose}><X size={20} /></IconButton>
           </div>

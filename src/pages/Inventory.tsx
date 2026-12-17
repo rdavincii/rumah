@@ -87,7 +87,7 @@ export function InventoryPage() {
       </div>
       <PageHeader
         title="Inventory"
-        subtitle={`${forecasts.length} items tracked`}
+        subtitle={`${forecasts.length} item${forecasts.length === 1 ? '' : 's'} tracked`}
         actions={
           <IconButton label="Add item" onClick={() => openItemForm()} className="bg-accent text-accent-ink hover:bg-accent">
             <Plus size={20} />
@@ -96,7 +96,17 @@ export function InventoryPage() {
       />
       <div className="relative mb-3">
         <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search items" className="pl-10" />
+        <Input
+          type="search"
+          name="inventory-search"
+          aria-label="Search items"
+          enterKeyHint="search"
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search items…"
+          className="pl-10"
+        />
       </div>
       <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
         <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
@@ -136,6 +146,7 @@ export function InventoryPage() {
       )}
       <div className="mb-2">
         <Segmented
+          aria-label="Group by"
           value={group}
           onChange={setGroup}
           options={[
@@ -155,7 +166,7 @@ export function InventoryPage() {
         groups.map((g) => (
           <section key={g.key || 'none'} className="mt-5">
             <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">
-              {g.label} · {g.items.length}
+              {g.label} · <span className="tabular-nums">{g.items.length}</span>
             </h2>
             <Card className="divide-y divide-line overflow-hidden">
               {g.items.map((x) => (

@@ -83,7 +83,7 @@ export function Layout() {
 
       <TabFab tab={tab} pathname={pathname} />
 
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-surface/75 backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto grid max-w-xl grid-cols-5">
           {NAV.map(({ to, label, icon: Icon, end, match, tab: t }) => (
             <NavLink
@@ -91,9 +91,9 @@ export function Layout() {
               to={to}
               end={end}
               style={({ isActive }) => (isActive || (match && inHome) ? { color: `var(--tab-${t})` } : undefined)}
-              className="relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium text-ink-3"
+              className="relative flex h-14 flex-col items-center justify-center gap-0.5 pt-1 text-[10px] font-medium text-ink-3"
             >
-              <Icon size={22} strokeWidth={1.8} />
+              <Icon size={24} strokeWidth={1.9} aria-hidden="true" />
               {label}
               {match && shoppingCount > 0 && <CountBadge n={shoppingCount} className="right-[calc(50%-20px)] top-2" />}
             </NavLink>
@@ -288,7 +288,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <header className="mb-4 flex items-start justify-between gap-3 pt-3">
       <div className="min-w-0">
-        <h1 className="text-[28px] font-semibold leading-tight tracking-tight">{title}</h1>
+        <h1 className="text-[34px] font-bold leading-[1.1] tracking-[-0.02em]">{title}</h1>
         {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-1">

@@ -23,6 +23,9 @@ export function ItemThumb({ item, size = 48 }: { item: Item; size?: number }) {
       <img
         src={src}
         alt=""
+        width={size}
+        height={size}
+        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         className="aspect-square shrink-0 rounded-xl border border-line bg-muted object-cover"
@@ -124,13 +127,13 @@ export function ItemCard({ item, f }: ItemWithForecast) {
         <ItemThumb item={item} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="truncate font-medium">{item.name}</p>
-            <span className="shrink-0 text-xs text-ink-3">{daysLeftLabel(f)}</span>
+            <p className="min-w-0 truncate font-medium">{item.name}</p>
+            <span className="shrink-0 text-xs text-ink-3 tabular-nums">{daysLeftLabel(f)}</span>
           </div>
           <div className="mt-2">
             <ProgressBar value={stockLevel(item, f)} tone={barTone(f)} />
           </div>
-          <p className="mt-1.5 text-xs text-ink-3">
+          <p className="mt-1.5 text-xs text-ink-3 tabular-nums">
             {stockLabel(item)} left
           </p>
         </div>
@@ -178,18 +181,27 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
       }}
     >
       <div
+        role="button"
+        tabIndex={0}
         className="flex cursor-pointer items-center gap-3 px-3.5 py-3 transition hover:bg-muted/50"
         onClick={() => navigate(`/item/${item.id}`)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            navigate(`/item/${item.id}`);
+          }
+        }}
       >
         <ItemThumb item={item} size={42} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-[15px] font-medium">{item.name}</p>
+          <div className="flex min-w-0 items-center gap-2">
+            <p className="min-w-0 truncate text-[15px] font-medium">{item.name}</p>
             <StatusBadge f={f} />
           </div>
-          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-ink-3">
+          <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-ink-3 tabular-nums">
             {owner && <Avatar member={owner} size={14} />}
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               {stockLabel(item)}
               {duration && item.routine ? ` · ${routineLabel(item, true)}` : ''}
               {f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
@@ -203,7 +215,6 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
               <button
                 type="button"
                 aria-label={`Finished one ${item.name}`}
-                title="Finished one"
                 disabled={item.qty <= 0}
                 onClick={() => q.finishOne(item)}
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30"
@@ -214,7 +225,6 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
               <button
                 type="button"
                 aria-label={`Open a new ${item.name}`}
-                title="Open new"
                 onClick={() => q.open(item)}
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95"
               >

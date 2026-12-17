@@ -55,7 +55,7 @@ export default function SearchPage() {
   return (
     <div className="space-y-5">
       <MeHeader title="Search" />
-      <TextInput aria-label="Search" type="search" placeholder={unlocked ? 'Search habits, to-dos and your journal' : 'Search habits and to-dos'} value={q} onChange={e => setQ(e.target.value)} autoFocus />
+      <TextInput aria-label="Search" type="search" enterKeyHint="search" autoComplete="off" placeholder={unlocked ? 'Search habits, to-dos and your journal…' : 'Search habits and to-dos…'} value={q} onChange={e => setQ(e.target.value)} />
       <div className="flex gap-2 flex-wrap" role="group" aria-label="What to search">
         {(Object.keys(KIND_LABEL) as Kind[]).filter(k => unlocked || !PRIVATE_KINDS.includes(k)).map(k => <Chip key={k} selected={kinds.includes(k)} onClick={() => toggle(k)}>{KIND_LABEL[k]}</Chip>)}
       </div>

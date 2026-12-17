@@ -148,7 +148,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
     const extra = [plan.added ? `${plan.added} new` : '', spends ? `${spends} as spends` : '', plan.meals ? `${plan.meals} meal${plan.meals > 1 ? 's' : ''} logged` : '']
       .filter(Boolean)
       .join(', ');
-    toast(`Saved receipt: ${lines.length} items, ${rm(total)}${extra ? ` (${extra})` : ''}`);
+    toast(`Saved receipt: ${lines.length} item${lines.length === 1 ? '' : 's'}, ${rm(total)}${extra ? ` (${extra})` : ''}`);
     onClose();
   };
 
@@ -160,7 +160,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
       footer={
         lines ? (
           <Button variant="primary" size="lg" className="w-full" onClick={save} disabled={!lines.length}>
-            Save {lines.length} items · {rm(total)}
+            Save <span className="tabular-nums">{lines.length}</span> item{lines.length === 1 ? '' : 's'} · <span className="tabular-nums">{rm(total)}</span>
           </Button>
         ) : undefined
       }
@@ -171,7 +171,10 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
         accept="image/*"
         capture="environment"
         className="hidden"
-        onChange={(e) => void onFile(e.target.files?.[0])}
+        onChange={(e) => {
+          void onFile(e.target.files?.[0]);
+          e.target.value = '';
+        }}
       />
 
       {!lines && (
@@ -181,7 +184,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
           </div>
           {!canParse ? (
             <p className="mx-auto max-w-xs text-sm text-ink-2">
-              Receipt reading runs through your Google Sheet&apos;s Apps Script with Gemini. Connect a Sheet in Settings and
+              Receipt reading runs through your Google Sheet’s Apps Script with Gemini. Connect a Sheet in Settings and
               add <code>GEMINI_API_KEY</code> to the script properties first.
             </p>
           ) : (
@@ -196,12 +199,12 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
               )}
               <Button variant="primary" size="lg" className="mt-5 w-full" disabled={busy} onClick={() => fileRef.current?.click()}>
                 {busy ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
-                {busy ? `Reading receipt… ${elapsed} s` : 'Take or choose photo'}
+                <span className="tabular-nums">{busy ? `Reading receipt… ${elapsed} s` : 'Take or choose photo'}</span>
               </Button>
               {busy && (
                 <>
-                  <p className="mx-auto mt-3 max-w-xs text-xs text-ink-3">
-                    You can close this and keep using Rumah. A <b>Review</b> button appears at the bottom when it&apos;s ready.
+                  <p className="mx-auto mt-3 max-w-xs text-xs text-ink-3" role="status">
+                    You can close this and keep using Rumah. A <b>Review</b> button appears at the bottom when it’s ready.
                   </p>
                   <Button variant="ghost" size="sm" className="mt-2" onClick={onClose}>
                     Continue in background
@@ -210,7 +213,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
               )}
             </>
           )}
-          {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+          {error && <p className="mt-3 text-sm text-danger" role="alert">{error}</p>}
         </div>
       )}
 
@@ -225,21 +228,28 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
             </Field>
           </div>
           {printedTotal != null && Math.abs(printedTotal - total) > 0.05 && (
-            <p className="mb-3 rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn">
+            <p className="mb-3 rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn tabular-nums" role="alert">
               The receipt total is {rm(printedTotal)} but the lines add up to {rm(total)}. Check the prices below.
             </p>
           )}
           <div className="space-y-2.5">
             {lines.map((l) => (
               <div key={l.key} className="rounded-2xl border border-line p-3">
-                <Input value={l.name} onChange={(e) => update(l.key, { name: e.target.value })} className="mb-2 h-9 text-sm" />
+                <Input
+                  value={l.name}
+                  onChange={(e) => update(l.key, { name: e.target.value })}
+                  aria-label="Item name"
+                  autoComplete="off"
+                  className="mb-2 h-9 text-sm"
+                />
                 <div className="mb-2 grid grid-cols-[1fr_1fr_auto] items-center gap-2">
-                  <NumberInput value={l.qty} onChange={(n) => update(l.key, { qty: n ?? 0 })} className="h-9 text-sm" />
-                  <NumberInput value={l.unitPrice} onChange={(n) => update(l.key, { unitPrice: n ?? 0 })} className="h-9 text-sm" />
-                  <span className="w-20 text-right text-sm font-medium">{rm(l.qty * l.unitPrice)}</span>
+                  <NumberInput value={l.qty} onChange={(n) => update(l.key, { qty: n ?? 0 })} aria-label={`Quantity of ${l.name}`} className="h-9 text-sm" />
+                  <NumberInput value={l.unitPrice} onChange={(n) => update(l.key, { unitPrice: n ?? 0 })} aria-label={`Unit price of ${l.name} (RM)`} className="h-9 text-sm" />
+                  <span className="min-w-20 shrink-0 whitespace-nowrap text-right text-sm font-medium tabular-nums">{rm(l.qty * l.unitPrice)}</span>
                 </div>
                 <div className="mb-2">
                   <Segmented
+                    aria-label={`Type of ${l.name}`}
                     value={l.kind}
                     onChange={(kind) => update(l.key, { kind })}
                     options={[
@@ -249,9 +259,9 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
                   />
                 </div>
                 {l.kind === 'stock' ? (
-                  <Select value={l.target} onChange={(e) => update(l.key, { target: e.target.value })} className="h-9 text-sm">
+                  <Select aria-label={`Match for ${l.name}`} value={l.target} onChange={(e) => update(l.key, { target: e.target.value })} className="h-9 text-sm">
                     <option value="__new">+ Add as new item</option>
-                    <option value="__skip">Groceries spend only (don&apos;t track stock)</option>
+                    <option value="__skip">Groceries spend only (don’t track stock)</option>
                     <optgroup label="Match to existing item">
                       {activeItems.map((i) => (
                         <option key={i.id} value={i.id}>
@@ -276,6 +286,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
                         ))}
                       </Select>
                       <Segmented
+                        aria-label={`Who ${l.name} is for`}
                         value={l.scope}
                         onChange={(scope) => update(l.key, { scope })}
                         options={[
@@ -293,7 +304,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
               </div>
             ))}
           </div>
-          <Button variant="ghost" size="sm" className="mt-3" onClick={() => setLines(null)}>
+          <Button variant="ghost" size="sm" className="mt-3" onClick={() => confirm('Retake the photo? The lines you reviewed will be lost.') && setLines(null)}>
             Retake photo
           </Button>
         </>

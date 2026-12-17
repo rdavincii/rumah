@@ -69,7 +69,7 @@ export function MyProducts({ period, weekday, compact }: { period: 'am' | 'pm'; 
           {list.map(({ item, label }) => (
             <li key={item.id} className="flex items-center gap-3">
               {item.imageUrl
-                ? <img src={item.imageUrl} alt="" className="size-9 shrink-0 rounded-lg object-cover bg-muted" />
+                ? <img src={item.imageUrl} alt="" width={36} height={36} loading="lazy" decoding="async" className="size-9 shrink-0 rounded-lg object-cover bg-muted" />
                 : <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-ink-2"><Package size={16} aria-hidden /></span>}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{item.name}</p>

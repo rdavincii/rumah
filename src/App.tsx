@@ -55,8 +55,8 @@ export function App() {
       return sync.status === 'error' ? <SyncError message={sync.error} /> : <Splash />;
     }
     return (
-      <div className="mx-auto min-h-dvh max-w-md px-5 py-10">
-        <h1 className="mb-6 text-2xl font-semibold tracking-tight">Rumah</h1>
+      <div className="mx-auto min-h-dvh max-w-md px-5 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
+        <h1 className="mb-6 text-[34px] font-bold leading-tight tracking-[-0.02em]">Rumah</h1>
         <PickMember />
       </div>
     );
@@ -88,8 +88,9 @@ export function App() {
 
 function Splash() {
   return (
-    <div className="flex min-h-dvh items-center justify-center text-ink-3">
-      <Loader2 className="animate-spin" size={28} />
+    <div className="flex min-h-dvh items-center justify-center text-ink-3" role="status">
+      <Loader2 className="motion-safe:animate-spin" size={28} aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
     </div>
   );
 }
@@ -103,7 +104,10 @@ function SyncError({ message }: { message?: string }) {
         <button className="h-10 rounded-xl bg-accent px-4 text-sm font-medium text-accent-ink" onClick={() => void appStore.sync()}>
           Try again
         </button>
-        <button className="h-10 rounded-xl bg-muted px-4 text-sm font-medium" onClick={() => void appStore.reset()}>
+        <button className="h-10 rounded-xl bg-muted px-4 text-sm font-medium" onClick={() => {
+            if (confirm('Start over? This disconnects this phone and drops any changes not yet synced. Data already in your Google Sheet stays safe.')) void appStore.reset();
+          }}
+        >
           Start over
         </button>
       </div>

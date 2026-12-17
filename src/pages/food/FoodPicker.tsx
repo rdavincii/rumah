@@ -8,7 +8,7 @@ import { FOODS, rememberFood, suggestFoods } from '@/lib/food/foods';
 import type { FoodRef } from '@/lib/food/model';
 import { searchWebFoods } from '@/lib/food/webFood';
 
-export function FoodPicker({ myFoods, onPick, initial = '', autoFocus }: { myFoods: FoodRef[]; onPick: (f: FoodRef) => void; initial?: string; autoFocus?: boolean }) {
+export function FoodPicker({ myFoods, onPick, initial = '' }: { myFoods: FoodRef[]; onPick: (f: FoodRef) => void; initial?: string; /** Ignored: auto-focusing pops the iOS keyboard mid sheet animation. */ autoFocus?: boolean }) {
   const [q, setQ] = useState(initial);
   const [web, setWeb] = useState<FoodRef[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export function FoodPicker({ myFoods, onPick, initial = '', autoFocus }: { myFoo
       setWeb(res);
       if (!res.length) setErr('Nothing found online. You can enter the calories yourself.');
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setErr(navigator.onLine ? 'Online search failed. Try again.' : "You're offline.");
+      if ((e as Error).name !== 'AbortError') setErr(navigator.onLine ? 'Online search failed. Try again.' : 'You’re offline.');
     } finally {
       setBusy(false);
     }
@@ -54,8 +54,12 @@ export function FoodPicker({ myFoods, onPick, initial = '', autoFocus }: { myFoo
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <Input
             value={q}
-            autoFocus={autoFocus}
-            placeholder="Search a food, e.g. roti canai"
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            name="food-search"
+            aria-label="Search foods"
+            placeholder="Search a food, e.g. roti canai…"
             className="pl-9"
             onChange={(e) => {
               setQ(e.target.value);
@@ -77,8 +81,8 @@ export function FoodPicker({ myFoods, onPick, initial = '', autoFocus }: { myFoo
         {web?.map((food) => <FoodRowBtn key={'w' + food.key} f={food} onClick={() => pick(food)} />)}
       </ul>
       {q.trim() && local.length === 0 && !web && !busy && <p className="py-3 text-sm text-ink-3">No match in your list. Tap Online to look it up.</p>}
-      {busy && <p className="py-3 text-sm text-ink-3">Searching online…</p>}
-      {err && <p className="py-2 text-sm text-warn">{err}</p>}
+      {busy && <p role="status" className="py-3 text-sm text-ink-3">Searching online…</p>}
+      {err && <p role="alert" className="py-2 text-sm text-warn">{err}</p>}
     </div>
   );
 }
@@ -89,12 +93,12 @@ function FoodRowBtn({ f, mine, onClick }: { f: FoodRef; mine?: boolean; onClick:
       <button type="button" onClick={onClick} className="flex w-full items-center gap-3 py-2.5 text-left active:bg-muted">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{f.name}</p>
-          <p className="truncate text-xs text-ink-3">
+          <p className="truncate text-xs text-ink-3 tabular-nums">
             {f.serving} · P {f.proteinG}g · C {f.carbsG}g · F {f.fatG}g
           </p>
         </div>
         {f.ingredients?.length ? <Badge tone="accent">Recipe</Badge> : mine ? <Badge>Mine</Badge> : f.source === 'ai' ? <Badge tone="warn">AI guess</Badge> : f.source === 'web' ? <Badge>Online</Badge> : null}
-        <span className="w-16 text-right text-sm font-semibold">{f.kcal} kcal</span>
+        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-sm font-semibold tabular-nums">{f.kcal} kcal</span>
       </button>
     </li>
   );

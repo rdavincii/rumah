@@ -21,7 +21,7 @@ export function getTheme(): Theme {
 export function applyTheme(t: Theme) {
   const dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121615' : '#f6f5f1');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#f2f2f7');
 }
 
 export function SettingsPage() {
@@ -138,6 +138,7 @@ export function SettingsPage() {
 
       <SectionTitle>Appearance</SectionTitle>
       <Segmented
+        aria-label="Appearance"
         value={theme}
         onChange={setTheme}
         options={[
@@ -160,7 +161,7 @@ export function SettingsPage() {
         {tables.members.map((m) => (
           <div key={m.id} className="flex items-center gap-3 px-3.5 py-2.5">
             <Avatar member={m} size={32} />
-            <span className="flex-1 font-medium">{m.name}</span>
+            <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
             {m.id === me?.id ? (
               <span className="flex items-center gap-1 text-xs font-medium text-accent">
                 <Check size={14} /> This device
@@ -170,7 +171,7 @@ export function SettingsPage() {
                 Switch to
               </Button>
             )}
-            <IconButton label={`Edit ${m.name}`} onClick={() => setEdit({ kind: 'member', id: m.id, name: m.name })} className="h-8 w-8">
+            <IconButton label={`Edit ${m.name}`} onClick={() => setEdit({ kind: 'member', id: m.id, name: m.name })} className="h-9 w-9 shrink-0">
               <Pencil size={15} />
             </IconButton>
           </div>
@@ -195,10 +196,10 @@ export function SettingsPage() {
               key={l.id}
               type="button"
               onClick={() => setEdit({ kind: 'location', id: l.id, name: l.name })}
-              className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted/50"
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted"
             >
-              <span className="font-medium">{l.name}</span>
-              <span className="text-xs text-ink-3">{n} items</span>
+              <span className="min-w-0 truncate font-medium">{l.name}</span>
+              <span className="shrink-0 text-xs text-ink-3 tabular-nums">{n} {n === 1 ? 'item' : 'items'}</span>
             </button>
           );
         })}
@@ -212,8 +213,8 @@ export function SettingsPage() {
           { to: '/me/settings', label: 'Habits, journal & rewards', hint: 'Reminders, XP, journal passcode' },
           { to: '/spending', label: 'Money & budgets', hint: 'Household and personal budgets' },
         ].map((l) => (
-          <button key={l.to} type="button" onClick={() => navigate(l.to)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50">
-            <span>
+          <button key={l.to} type="button" onClick={() => navigate(l.to)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted">
+            <span className="min-w-0">
               <span className="block font-medium">{l.label}</span>
               <span className="block text-xs text-ink-3">{l.hint}</span>
             </span>
@@ -226,7 +227,7 @@ export function SettingsPage() {
       <SectionTitle>Reminders</SectionTitle>
       <Card className="p-4">
         <Field label="Warn me this many days before something runs out" hint="Individual items can override this.">
-          <NumberInput value={config.bufferDays} onChange={(n) => appStore.setConfig({ bufferDays: Math.max(0, Math.round(n ?? 0)) })} min={0} className="w-28" />
+          <NumberInput value={config.bufferDays} onChange={(n) => appStore.setConfig({ bufferDays: Math.max(0, Math.round(n ?? 0)) })} min={0} className="w-28 tabular-nums" aria-label="Days of warning before something runs out" inputMode="numeric" />
         </Field>
       </Card>
 
@@ -247,7 +248,7 @@ export function SettingsPage() {
                 : sync.lastSync
                   ? `Last synced ${formatDate(sync.lastSync)} ${new Date(sync.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                   : 'Not synced yet'}
-              {queue.length > 0 && ` · ${queue.length} change(s) waiting`}
+              {queue.length > 0 && ` · ${queue.length} ${queue.length === 1 ? 'change' : 'changes'} waiting`}
             </p>
             <p className="mt-1 text-xs text-ink-3">
               Receipt scanning: {config.hasGemini ? 'ready' : 'add GEMINI_API_KEY in Script Properties'}
@@ -271,9 +272,9 @@ export function SettingsPage() {
           <Button size="sm" variant="outline" onClick={exportJson}>
             <Download size={15} /> Export backup
           </Button>
-          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 text-[13px] font-medium text-ink-2 hover:bg-muted">
+          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 text-[13px] font-medium text-ink-2 hover:bg-muted active:bg-muted focus-within:ring-2 focus-within:ring-accent">
             <Upload size={15} /> Import backup
-            <input type="file" accept="application/json" className="hidden" onChange={(e) => void importJson(e.target.files?.[0])} />
+            <input type="file" accept="application/json" className="sr-only" onChange={(e) => void importJson(e.target.files?.[0])} />
           </label>
           {sample.ops.length > 0 ? (
             <Button size="sm" variant="danger" onClick={removeSample}>
@@ -303,7 +304,7 @@ export function SettingsPage() {
           footer={
             <div className="flex gap-2">
               {edit.id && (
-                <Button variant="danger" onClick={removeEdit}>
+                <Button variant="danger" aria-label={`Remove ${edit.name || (edit.kind === 'member' ? 'person' : 'location')}`} onClick={removeEdit}>
                   <Trash2 size={16} />
                 </Button>
               )}
@@ -314,7 +315,7 @@ export function SettingsPage() {
           }
         >
           <Field label="Name">
-            <Input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+            <Input name="name" autoComplete="off" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
           </Field>
         </Sheet>
       )}
@@ -381,12 +382,23 @@ function ConnectSheet({ onClose }: { onClose: () => void }) {
         household.
       </p>
       <Field label="Apps Script web app URL">
-        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://script.google.com/macros/s/…/exec" />
+        <Input
+          type="url"
+          inputMode="url"
+          name="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="off"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://script.google.com/macros/s/…/exec"
+        />
       </Field>
       <Field label="Household passcode">
-        <Input type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
+        <Input type="password" name="passcode" autoComplete="current-password" value={passcode} onChange={(e) => setPasscode(e.target.value)} />
       </Field>
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </Sheet>
   );
 }
@@ -494,7 +506,7 @@ function NotificationsCard() {
       setN((await api.setNotify(cfg, patch)).notify);
     });
 
-  if (!n) return <Card className="p-4 text-sm text-ink-3">{error ?? 'Loading…'}</Card>;
+  if (!n) return <Card className="p-4 text-sm text-ink-3"><span role={error ? 'alert' : 'status'}>{error ?? 'Loading…'}</span></Card>;
 
   const on = !!thisId && n.devices.some((d) => d.id === thisId);
   const memberName = (id: string) => tables.members.find((m) => m.id === id)?.name;
@@ -522,7 +534,7 @@ function NotificationsCard() {
         <div className="mt-4 space-y-3 border-t border-line pt-4 text-sm">
           <div className="flex items-center justify-between gap-3">
             <span>Send every day</span>
-            <Toggle checked={n.enabled} disabled={!!busy} onChange={(v) => void save({ enabled: v })} />
+            <Toggle label="Send every day" checked={n.enabled} disabled={!!busy} onChange={(v) => void save({ enabled: v })} />
           </div>
           {n.enabled && (
             <div>
@@ -579,7 +591,7 @@ function NotificationsCard() {
             {n.devices.map((d) => (
               <li key={d.id} className="flex items-center gap-2">
                 <Check size={14} className="text-ok" />
-                <span className="flex-1 truncate">
+                <span className="min-w-0 flex-1 truncate">
                   {d.label || memberName(d.memberId) || 'Device'}
                   {d.id === thisId ? ' (this one)' : ''}
                 </span>
@@ -588,8 +600,8 @@ function NotificationsCard() {
           </ul>
         </div>
       )}
-      {busy && <p className="mt-2 text-xs text-ink-3">{busy}</p>}
-      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+      {busy && <p role="status" className="mt-2 text-xs text-ink-3">{busy}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
     </Card>
   );
 }
@@ -607,17 +619,18 @@ async function endpointId(endpoint: string): Promise<string> {
   return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 16);
 }
 
-function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${checked ? 'bg-accent' : 'bg-line'}`}
     >
-      <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
+      <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white left-0.5 shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
     </button>
   );
 }

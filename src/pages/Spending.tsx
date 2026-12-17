@@ -39,7 +39,7 @@ interface Entry {
   memberId?: string;
 }
 
-const PALETTE = ['#0f5e5c', '#3f8f88', '#7fb8b1', '#b26a00', '#7c3aed', '#be185d', '#2563eb', '#848c8a', '#15803d', '#c2410c', '#0891b2', '#a16207', '#6b7280'];
+const PALETTE = ['#14b8a6', '#3f8f88', '#7fb8b1', '#b26a00', '#7c3aed', '#be185d', '#2563eb', '#848c8a', '#15803d', '#c2410c', '#0891b2', '#a16207', '#6b7280'];
 const tooltipProps = {
   contentStyle: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' },
   itemStyle: { color: 'var(--ink)' },
@@ -239,22 +239,23 @@ export function SpendingPage() {
       />
 
       <div className="mb-3">
-        <Segmented value={view} onChange={setView} options={[{ value: 'household', label: 'Household' }, { value: 'mine', label: 'Mine' }, { value: 'both', label: 'Both' }]} />
+        <Segmented aria-label="Whose spending" value={view} onChange={setView} options={[{ value: 'household', label: 'Household' }, { value: 'mine', label: 'Mine' }, { value: 'both', label: 'Both' }]} />
       </div>
 
       <Card className="p-4">
         <div className="flex items-end justify-between">
           <div>
             <p className="text-sm text-ink-3">Total</p>
-            <p className="text-[32px] font-semibold leading-tight tracking-tight">{formatRM(total)}</p>
+            <p className="text-[32px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(total)}</p>
           </div>
           <div className="text-right text-xs text-ink-3">
             {delta != null && (
-              <p className={delta > 0 ? 'text-warn' : 'text-ok'}>
-                {delta > 0 ? '▲' : '▼'} {Math.abs(delta)}% vs {isCurrent ? `same days in ${monthLabel(prevKey)}` : monthLabel(prevKey)}
+              <p className={delta > 0 ? 'text-warn tabular-nums' : 'text-ok tabular-nums'}>
+                <span aria-hidden="true">{delta > 0 ? '▲' : '▼'}</span>
+                <span className="sr-only">{delta > 0 ? 'Up' : 'Down'}</span> {Math.abs(delta)}% vs {isCurrent ? `same days in ${monthLabel(prevKey)}` : monthLabel(prevKey)}
               </p>
             )}
-            {avgSen > 0 && <p className="mt-0.5">Avg {formatRM(avgSen)} / month</p>}
+            {avgSen > 0 && <p className="mt-0.5 tabular-nums">Avg {formatRM(avgSen)} / month</p>}
           </div>
         </div>
         <div className="mt-4 h-40">
@@ -298,12 +299,12 @@ export function SpendingPage() {
             <div key={b.id}>
               <div className="mb-1 flex items-center justify-between gap-2 text-sm">
                 <span className="min-w-0 truncate font-medium">{budgetName(b)}</span>
-                <span className="shrink-0 text-ink-2">
+                <span className="shrink-0 text-ink-2 tabular-nums">
                   {formatRM(p.spentSen)} <span className="text-ink-3">/ {formatRM(p.limitSen)}</span>
                 </span>
               </div>
               <ProgressBar value={Math.min(1, p.ratio)} tone={p.level === 'over' ? 'danger' : p.level === 'warn' ? 'warn' : 'accent'} />
-              <p className={p.level === 'over' ? 'mt-1 text-xs text-danger' : p.level === 'warn' ? 'mt-1 text-xs text-warn' : 'mt-1 text-xs text-ink-3'}>
+              <p className={p.level === 'over' ? 'mt-1 text-xs text-danger tabular-nums' : p.level === 'warn' ? 'mt-1 text-xs text-warn tabular-nums' : 'mt-1 text-xs text-ink-3 tabular-nums'}>
                 {p.level === 'over' ? `Over by ${formatRM(-p.remainingSen)}` : p.level === 'warn' ? `Almost there: ${formatRM(p.remainingSen)} left` : `${formatRM(p.remainingSen)} left`} {periodWord(b.period)}
               </p>
             </div>
@@ -316,7 +317,7 @@ export function SpendingPage() {
           <Empty
             icon={<Wallet size={28} />}
             title="No spending this month"
-            body={view === 'mine' ? 'Add a spend with the + button or log it from the Food tab, e.g. "teh tarik 2.50".' : 'Purchases are recorded when you tap Bought or scan a receipt. Add other spends with the + button.'}
+            body={view === 'mine' ? 'Add a spend with the + button or log it from the Food tab, e.g. “teh tarik 2.50”.' : 'Purchases are recorded when you tap Bought or scan a receipt. Add other spends with the + button.'}
           />
         </Card>
       ) : (
@@ -329,10 +330,10 @@ export function SpendingPage() {
                   const d = c.now - c.before;
                   return (
                     <div key={c.k} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                      <span className="flex-1 truncate">{c.k}</span>
-                      <span className="text-xs text-ink-3">{formatRM(c.before)} →</span>
-                      <span className="w-20 text-right font-medium">{formatRM(c.now)}</span>
-                      <span className={d > 0 ? 'w-16 text-right text-xs text-warn' : 'w-16 text-right text-xs text-ok'}>
+                      <span className="min-w-0 flex-1 truncate">{c.k}</span>
+                      <span className="shrink-0 whitespace-nowrap text-xs text-ink-3 tabular-nums">{formatRM(c.before)} →</span>
+                      <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(c.now)}</span>
+                      <span className={d > 0 ? 'min-w-16 shrink-0 whitespace-nowrap text-right text-xs text-warn tabular-nums' : 'min-w-16 shrink-0 whitespace-nowrap text-right text-xs text-ok tabular-nums'}>
                         {d === 0 ? '–' : `${d > 0 ? '+' : '−'}${formatRM(Math.abs(d)).replace('RM', '')}`}
                       </span>
                     </div>
@@ -345,7 +346,7 @@ export function SpendingPage() {
 
           <SectionTitle>Breakdown</SectionTitle>
           <div className="mb-3">
-            <Segmented value={breakdown} onChange={setBreakdown} options={[{ value: 'category', label: 'By category' }, { value: 'store', label: 'By shop' }]} />
+            <Segmented aria-label="Breakdown" value={breakdown} onChange={setBreakdown} options={[{ value: 'category', label: 'By category' }, { value: 'store', label: 'By shop' }]} />
           </div>
           <Card className="p-4">
             <div className="mb-4 flex h-3 overflow-hidden rounded-full">
@@ -357,9 +358,9 @@ export function SpendingPage() {
               {parts.map((p) => (
                 <div key={p.key} className="flex items-center gap-3 text-sm">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
-                  <span className="flex-1 truncate">{p.label}</span>
-                  <span className="text-ink-3">{Math.round((p.sen / total) * 100)}%</span>
-                  <span className="w-20 text-right font-medium">{formatRM(p.sen)}</span>
+                  <span className="min-w-0 flex-1 truncate">{p.label}</span>
+                  <span className="shrink-0 text-ink-3 tabular-nums">{Math.round((p.sen / total) * 100)}%</span>
+                  <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(p.sen)}</span>
                 </div>
               ))}
             </div>
@@ -376,8 +377,8 @@ export function SpendingPage() {
               <Card className="divide-y divide-line">
                 {topItems.map(([name, v]) => (
                   <div key={name} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                    <span className="truncate">{name}</span>
-                    <span className="font-medium">{formatRM(v)}</span>
+                    <span className="min-w-0 truncate">{name}</span>
+                    <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{formatRM(v)}</span>
                   </div>
                 ))}
               </Card>
@@ -403,13 +404,13 @@ export function SpendingPage() {
           <Card className="p-4">
             <div className="mb-2 flex items-center gap-2 text-danger">
               <Trash size={16} />
-              <span className="font-semibold">{formatRM(rmToSen(waste.value))}</span>
+              <span className="font-semibold tabular-nums">{formatRM(rmToSen(waste.value))}</span>
               <span className="text-sm text-ink-3">thrown away this month</span>
             </div>
             {waste.list.map((w, i) => (
               <p key={i} className="flex justify-between text-sm text-ink-2">
                 <span>{w.name}</span>
-                <span>{formatRM(rmToSen(w.value))}</span>
+                <span className="tabular-nums">{formatRM(rmToSen(w.value))}</span>
               </p>
             ))}
           </Card>
@@ -423,11 +424,11 @@ export function SpendingPage() {
             {receipts.map((r) => (
               <div key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <Receipt size={16} className="text-ink-3" />
-                <span className="flex-1 truncate">
-                  {r.store || 'Receipt'} · {r.itemCount} items
+                <span className="min-w-0 flex-1 truncate">
+                  {r.store || 'Receipt'} · <span className="tabular-nums">{r.itemCount}</span> {r.itemCount === 1 ? 'item' : 'items'}
                 </span>
-                <span className="text-xs text-ink-3">{formatDate(r.date)}</span>
-                <span className="w-20 text-right font-medium">{formatRM(rmToSen(r.total))}</span>
+                <span className="shrink-0 text-xs text-ink-3">{formatDate(r.date)}</span>
+                <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(rmToSen(r.total))}</span>
               </div>
             ))}
           </Card>
@@ -459,7 +460,7 @@ function EntryRow({ e, onClick }: { e: Entry; onClick: () => void }) {
         </p>
       </div>
       {e.scope === 'household' && e.kind === 'expense' && <Badge>Household</Badge>}
-      <span className="w-20 shrink-0 text-right font-medium">{formatRM(e.sen)}</span>
+      <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(e.sen)}</span>
     </button>
   );
 }
@@ -540,10 +541,10 @@ function ExpenseSheet({ initial, memberId, onClose }: { initial: Partial<Expense
       }
     >
       <Field label="Amount (RM)">
-        <Input inputMode="decimal" value={amount} autoFocus={isNew} placeholder="0.00" onChange={(e) => setAmount(e.target.value)} />
+        <Input inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={amount} placeholder="0.00" onChange={(e) => setAmount(e.target.value)} />
       </Field>
       <Field label="What">
-        <Input value={item} placeholder="e.g. Petrol" onChange={(e) => setItem(e.target.value)} />
+        <Input name="item" autoComplete="off" value={item} placeholder="e.g. Petrol…" onChange={(e) => setItem(e.target.value)} />
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Category">
@@ -558,14 +559,14 @@ function ExpenseSheet({ initial, memberId, onClose }: { initial: Partial<Expense
         </Field>
       </div>
       <Field label="Shop (optional)">
-        <Input value={merchant} placeholder="e.g. Petronas" onChange={(e) => setMerchant(e.target.value)} />
+        <Input name="merchant" autoComplete="off" value={merchant} placeholder="e.g. Petronas…" onChange={(e) => setMerchant(e.target.value)} />
       </Field>
       <div className="mb-3">
         <span className="mb-1 block text-[13px] font-medium text-ink-2">Who is it for?</span>
-        <Segmented value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Just me' }, { value: 'household', label: 'Household' }]} />
+        <Segmented aria-label="Who is it for?" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Just me' }, { value: 'household', label: 'Household' }]} />
       </div>
       <Field label="Note (optional)">
-        <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <Input name="notes" autoComplete="off" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
     </Sheet>
@@ -589,8 +590,8 @@ function BudgetsSheet({ memberId, onClose }: { memberId: string; onClose: () => 
           {list.map((b) => (
             <li key={b.id}>
               <button type="button" onClick={() => setEdit(b)} className="flex w-full items-center gap-3 py-3 text-left text-sm">
-                <span className="flex-1 truncate font-medium">{budgetName(b)}</span>
-                <span className="font-semibold">{formatRM(b.limitSen)}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{budgetName(b)}</span>
+                <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{formatRM(b.limitSen)}</span>
               </button>
             </li>
           ))}
@@ -640,11 +641,11 @@ function BudgetEditor({ initial, memberId, onDone }: { initial: Partial<Budget>;
     >
       <div className="mb-3">
         <span className="mb-1 block text-[13px] font-medium text-ink-2">Whose spending</span>
-        <Segmented value={who} onChange={setWho} options={[{ value: 'household', label: 'Household' }, { value: 'me', label: 'Just me' }]} />
+        <Segmented aria-label="Whose spending" value={who} onChange={setWho} options={[{ value: 'household', label: 'Household' }, { value: 'me', label: 'Just me' }]} />
       </div>
       <div className="mb-3">
         <span className="mb-1 block text-[13px] font-medium text-ink-2">How often</span>
-        <Segmented value={period} onChange={setPeriod} options={[{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} />
+        <Segmented aria-label="How often" value={period} onChange={setPeriod} options={[{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }]} />
       </div>
       <Field label="Category" hint={who === 'household' ? 'Grocery purchases count as Groceries.' : undefined}>
         <Select value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -655,7 +656,7 @@ function BudgetEditor({ initial, memberId, onDone }: { initial: Partial<Budget>;
         </Select>
       </Field>
       <Field label="Limit (RM)">
-        <Input inputMode="decimal" value={limit} placeholder="e.g. 800" onChange={(e) => setLimit(e.target.value)} />
+        <Input inputMode="decimal" name="limit" autoComplete="off" className="tabular-nums" value={limit} placeholder="e.g. 800…" onChange={(e) => setLimit(e.target.value)} />
       </Field>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
     </Sheet>

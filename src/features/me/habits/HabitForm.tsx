@@ -61,7 +61,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
     <Sheet open={open} onClose={onClose} title={habit ? 'Edit habit' : 'New habit'} wide
       footer={<div className="flex gap-3"><Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button><Button className="flex-1" onClick={save}>{habit ? 'Save changes' : 'Add habit'}</Button></div>}>
       <form className="space-y-5" onSubmit={e => { e.preventDefault(); save(); }}>
-        <TextInput label="Name" value={name} onChange={e => { setName(e.target.value); setError(null); }} maxLength={80} placeholder="e.g. Read for 10 minutes" autoFocus={!habit} />
+        <TextInput label="Name" value={name} onChange={e => { setName(e.target.value); setError(null); }} maxLength={80} autoComplete="off" placeholder="e.g. Read for 10 minutes…" />
         <TextArea label="Why it matters (optional)" value={description ?? ''} onChange={e => setDescription(e.target.value)} rows={2} maxLength={500} />
 
         <Field label="Category">
@@ -104,7 +104,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           {freq === 'weekly_target' && (
             <div className="mt-3 flex items-center gap-3">
               <Button variant="secondary" size="sm" aria-label="Fewer times" onClick={() => setWeekly(w => Math.max(1, w - 1))}><Minus size={16} /></Button>
-              <span className="tracking-tight text-lg w-28 text-center" aria-live="polite">{weekly} {weekly === 1 ? 'time' : 'times'} / week</span>
+              <span className="tracking-tight text-lg w-28 text-center tabular-nums" aria-live="polite">{weekly} {weekly === 1 ? 'time' : 'times'} / week</span>
               <Button variant="secondary" size="sm" aria-label="More times" onClick={() => setWeekly(w => Math.min(7, w + 1))}><Plus size={16} /></Button>
             </div>
           )}
@@ -119,8 +119,8 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           <Toggle checked={hasTarget} onChange={setHasTarget} label="Track a number" description="For example 20 pages or 2 litres." />
           {hasTarget && (
             <div className="grid grid-cols-2 gap-3">
-              <TextInput label="Daily target" inputMode="decimal" value={target} onChange={e => setTarget(e.target.value)} placeholder="20" />
-              <TextInput label="Unit" value={unit ?? ''} onChange={e => setUnit(e.target.value)} maxLength={20} placeholder="pages" />
+              <TextInput label="Daily target" inputMode="decimal" value={target} onChange={e => setTarget(e.target.value)} autoComplete="off" placeholder="20" />
+              <TextInput label="Unit" value={unit ?? ''} onChange={e => setUnit(e.target.value)} maxLength={20} autoComplete="off" placeholder="pages" />
             </div>
           )}
         </div>

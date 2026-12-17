@@ -30,8 +30,8 @@ export default defineConfig(({ mode }) => ({
         scope: '.',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#f6f5f1',
-        theme_color: '#f6f5f1',
+        background_color: '#f2f2f7',
+        theme_color: '#f2f2f7',
         categories: ['lifestyle', 'productivity', 'shopping'],
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

@@ -121,22 +121,24 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <Field label="Food">
-            <Input value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
+            <Input name="food" autoComplete="off" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
           </Field>
         </div>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
         {img ? (
           <div className="relative mt-1 shrink-0">
             <button type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()}>
-              <img src={img} alt="" decoding="async" className="aspect-square h-[72px] w-[72px] rounded-xl bg-muted object-cover" />
+              <img src={img} alt="" width={72} height={72} decoding="async" className="aspect-square h-[72px] w-[72px] rounded-xl bg-muted object-cover" />
             </button>
             <button
               type="button"
               aria-label="Remove photo"
               onClick={() => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed')}
-              className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white"
+              className="absolute -right-0.5 -top-0.5 flex h-9 w-9 items-center justify-center"
             >
-              <X size={14} />
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white">
+                <X size={14} />
+              </span>
             </button>
           </div>
         ) : (
@@ -151,7 +153,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         )}
       </div>
       <Group label="Meal">
-        <Segmented value={m.mealType} onChange={(v) => setM({ ...m, mealType: v })} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
+        <Segmented aria-label="Meal" value={m.mealType} onChange={(v) => setM({ ...m, mealType: v })} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
       </Group>
       <div className={parts ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
         <Field label="Date">
@@ -162,7 +164,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         </Field>
         {!parts && (
           <Field label={`Amount (${m.unit && m.unit !== 'serving' ? m.unit : 'servings'})`}>
-            <Input inputMode="decimal" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
+            <Input inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
           </Field>
         )}
       </div>
@@ -171,16 +173,16 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       ) : (
         <>
           <MacroInputs values={nut} onChange={setMacro} />
-          <p className="-mt-1 mb-3 text-xs text-ink-3">Totals for what you ate. Leave calories empty if you don't know.</p>
+          <p className="-mt-1 mb-3 text-xs text-ink-3">Totals for what you ate. Leave calories empty if you don’t know.</p>
         </>
       )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Price (RM)">
-          <Input inputMode="decimal" value={priceText} placeholder="Optional" onChange={(e) => setPriceText(e.target.value)} />
+          <Input inputMode="decimal" name="price" autoComplete="off" className="tabular-nums" value={priceText} placeholder="Optional" onChange={(e) => setPriceText(e.target.value)} />
         </Field>
         {!expense && priceSen != null && priceSen > 0 ? (
           <Group label="Spend goes to">
-            <Segmented value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Home' }]} />
+            <Segmented aria-label="Spend goes to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Home' }]} />
           </Group>
         ) : (
           <p className="mt-6 text-xs text-ink-3">
@@ -189,7 +191,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         )}
       </div>
       <Field label="Note (optional)">
-        <Input value={m.note ?? ''} onChange={(e) => setM({ ...m, note: e.target.value })} />
+        <Input name="note" autoComplete="off" value={m.note ?? ''} onChange={(e) => setM({ ...m, note: e.target.value })} />
       </Field>
     </Sheet>
   );

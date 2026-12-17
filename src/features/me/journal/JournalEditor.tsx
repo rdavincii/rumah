@@ -99,8 +99,8 @@ export function JournalEditor({ open, onClose, entry, defaultDate }: { open: boo
         <TextInput label="Date" type="date" value={d.date} onChange={e => e.target.value && change({ date: e.target.value })} max={today} />
         <TextInput label="Title (optional)" value={d.title} onChange={e => change({ title: e.target.value })} maxLength={200} />
         <Field label="Mood (optional)"><MoodPicker value={d.mood} onChange={m => change({ mood: m })} label="Mood" /></Field>
-        <TextArea label="What's on your mind?" value={d.body} onChange={e => change({ body: e.target.value })} rows={10} maxLength={20000}
-          disabled={!loaded} autoFocus={!entry} className="min-h-48" />
+        <TextArea label="What’s on your mind?" value={d.body} onChange={e => change({ body: e.target.value })} rows={10} maxLength={20000}
+          disabled={!loaded} className="min-h-48" />
         <p className="text-xs text-ink-2 text-right" aria-live="off">{words} {words === 1 ? 'word' : 'words'}</p>
       </div>
     </Sheet>
