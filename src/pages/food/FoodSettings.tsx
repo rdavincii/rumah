@@ -1,0 +1,149 @@
+// Food settings: daily targets, body profile (for suggested calories), voice language and online lookups.
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, Sparkles } from 'lucide-react';
+import { commit, remoteConfig } from '@/app/state';
+import { PageHeader } from '@/components/Layout';
+import { toast } from '@/components/toast';
+import { Button, Card, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select } from '@/components/ui';
+import { getKey, setKey } from '@/lib/food/keys';
+import { DEFAULT_TARGETS } from '@/lib/food/model';
+import { bmr, calculateSuggestedTargetDate, suggestedCalories, suggestMacros } from '@/lib/food/stats';
+import type { ActivityLevel, FoodProfile, Gender, WeightGoal } from '@/lib/food/types';
+import { useFood } from './useFood';
+
+export function FoodSettings() {
+  const nav = useNavigate();
+  const { profile, memberId, me, todayKey } = useFood();
+  const [p, setP] = useState<FoodProfile>(() => ({ ...(profile ?? {}), id: memberId }));
+  const [fdc, setFdc] = useState(getKey('fdc'));
+  const set = (patch: Partial<FoodProfile>) => setP((x) => ({ ...x, ...patch }));
+
+  const suggestion = suggestedCalories(p);
+  const base = bmr(p);
+  const macros = suggestion && p.currentWeightKg ? suggestMacros(suggestion, p.currentWeightKg) : null;
+
+  function save() {
+    const row: Record<string, unknown> = { id: memberId };
+    const keys: (keyof FoodProfile)[] = [
+      'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg', 'targetWeightDate',
+      'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang',
+    ];
+    for (const k of keys) row[k] = p[k] ?? '';
+    commit([{ t: 'upsert', table: 'foodProfiles', row: row as { id: string } }]);
+    setKey('fdc', fdc.trim());
+    toast('Food settings saved');
+    nav('/food');
+  }
+
+  function useSuggested() {
+    if (!suggestion) return;
+    set({ kcalTarget: suggestion, ...(macros ?? {}) });
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Food settings"
+        subtitle={me?.name}
+        actions={
+          <IconButton label="Back to Food" onClick={() => nav('/food')}>
+            <ArrowLeft size={20} />
+          </IconButton>
+        }
+      />
+
+      <SectionTitle>Daily targets</SectionTitle>
+      <Card className="p-4">
+        <div className="grid grid-cols-2 gap-x-3">
+          <Field label="Calories (kcal)"><NumberInput value={p.kcalTarget} onChange={(v) => set({ kcalTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.kcal)} /></Field>
+          <Field label="Protein (g)"><NumberInput value={p.proteinTarget} onChange={(v) => set({ proteinTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.protein)} /></Field>
+          <Field label="Carbs (g)"><NumberInput value={p.carbsTarget} onChange={(v) => set({ carbsTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.carbs)} /></Field>
+          <Field label="Fat (g)"><NumberInput value={p.fatTarget} onChange={(v) => set({ fatTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.fat)} /></Field>
+        </div>
+        {suggestion ? (
+          <div className="rounded-xl bg-accent-soft p-3 text-sm">
+            <p className="flex items-center gap-1.5 font-medium text-ink">
+              <Sparkles size={15} className="text-accent" /> Suggested: {suggestion} kcal a day
+            </p>
+            <p className="mt-0.5 text-xs text-ink-2">
+              Your body burns about {base} kcal at rest.{' '}
+              {p.weightGoal === 'lose' ? 'Includes a gentle cut to lose weight.' : p.weightGoal === 'gain' ? 'Includes a small surplus to gain.' : 'Keeps your weight steady.'}
+              {macros && ` Protein ${macros.proteinTarget} g, carbs ${macros.carbsTarget} g, fat ${macros.fatTarget} g.`}
+            </p>
+            <Button size="sm" variant="primary" className="mt-2" onClick={useSuggested}>Use suggested</Button>
+          </div>
+        ) : (
+          <p className="text-xs text-ink-3">Fill in your profile below to get a suggested target.</p>
+        )}
+      </Card>
+
+      <SectionTitle>About you</SectionTitle>
+      <Card className="p-4">
+        <div className="grid grid-cols-2 gap-x-3">
+          <Field label="Age"><NumberInput value={p.age} onChange={(v) => set({ age: v })} min={10} step={1} /></Field>
+          <Field label="Height (cm)"><NumberInput value={p.heightCm} onChange={(v) => set({ heightCm: v })} min={80} /></Field>
+          <Field label="Weight now (kg)"><NumberInput value={p.currentWeightKg} onChange={(v) => set({ currentWeightKg: v })} min={20} step={0.1} /></Field>
+          <Field label="Sex">
+            <Select value={p.gender ?? ''} onChange={(e) => set({ gender: (e.target.value || undefined) as Gender | undefined })}>
+              <option value="">Choose…</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </Select>
+          </Field>
+        </div>
+        <Field label="How active are you?">
+          <Select value={p.activityLevel ?? ''} onChange={(e) => set({ activityLevel: (e.target.value || undefined) as ActivityLevel | undefined })}>
+            <option value="">Choose…</option>
+            <option value="sedentary">Mostly sitting (desk job)</option>
+            <option value="light">Light exercise 1–3 days a week</option>
+            <option value="moderate">Exercise 3–5 days a week</option>
+            <option value="active">Hard exercise 6–7 days a week</option>
+          </Select>
+        </Field>
+        <div className="mb-3">
+          <span className="mb-1 block text-[13px] font-medium text-ink-2">Goal</span>
+          <Segmented<WeightGoal>
+            value={p.weightGoal ?? 'maintain'}
+            onChange={(v) => set({ weightGoal: v })}
+            options={[{ value: 'lose', label: 'Lose' }, { value: 'maintain', label: 'Maintain' }, { value: 'gain', label: 'Gain' }]}
+          />
+        </div>
+        {p.weightGoal && p.weightGoal !== 'maintain' && (
+          <div className="grid grid-cols-2 gap-x-3">
+            <Field label="Goal weight (kg)"><NumberInput value={p.targetWeightKg} onChange={(v) => set({ targetWeightKg: v })} min={20} step={0.1} /></Field>
+            <Field label="By date">
+              <Input type="date" value={p.targetWeightDate ?? ''} onChange={(e) => set({ targetWeightDate: e.target.value || undefined })} />
+            </Field>
+            {p.currentWeightKg && p.targetWeightKg && (
+              <p className="col-span-2 -mt-1 mb-3 text-xs text-ink-3">
+                A safe pace gets you there around {calculateSuggestedTargetDate(p.currentWeightKg, p.targetWeightKg, todayKey)}.{' '}
+                <button type="button" className="font-medium text-accent" onClick={() => set({ targetWeightDate: calculateSuggestedTargetDate(p.currentWeightKg!, p.targetWeightKg!, todayKey) })}>
+                  Use this date
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
+
+      <SectionTitle>Voice and lookups</SectionTitle>
+      <Card className="p-4">
+        <div className="mb-3">
+          <span className="mb-1 block text-[13px] font-medium text-ink-2">Voice language</span>
+          <Segmented value={p.voiceLang ?? 'en-MY'} onChange={(v) => set({ voiceLang: v })} options={[{ value: 'en-MY', label: 'English' }, { value: 'ms-MY', label: 'Bahasa Melayu' }]} />
+        </div>
+        <Field label="USDA food database key (optional)" hint="Online search works without it. A free key from fdc.nal.usda.gov gives more results. Saved on this phone only.">
+          <Input value={fdc} onChange={(e) => setFdc(e.target.value)} placeholder="Leave empty to use the demo key" autoComplete="off" />
+        </Field>
+        <p className="text-xs text-ink-3">
+          {remoteConfig()
+            ? 'Photo scan and AI calorie guesses run through your household Sheet.'
+            : 'Connect your household Sheet in Settings to use photo scan and AI calorie guesses.'}
+        </p>
+      </Card>
+
+      <Button variant="primary" size="lg" className="mt-4 w-full" onClick={save}>Save</Button>
+    </>
+  );
+}

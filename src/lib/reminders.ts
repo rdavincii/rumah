@@ -1,4 +1,4 @@
-import { setAppBadge } from './push';
+import { setAppBadge, currentSubscription, deviceLabel } from './push';
 // Daily push reminders. The phone can't wake itself up, so the Google Sheet
 // does it: each device uploads a small snapshot of the forecast (what to buy
 // by when, what's expiring), and an Apps Script timer sends a Web Push
@@ -75,4 +75,29 @@ export function useForecastUpload() {
     }, 5000);
     return () => clearTimeout(t);
   }, [forecasts, tables.shopping, config.mode, config.url]);
+
+  // Personal reminders go to the devices registered to a member, so re-register this device
+  // when someone else starts using it (the avatar switcher).
+  const memberId = config.memberId;
+  useEffect(() => {
+    if (config.mode !== 'sheets' || !config.url || !memberId) return;
+    const KEY = 'rumah.pushMember';
+    if (localStorage.getItem(KEY) === memberId) return;
+    let cancelled = false;
+    void currentSubscription()
+      .then((sub) => {
+        if (!sub || cancelled) return;
+        const cfg = appStore.getState().config;
+        const name = appStore.getState().tables.members.find((m) => m.id === memberId)?.name;
+        return api.savePushDevice({ url: cfg.url, passcode: cfg.passcode }, sub.toJSON(), memberId, deviceLabel(name)).then(() => {
+          localStorage.setItem(KEY, memberId);
+        });
+      })
+      .catch(() => {
+        /* offline: try again next time */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [memberId, config.mode, config.url]);
 }

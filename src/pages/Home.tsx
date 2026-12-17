@@ -11,6 +11,8 @@ import { Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
 import { choreStatus, sortChores } from '@/lib/chores';
 import { monthKey, monthLabel } from '@/lib/dates';
 import { greeting, rm } from '@/lib/format';
+import { TodayCheckin, TodayGame, TodayHabits, TodaySkincare, TodayWater, TodayWorkout } from '@/features/me/today';
+import { TodayFoodCard } from '@/pages/food/TodayFoodCard';
 
 export function HomePage() {
   const { tables } = useApp();
@@ -71,6 +73,17 @@ export function HomePage() {
         <StatChip icon={<Hourglass size={18} />} value={expiring.length} label="expiring" onClick={() => navigate('/inventory?filter=expiring')} />
         <StatChip icon={<ArrowDown size={18} />} value={attention.length} label="running low" onClick={() => navigate('/inventory?filter=low')} />
         <StatChip icon={<ClipboardCheck size={18} />} value={dueChores.length} label="chores due" onClick={() => navigate('/chores')} />
+      </div>
+
+      <SectionTitle>Your day</SectionTitle>
+      <div className="space-y-2.5">
+        <TodayCheckin />
+        <TodayGame />
+        <TodayHabits />
+        <TodayFoodCard />
+        <TodaySkincare />
+        <TodayWorkout />
+        <TodayWater />
       </div>
 
       {tables.items.length === 0 && (
@@ -151,7 +164,7 @@ export function HomePage() {
         </p>
       )}
 
-      <SectionTitle>Spending</SectionTitle>
+      <SectionTitle>Groceries this month</SectionTitle>
       <Card className="flex items-end justify-between gap-4 p-4" onClick={() => navigate('/spending')}>
         <div>
           <p className="text-sm text-ink-3">{monthLabel(thisMonth.key, true)}</p>

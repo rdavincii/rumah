@@ -33,6 +33,8 @@ export interface Profile extends BaseRow {
   reminders: ReminderSettings;
   prompts: PromptSettings;
   onboarding: OnboardingState;
+  /** Rumah: journal passcode check record ('v1.salt.iv.cipher'); empty = no passcode set yet. */
+  journal_lock?: string | null;
 }
 
 export interface ReminderSettings {

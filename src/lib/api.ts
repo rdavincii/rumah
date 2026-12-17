@@ -108,7 +108,7 @@ export const api = {
 };
 
 /** Daily reminder settings stored in the Sheet. */
-export type NotifyKind = 'shopping' | 'chores' | 'expiring';
+export type NotifyKind = 'shopping' | 'chores' | 'expiring' | 'personal';
 
 export interface NotifySettings {
   enabled: boolean;

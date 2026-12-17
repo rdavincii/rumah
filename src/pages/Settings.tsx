@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellOff, Check, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Check, ChevronRight, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
 import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select, Sheet } from '@/components/ui';
 import { commitWithUndo, toast } from '@/components/toast';
@@ -10,6 +10,7 @@ import { formatDate } from '@/lib/dates';
 import { newId, normalizeTables, tablesToOps } from '@/lib/ops';
 import { buildSampleData, memberColor, sampleDataOps } from '@/lib/seed';
 import type { Tables } from '@/lib/types';
+import { ImportOldApps } from '@/components/ImportOldApps';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -203,6 +204,25 @@ export function SettingsPage() {
         })}
       </Card>
 
+      <SectionTitle>Personal</SectionTitle>
+      <Card className="divide-y divide-line">
+        {[
+          { to: '/food/settings', label: 'Calories & body', hint: 'Targets, goal, voice' },
+          { to: '/food/library', label: 'My foods & recipes', hint: 'Saved foods and barcodes' },
+          { to: '/me/settings', label: 'Habits, journal & rewards', hint: 'Reminders, XP, journal passcode' },
+          { to: '/spending', label: 'Money & budgets', hint: 'Household and personal budgets' },
+        ].map((l) => (
+          <button key={l.to} type="button" onClick={() => navigate(l.to)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50">
+            <span>
+              <span className="block font-medium">{l.label}</span>
+              <span className="block text-xs text-ink-3">{l.hint}</span>
+            </span>
+            <ChevronRight size={18} className="text-ink-3" />
+          </button>
+        ))}
+      </Card>
+      <p className="mt-1.5 px-1 text-xs text-ink-3">These apply to {me?.name ?? 'the person using this device'}.</p>
+
       <SectionTitle>Reminders</SectionTitle>
       <Card className="p-4">
         <Field label="Warn me this many days before something runs out" hint="Individual items can override this.">
@@ -266,6 +286,9 @@ export function SettingsPage() {
           )}
         </div>
       </Card>
+
+      <SectionTitle>Bring in old apps</SectionTitle>
+      <ImportOldApps />
 
       <Button variant="danger" className="mt-6 w-full" onClick={() => void reset()}>
         <Trash2 size={16} /> {config.mode === 'sheets' ? 'Disconnect this device' : 'Erase data on this device'}
@@ -575,6 +598,7 @@ const KIND_OPTIONS: [NotifyKind, string][] = [
   ['shopping', 'Shopping to do'],
   ['chores', 'Chores due'],
   ['expiring', 'Expiring items'],
+  ['personal', 'My habits, check-ins & to-dos'],
 ];
 
 /** Same id the Sheet uses for a device: base64url(SHA-256(endpoint)), first 16 chars. */

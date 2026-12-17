@@ -1,12 +1,17 @@
 # Rumah
 
-A household app for tracking **pantry and groceries, toiletries, skincare and bath items, cleaning supplies, chores and spending**. It keeps a record of what you use and buy, then predicts when each item will run out and when to buy it again.
+A household app for tracking **pantry and groceries, toiletries, skincare and bath items, cleaning supplies, chores and spending**, plus each person's **calories, habits, workouts, skincare routine and journal** (merged in from the Daywell and Daymark apps). It keeps a record of what you use and buy, then predicts when each item will run out and when to buy it again.
+
+Five tabs: **Today** (your day at a glance), **Home** (stock, shopping, to-do), **Food** (calories and meals), **Me** (habits, workout, skincare, journal, progress) and **Money** (household and personal spending, budgets). Tap the avatar at the top to switch who is using the app; personal tabs follow that person.
 
 - **Quick buttons**: *Used*, *Finished*, *Bought*. Every tap can be undone.
 - **Predictions**: works out how fast you use each item from your history, or from your own "1 unit lasts about N days" estimate until there is enough history. From that it shows days left, run-out date and buy-by date.
 - **Shopping list**: anything running low is added automatically, grouped by store with an estimated cost. Ticking an item records the purchase and its price.
 - **Chores**: repeat every N days, track who did it, optionally take turns, and keep a history.
-- **Spending**: monthly totals in RM, breakdown by category or store, top items, waste from items thrown away, and saved receipts.
+- **Money**: household (groceries + shared spends) and personal spending with a Household / Mine / Both switch, budgets for the household or per person, monthly totals in RM, breakdown by category or store, top items, waste, receipts and CSV export.
+- **Food**: calorie ring and macros, quick log by typing or voice ("nasi lemak rm5 and teh tarik 2.50" logs the meals and the spend together), barcode and photo scan, weight trend, my foods and recipes. Using food from stock can log it as a meal.
+- **Me**: habits with streaks, workouts, skincare routine (ticking it counts your products' usage), check-ins, gratitude and a **private journal**, XP, quests, badges and a garden (each person can switch the rewards off).
+- **To-do**: household chores and personal to-dos in one list.
 - **Scanning**: scan a barcode (filled in from Open Food / Beauty / Products Facts) or a receipt photo (read by Gemini through your Apps Script).
 - **Shared**: your household shares one Google Sheet, using a passcode.
 - **Works offline**: changes are queued and synced when you're back online.
@@ -45,8 +50,7 @@ On first launch choose **Just this device** to try it with sample data, or **Con
    |---|---|
    | `PASSCODE` | a household passcode you choose (required) |
    | `GEMINI_API_KEY` | your key from <https://aistudio.google.com/apikey> (optional, only for receipt scanning) |
-   | `GEMINI_MODEL` | optional; leave unset to use the newest Gemini Flash automatically |
-4. In the editor, select the function **`setup`** and click **Run**. Approve the permissions. This creates the tabs: Members, Locations, Items, Events, Purchases, Receipts, ShoppingList, Chores, ChoreLog.
+   4. In the editor, select the function **`setup`** and click **Run**. Approve the permissions. This creates all the tabs (household, food, money and personal ones) plus a hidden **Deleted** tab used for fast syncing.
 5. Optional: run **`selfTest`** to check that writes work.
 6. Click **Deploy, then New deployment, then the type gear, then Web app**:
    - *Execute as*: **Me**
@@ -59,11 +63,28 @@ On first launch choose **Just this device** to try it with sample data, or **Con
 If you change `Code.gs` later:
 
 1. Paste the new code and **Save**.
-2. Select the function **`authorize`** and click **Run**. Approve any new permissions: Google Drive (item photos), triggers (daily reminders) and external requests (push notifications and Gemini).
-3. Go to **Deploy, then Manage deployments, then Edit**, choose **Version: New version**, then **Deploy**. The URL stays the same.
+2. Select the function **`setup`** and click **Run**. It adds any new tabs and columns and never deletes data.
+3. Select the function **`authorize`** and click **Run**. Approve any new permissions: Google Drive (item photos), triggers (daily reminders) and external requests (push notifications and Gemini).
+4. Go to **Deploy, then Manage deployments, then Edit**, choose **Version: New version**, then **Deploy**. The URL stays the same.
 
 > [!TIP]
-> You can edit the Sheet directly, for example to bulk-edit prices. Leave the `id` column alone. The app picks up changes on its next sync (within a minute, or when you switch back to the app).
+> You can edit the Sheet directly, for example to bulk-edit prices. Leave the `id` column alone. Edited rows are picked up on the next sync; rows you delete by hand in the Sheet disappear from phones within 12 hours (or tap **Sync now**).
+
+### Bringing in Daywell and Daymark data
+
+In **Settings, then Bring in old apps**, pick whose data it is and choose the file:
+
+- **Daywell**: the backup JSON from Daywell's Settings (spends, meals, weight, foods, targets, budgets). Spends come in as that person's personal spending.
+- **Daymark**: Settings, then Export, then JSON (habits, to-dos, workouts, check-ins, gratitude, journal, XP). Journal notes are private, so that person must switch to themselves and set or unlock their journal passcode first.
+
+Importing the same file twice updates records instead of doubling them.
+
+### Privacy
+
+Everyone in the household can see everything, **except journals**. Journal, gratitude and check-in text is encrypted on the phone with the person's own journal passcode before it reaches the Sheet, so even the Sheet only holds scrambled text.
+
+> [!WARNING]
+> A forgotten journal passcode cannot be recovered. The journal text is unreadable without it.
 
 ### Item photos
 
@@ -80,7 +101,7 @@ On iPhone this needs **iOS 16.4 or newer**, and Rumah has to be **on the Home Sc
 3. Go to **Settings, then Notifications**, tap **Turn on for this iPhone** and allow notifications.
 4. Pick a time and tap **Send a test**.
 
-Each person turns it on on their own phone. The reminder lists what to buy, items that are expiring or past their after-opening date, and chores that are due. Nothing is sent on days with nothing due. The Home Screen icon also shows a badge with the number of things to buy.
+Each person turns it on on their own phone. The daily reminder lists what to buy, items that are expiring or past their after-opening date, and chores that are due. With **My habits, check-ins & to-dos** ticked, each person also gets their own nudges at the times set in **Me, then Settings** (habits still open, morning and evening check-in, gratitude, habit reminder times, timed to-dos), checked hourly and respecting quiet hours. Nothing is sent on days with nothing due. The Home Screen icon also shows a badge with the number of things to buy.
 
 How it works:
 

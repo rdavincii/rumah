@@ -64,7 +64,7 @@ var HEADERS = {
   foodProfiles: ['id', 'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg',
     'targetWeightDate', 'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang', 'aiEnabled'],
   profiles: ['id', 'display_name', 'tz_mode', 'timezone', 'week_start', 'theme', 'date_format', 'time_format',
-    'gamification_enabled', 'weekly_goal_days', 'reminders', 'prompts', 'onboarding', 'created_at', 'updated_at', 'deleted_at', 'version'],
+    'gamification_enabled', 'weekly_goal_days', 'reminders', 'prompts', 'onboarding', 'journal_lock', 'created_at', 'updated_at', 'deleted_at', 'version'],
   habits: ['id', 'user_id', 'name', 'description', 'category', 'icon', 'color', 'frequency_type', 'weekdays', 'weekly_target',
     'target_value', 'target_unit', 'reminder_time', 'start_date', 'archived_at', 'sort_order', 'created_at', 'updated_at', 'deleted_at', 'version'],
   habit_completions: ['id', 'user_id', 'habit_id', 'local_date', 'status', 'value', 'note', 'created_at', 'updated_at', 'deleted_at', 'version'],
@@ -748,7 +748,7 @@ function notifySettings_() {
 }
 
 /** What the daily reminder includes: things to buy (shopping), chores due, expiring items. */
-var NOTIFY_KINDS = ['shopping', 'chores', 'expiring'];
+var NOTIFY_KINDS = ['shopping', 'chores', 'expiring', 'personal'];
 
 function notifyKinds_() {
   var v = PropertiesService.getScriptProperties().getProperty('NOTIFY_KINDS');
@@ -771,9 +771,10 @@ function setNotify_(patch) {
 
 function installReminderTrigger_(enabled, hour) {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'sendDailyReminders') ScriptApp.deleteTrigger(t);
+    if (t.getHandlerFunction() === 'sendDailyReminders' || t.getHandlerFunction() === 'sendMemberReminders') ScriptApp.deleteTrigger(t);
   });
   if (!enabled) return;
+  ScriptApp.newTrigger('sendMemberReminders').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('sendDailyReminders')
     .timeBased()
     .everyDays(1)
@@ -971,6 +972,127 @@ function pushToDevices_(message, onlyEndpoint) {
   });
   if (!sent && errors.length) throw new Error('Push failed. ' + errors.join('; '));
   return { sent: sent, failed: errors.length, errors: errors };
+}
+
+// ---- Personal reminders (hourly): each member's habits, check-ins, gratitude and timed to-dos
+
+/** Hourly time-trigger entry point. Sends each member's own reminders to the devices registered to that member. */
+function sendMemberReminders() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('NOTIFY_ENABLED') !== 'true' || notifyKinds_().indexOf('personal') < 0) return;
+  var devices = readDevices_().filter(function (d) { return d.memberId; });
+  if (!devices.length) return;
+  var tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  var now = new Date();
+  var plan = memberReminders_(now, tz, Number(props.getProperty('NOTIFY_HOUR') || 8), devices.map(function (d) { return d.memberId; }));
+  var cache = CacheService.getScriptCache();
+  plan.forEach(function (m) {
+    var key = 'mr_' + m.memberId + '_' + m.tag;
+    if (cache.get(key)) return;
+    try {
+      pushToMember_(devices, m.memberId, { title: m.title, body: m.body, url: m.url, tag: m.tag });
+      cache.put(key, '1', 7200);
+    } catch (e) { /* one member's failure should not stop the others */ }
+  });
+}
+
+function pushToMember_(devices, memberId, message) {
+  var payload = JSON.stringify(message);
+  var sh = devicesSheet_();
+  devices.filter(function (d) { return d.memberId === memberId; }).slice().reverse().forEach(function (d) {
+    var res = webPush_(d, payload);
+    if (res.code >= 200 && res.code < 300) sh.getRange(d.row, DEVICES_HEADERS.indexOf('lastSent') + 1).setValue(new Date().toISOString());
+    else if (res.code === 404 || res.code === 410) sh.deleteRow(d.row);
+  });
+}
+
+function parseJson_(v, fallback) {
+  if (v && typeof v === 'object') return v;
+  try { return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+}
+
+function hhmmToMin_(s) {
+  var m = /^(\d{1,2}):(\d{2})/.exec(String(s || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+}
+
+/**
+ * Work out which personal reminders are due in the current hour for each member who has a device.
+ * Returns [{ memberId, tag, title, body, url }]. Pure apart from reading the tables.
+ */
+function memberReminders_(now, tz, dailyHour, memberIds) {
+  var today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  var hour = Number(Utilities.formatDate(now, tz, 'H'));
+  var weekday = Number(Utilities.formatDate(now, tz, 'u')) % 7; // 0 = Sunday
+  var nowMin = hour * 60;
+  var inHour = function (t) { var m = hhmmToMin_(t); return m >= 0 && Math.floor(m / 60) === hour; };
+  var gone = function (r) { return !!(r.deleted_at || r.archived_at); };
+  var wanted = {};
+  memberIds.forEach(function (id) { wanted[id] = true; });
+
+  var profiles = {};
+  readTable_('profiles').forEach(function (p) { profiles[p.id] = p; });
+  var habits = readTable_('habits').filter(function (h) { return wanted[h.user_id] && !gone(h); });
+  var done = {};
+  readTable_('habit_completions').forEach(function (c) {
+    if (String(c.local_date).slice(0, 10) === today && (c.status === 'done' || c.status === 'skipped')) done[c.habit_id] = true;
+  });
+  var checkins = {};
+  readTable_('daily_checkins').forEach(function (c) { if (String(c.local_date).slice(0, 10) === today) checkins[c.user_id] = c; });
+  var grateful = {};
+  readTable_('gratitude_entries').forEach(function (g) { if (String(g.local_date).slice(0, 10) === today) grateful[g.user_id] = true; });
+  var plans = readTable_('plans').filter(function (p) {
+    return wanted[p.user_id] && !gone(p) && p.status !== 'done' && String(p.plan_date).slice(0, 10) === today;
+  });
+
+  var scheduled = function (h) {
+    if (h.start_date && String(h.start_date).slice(0, 10) > today) return false;
+    if (h.frequency_type === 'weekdays') return parseJson_(h.weekdays, []).map(Number).indexOf(weekday) >= 0;
+    return true;
+  };
+
+  var out = [];
+  memberIds.filter(function (id, i) { return memberIds.indexOf(id) === i; }).forEach(function (id) {
+    var p = profiles[id] || {};
+    var r = parseJson_(p.reminders, {});
+    var quiet = r.quiet || { enabled: true, start: '22:30', end: '07:00' };
+    var qs = hhmmToMin_(quiet.start), qe = hhmmToMin_(quiet.end);
+    var isQuiet = quiet.enabled !== false && qs >= 0 && qe >= 0 && qs !== qe &&
+      (qs < qe ? nowMin >= qs && nowMin < qe : nowMin >= qs || nowMin < qe);
+    var add = function (tag, title, body, url) { out.push({ memberId: id, tag: tag + '-' + today, title: title, body: body, url: url }); };
+
+    var mine = habits.filter(function (h) { return h.user_id === id && scheduled(h) && !done[h.id]; });
+    // Habits with their own reminder time (these ignore quiet hours: the member chose the time).
+    mine.filter(function (h) { return inHour(h.reminder_time); }).forEach(function (h) {
+      add('habit-' + h.id, 'Time for ' + h.name, 'Tap to tick it off.', '#/me');
+    });
+    // Timed to-dos and appointments.
+    plans.filter(function (pl) { return pl.user_id === id && pl.start_time && inHour(pl.start_time); }).forEach(function (pl) {
+      add('plan-' + pl.id, pl.title, 'At ' + String(pl.start_time).slice(0, 5), '#/chores');
+    });
+    if (isQuiet) return;
+    if (r.habits && r.habits.enabled && inHour(r.habits.time) && mine.length) {
+      add('habits', 'A gentle nudge', mine.length + (mine.length === 1 ? ' habit is' : ' habits are') + ' still open today: ' +
+        mine.slice(0, 4).map(function (h) { return h.name; }).join(', '), '#/me');
+    }
+    var ci = checkins[id] || {};
+    if (r.morning && r.morning.enabled && inHour(r.morning.time) && !ci.morning_mood) {
+      add('morning', 'Plan your day', 'Take a minute to set your main priority for today.', '#/me/journal?checkin=morning');
+    }
+    if (r.evening && r.evening.enabled && inHour(r.evening.time) && !ci.evening_mood) {
+      add('evening', 'Evening reflection', 'How did today go? A few words is plenty.', '#/me/journal?checkin=evening');
+    }
+    if (r.gratitude && r.gratitude.enabled && inHour(r.gratitude.time) && !grateful[id]) {
+      add('gratitude', 'One good thing', 'What is something small you are grateful for today?', '#/me/journal');
+    }
+    // Untimed personal to-dos for today, at the household reminder hour.
+    var todo = plans.filter(function (pl) { return pl.user_id === id && !pl.start_time; });
+    if (hour === dailyHour && todo.length) {
+      add('todo', todo.length + (todo.length === 1 ? ' to-do today' : ' to-dos today'),
+        todo.slice(0, 5).map(function (pl) { return pl.title; }).join(', '), '#/chores');
+    }
+  });
+  return out;
 }
 
 /** Encrypt and POST one Web Push message. Returns { code, body }. */

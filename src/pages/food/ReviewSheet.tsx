@@ -1,0 +1,356 @@
+// Review what the quick log / search / scan found before saving: a spend and/or a meal per entry.
+import { useState, type ReactNode } from 'react';
+import { Plus, Search, Trash2 } from 'lucide-react';
+import { commitWithUndo } from '@/components/toast';
+import { Badge, Button, Field, Input, Segmented, Select, Sheet, cx } from '@/components/ui';
+import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
+import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
+import { parseToSen, senToInput } from '@/lib/food/money';
+import { foodsToRemember } from '@/lib/food/myFoods';
+import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
+import { fromFormFields, hourOf, toFormFields } from '@/lib/food/time';
+import type { FoodRow, InputSource, SpendScope } from '@/lib/food/types';
+import { newId } from '@/lib/ops';
+import { FoodPicker } from './FoodPicker';
+import { TZ } from './useFood';
+
+export interface ReviewState {
+  drafts: Draft[];
+  source: InputSource;
+  transcript?: string;
+}
+
+export function mealTypeAt(ts: number): MealType {
+  const h = hourOf(ts, TZ);
+  return h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 20 ? 'Snack' : 'Dinner';
+}
+
+export function blankMeal(item: string, ts: number): NonNullable<Draft['meal']> {
+  return {
+    eaten: true, foodName: item, servingLabel: '1 serving', quantity: 1, unit: 'serving', portion: 'regular',
+    kcal: null, proteinG: null, carbsG: null, fatG: null, nutritionSource: 'unknown', confidence: 'none', mealType: mealTypeAt(ts),
+  };
+}
+
+export function blankDraft(now: number, item = ''): Draft {
+  return { draftId: newId(), text: '', item, expense: null, meal: blankMeal(item, now), ts: now, tsInferred: true, warnings: [] };
+}
+
+export function ReviewSheet({
+  state, memberId, myFoods, foodRows, onClose,
+}: {
+  state: ReviewState; memberId: string; myFoods: FoodRef[]; foodRows: FoodRow[]; onClose: () => void;
+}) {
+  const [drafts, setDrafts] = useState<Draft[]>(state.drafts.length ? state.drafts : [blankDraft(Date.now(), state.transcript ?? '')]);
+  const [scope, setScope] = useState<SpendScope>('personal');
+  const [error, setError] = useState<string | null>(null);
+  const empty = state.drafts.length === 0;
+  const anySpend = drafts.some((d) => d.expense);
+
+  const set = (i: number, d: Draft) => setDrafts((all) => all.map((x, j) => (j === i ? d : x)));
+
+  function save() {
+    const bad = drafts.find((d) => d.expense && !(d.expense.amountSen > 0));
+    if (bad) return setError(`Enter a price for "${bad.item || 'this entry'}" or turn off the spend.`);
+    const useful = drafts.filter((d) => (d.expense && d.expense.amountSen > 0) || d.meal?.eaten);
+    if (!useful.length) return setError('Nothing to save yet. Add a price or tick "I ate this".');
+    const ops = draftsToOps(useful, { memberId, scope, source: state.source, transcript: state.transcript });
+    const remember = foodsToRemember(useful, myFoods).flatMap((f) => saveFoodOps(f, memberId, foodRows));
+    const meals = useful.filter((d) => d.meal?.eaten).length;
+    const spends = useful.filter((d) => d.expense).length;
+    const msg = [meals && `${meals} meal${meals > 1 ? 's' : ''}`, spends && `${spends} spend${spends > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
+    commitWithUndo([...ops, ...remember], `Saved ${msg}`);
+    onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Check and save"
+      footer={
+        <Button variant="primary" size="lg" className="w-full" onClick={save}>
+          Save{drafts.length > 1 ? ' all' : ''}
+        </Button>
+      }
+    >
+      {state.transcript && <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-sm text-ink-2">"{state.transcript}"</p>}
+      {empty && state.transcript && <p className="mb-3 text-sm text-warn">I couldn't find a price or a food in that. Add the details below.</p>}
+      {anySpend && (
+        <Group label="Spends go to">
+          <Segmented value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Household' }]} />
+        </Group>
+      )}
+      <div className="space-y-3">
+        {drafts.map((d, i) => (
+          <DraftEditor key={d.draftId} d={d} myFoods={myFoods} onChange={(x) => set(i, x)} onRemove={drafts.length > 1 ? () => setDrafts((all) => all.filter((_, j) => j !== i)) : undefined} />
+        ))}
+      </div>
+      <Button variant="ghost" className="mt-2 w-full" onClick={() => setDrafts((all) => [...all, blankDraft(all[all.length - 1]?.ts ?? Date.now())])}>
+        <Plus size={16} /> Add another entry
+      </Button>
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+    </Sheet>
+  );
+}
+
+const fmt = (n: number | null | undefined) => (n == null ? '' : String(n));
+const num = (v: string): number | null => {
+  if (v.trim() === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null;
+};
+
+function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: FoodRef[]; onChange: (d: Draft) => void; onRemove?: () => void }) {
+  const [amountText, setAmountText] = useState(d.expense && d.expense.amountSen > 0 ? senToInput(d.expense.amountSen) : '');
+  const [qtyText, setQtyText] = useState(String(d.meal?.quantity ?? 1));
+  const [picking, setPicking] = useState(false);
+  const when = toFormFields(d.ts, TZ);
+  const meal = d.meal;
+  const unit = meal?.unit ?? 'serving';
+  const baseFood = meal?.baseKey ? foodByKey(meal.baseKey, myFoods) : undefined;
+
+  function setWhen(date: string, time: string) {
+    const ts = fromFormFields(date, time, TZ);
+    if (ts !== null) onChange({ ...d, ts, tsInferred: false });
+  }
+  function rescale(portion: Portion, quantity: number, u = unit) {
+    if (!meal) return;
+    if (baseFood) {
+      const n = scaleByUnit(baseFood, quantity, u, portion);
+      onChange({ ...d, meal: { ...meal, portion, quantity, unit: u, ...n } });
+    } else onChange({ ...d, meal: { ...meal, portion, quantity, unit: u } });
+  }
+  function changeUnit(u: string) {
+    if (!meal || !baseFood) return;
+    const q = convertQty(baseFood, meal.quantity, unit, u);
+    setQtyText(String(q));
+    rescale(meal.portion, q, u);
+  }
+  function typeQty(v: string) {
+    setQtyText(v);
+    const q = parseFloat(v);
+    if (meal && q > 0 && q <= (unit === 'serving' || unit === 'piece' ? 50 : 5000)) rescale(meal.portion, q);
+  }
+  function setMacro(k: 'kcal' | 'proteinG' | 'carbsG' | 'fatG', v: string) {
+    if (!meal) return;
+    const n = num(v);
+    onChange({ ...d, meal: { ...meal, [k]: k === 'kcal' && n != null ? Math.round(n) : n, nutritionSource: 'manual', confidence: 'high', note: 'Edited by you.' } });
+  }
+  function applyFood(f: FoodRef) {
+    const per100 = !!f.source && servingGrams(f) === 100;
+    const qty = per100 ? 100 : meal?.quantity || 1;
+    const u = per100 ? 'g' : 'serving';
+    const portion = meal?.portion || 'regular';
+    const n = scaleByUnit(f, qty, u, portion);
+    setQtyText(String(qty));
+    setPicking(false);
+    onChange({
+      ...d,
+      item: d.expense ? d.item || f.name : f.name,
+      warnings: [],
+      meal: {
+        ...(meal ?? blankMeal(f.name, d.ts)),
+        eaten: true, foodName: f.name, servingLabel: f.serving, quantity: qty, unit: u, portion, ...n, baseKey: f.key,
+        nutritionSource: f.source ?? 'reference-estimate',
+        confidence: f.source === 'ai' ? 'low' : f.source === 'web' ? 'medium' : 'high',
+        note: f.note ?? `Approximate: typically ${f.kcalLow}-${f.kcalHigh} kcal per serving.`,
+      },
+    });
+  }
+
+  return (
+    <div className="rounded-2xl border border-line p-3">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <Field label="What">
+            <Input value={d.item} placeholder="e.g. Nasi lemak" onChange={(e) => onChange({ ...d, item: e.target.value, meal: meal && !meal.baseKey ? { ...meal, foodName: e.target.value } : meal })} />
+          </Field>
+        </div>
+        {onRemove && (
+          <button type="button" aria-label="Remove entry" onClick={onRemove} className="mt-6 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-3 hover:bg-muted">
+            <Trash2 size={18} />
+          </button>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Date">
+          <Input type="date" value={when.date} onChange={(e) => setWhen(e.target.value, when.time)} />
+        </Field>
+        <Field label="Time">
+          <Input type="time" value={when.time} onChange={(e) => setWhen(when.date, e.target.value)} />
+        </Field>
+      </div>
+
+      {/* Spend */}
+      <Toggle
+        label="I paid for this"
+        on={!!d.expense}
+        onToggle={(on) => onChange({ ...d, expense: on ? { amountSen: parseToSen(amountText) ?? 0, category: 'Food & Drinks' } : null })}
+      />
+      {d.expense && (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Field label="Price (RM)">
+            <Input
+              inputMode="decimal"
+              value={amountText}
+              placeholder="0.00"
+              onChange={(e) => {
+                setAmountText(e.target.value);
+                onChange({ ...d, expense: { ...d.expense!, amountSen: parseToSen(e.target.value) ?? 0 } });
+              }}
+            />
+          </Field>
+          <Field label="Category">
+            <Select value={d.expense.category} onChange={(e) => onChange({ ...d, expense: { ...d.expense!, category: e.target.value as Category } })}>
+              {CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </Select>
+          </Field>
+          <div className="col-span-2">
+            <Field label="Shop (optional)">
+              <Input value={d.expense.merchant ?? ''} placeholder="e.g. Mamak Ali" onChange={(e) => onChange({ ...d, expense: { ...d.expense!, merchant: e.target.value } })} />
+            </Field>
+          </div>
+        </div>
+      )}
+
+      {/* Meal */}
+      <Toggle label="I ate this" on={!!meal?.eaten} onToggle={(on) => onChange({ ...d, meal: on ? { ...(meal ?? blankMeal(d.item, d.ts)), eaten: true } : meal ? { ...meal, eaten: false } : null })} />
+      {meal?.eaten && (
+        <div className="mt-2">
+          <div className="mb-3 flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-sm">
+              <span className="font-medium">{meal.foodName || d.item || 'Food'}</span>
+              <span className="text-ink-3"> · {meal.servingLabel}</span>
+            </p>
+            <ConfidenceBadge c={meal.confidence} src={meal.nutritionSource} />
+            <Button size="sm" variant="outline" onClick={() => setPicking((p) => !p)}>
+              <Search size={14} /> {picking ? 'Close' : 'Find food'}
+            </Button>
+          </div>
+          {picking && (
+            <div className="mb-3 rounded-xl bg-muted/50 p-2">
+              <FoodPicker myFoods={myFoods} initial={meal.foodName || d.item} onPick={applyFood} />
+            </div>
+          )}
+          <Group label="Meal">
+            <Segmented value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
+          </Group>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Amount">
+              <Input inputMode="decimal" value={qtyText} onChange={(e) => typeQty(e.target.value)} />
+            </Field>
+            <Field label="Unit">
+              {baseFood ? (
+                <Select value={unit} onChange={(e) => changeUnit(e.target.value)}>
+                  {unitOptions(baseFood).map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.label}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Input value="serving" disabled />
+              )}
+            </Field>
+          </div>
+          <Group label="Portion">
+            <Segmented
+              value={meal.portion}
+              onChange={(p) => rescale(p, meal.quantity)}
+              options={[{ value: 'small', label: 'Small' }, { value: 'regular', label: 'Regular' }, { value: 'large', label: 'Large' }]}
+            />
+          </Group>
+          <MacroInputs
+            values={meal}
+            onChange={setMacro}
+          />
+          {meal.note && <p className="text-xs text-ink-3">{meal.note}</p>}
+        </div>
+      )}
+      {d.warnings.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {d.warnings.map((w, i) => (
+            <li key={i} className="text-xs text-warn">
+              {w}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function MacroInputs({
+  values, onChange,
+}: {
+  values: { kcal?: number | null; proteinG?: number | null; carbsG?: number | null; fatG?: number | null };
+  onChange: (k: 'kcal' | 'proteinG' | 'carbsG' | 'fatG', v: string) => void;
+}) {
+  // Uncontrolled-ish text inputs keyed on the value, so "0." can be typed.
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      {([
+        ['kcal', 'kcal'],
+        ['proteinG', 'Protein g'],
+        ['carbsG', 'Carbs g'],
+        ['fatG', 'Fat g'],
+      ] as const).map(([k, label]) => (
+        <Field key={k} label={label}>
+          <MacroBox value={values[k]} onChange={(v) => onChange(k, v)} placeholder={k === 'kcal' ? '?' : '–'} />
+        </Field>
+      ))}
+    </div>
+  );
+}
+
+function MacroBox({ value, onChange, placeholder }: { value: number | null | undefined; onChange: (v: string) => void; placeholder: string }) {
+  const [text, setText] = useState(fmt(value));
+  const [last, setLast] = useState(value);
+  if (value !== last) {
+    setLast(value);
+    if (num(text) !== (value ?? null)) setText(fmt(value));
+  }
+  return (
+    <Input
+      inputMode="decimal"
+      value={text}
+      placeholder={placeholder}
+      className="px-2 text-center"
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(e.target.value);
+      }}
+    />
+  );
+}
+
+export function ConfidenceBadge({ c, src }: { c: string; src: string }) {
+  if (src === 'unknown' || c === 'none') return <Badge tone="warn">No data</Badge>;
+  if (src === 'manual') return <Badge tone="ok">Yours</Badge>;
+  if (src === 'ai') return <Badge tone="warn">AI guess</Badge>;
+  if (src === 'web') return <Badge>Online</Badge>;
+  return <Badge tone="accent">Estimate</Badge>;
+}
+
+export function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="mb-3">
+      <span className="mb-1 block text-[13px] font-medium text-ink-2">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+export function Toggle({ label, on, onToggle }: { label: string; on: boolean; onToggle: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onToggle(!on)} className="mt-1 flex w-full items-center justify-between py-2 text-[15px] font-medium">
+      {label}
+      <span className={cx('relative h-6 w-10 rounded-full transition', on ? 'bg-accent' : 'bg-line')}>
+        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all', on ? 'left-[18px]' : 'left-0.5')} />
+      </span>
+    </button>
+  );
+}

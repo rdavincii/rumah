@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { api } from '@/lib/api';
+import { api, type RemoteConfig } from '@/lib/api';
 import { idbPersistence } from '@/lib/db';
 import { forecast, type Forecast } from '@/lib/predict';
 import { Store } from '@/lib/store';
@@ -18,6 +18,18 @@ export function commit(ops: Op[]) {
 export function useMe() {
   const { config, tables } = useApp();
   return tables.members.find((m) => m.id === config.memberId) ?? tables.members[0];
+}
+
+/** The current member id (outside React). */
+export function currentMemberId(): string | undefined {
+  const { config, tables } = appStore.getState();
+  return tables.members.find((m) => m.id === config.memberId)?.id ?? tables.members[0]?.id;
+}
+
+/** Connection to the Sheet, or null in local (offline demo) mode. AI calls need this. */
+export function remoteConfig(): RemoteConfig | null {
+  const c = appStore.getState().config;
+  return c.mode === 'sheets' && c.url ? { url: c.url, passcode: c.passcode } : null;
 }
 
 export interface ItemWithForecast {

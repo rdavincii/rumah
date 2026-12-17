@@ -7,6 +7,8 @@ import { Avatar, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
 import { useForecastUpload } from '@/lib/reminders';
+import { MeReminders } from '@/features/me/MeRoutes';
+import { ConfirmHost } from '@/features/me/ui/Confirm';
 
 /** Pages that live under the Home tab (household stock and jobs). */
 const HOME_PATHS = ['/inventory', '/shopping', '/chores', '/item'];
@@ -34,6 +36,8 @@ export function Layout() {
   const { pathname } = useLocation();
   const shoppingCount = useShoppingCount();
   const inHome = HOME_PATHS.some((p) => pathname.startsWith(p));
+  // The scan button belongs to the household pages; Food, Me and Money have their own add buttons.
+  const showScan = pathname === '/' || inHome;
 
   return (
     <div className="mx-auto min-h-dvh max-w-xl">
@@ -41,14 +45,14 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <button
+      {showScan && <button
         type="button"
         onClick={openScan}
         aria-label="Scan barcode or receipt"
         className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-[max(16px,calc(50vw-288px+16px))] z-40 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-ink shadow-lg shadow-black/20 transition active:scale-95"
       >
         <ScanBarcode size={24} />
-      </button>
+      </button>}
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto grid max-w-xl grid-cols-5">
@@ -73,6 +77,8 @@ export function Layout() {
       </nav>
       <JobTray />
       <Toaster />
+      <ConfirmHost />
+      <MeReminders />
     </div>
   );
 }

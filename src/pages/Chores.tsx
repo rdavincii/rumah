@@ -1,16 +1,26 @@
-import { useMemo, useState } from 'react';
-import { ClipboardCheck, Plus, Trash2 } from 'lucide-react';
-import { commit, useApp, useMembersMap } from '@/app/state';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, ClipboardCheck, Home as HomeIcon, Plus, Trash2, User } from 'lucide-react';
+import { commit, useApp, useMe, useMembersMap } from '@/app/state';
 import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ChoreRow } from '@/components/ChoreRow';
-import { Avatar, Button, Card, Empty, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet } from '@/components/ui';
+import { Avatar, Button, Card, Chip, Empty, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { choreStatus, frequencyLabel, sortChores } from '@/lib/chores';
 import { addDays, formatDate, isoDate } from '@/lib/dates';
 import { newId } from '@/lib/ops';
 import type { Chore } from '@/lib/types';
+import { useSettings } from '@/lib/me/data';
+import { addDays as addLocalDays, relativeDay } from '@/lib/me/dates';
+import type { Plan } from '@/lib/me/db';
+import { ConfirmHost } from '@/features/me/ui/Confirm';
+import '@/features/me/me.css';
+import { PlanRow } from '@/features/me/planner/PlanRow';
+import { PlanForm } from '@/features/me/planner/PlanForm';
+import { QuickAdd } from '@/features/me/planner/QuickAdd';
+import { usePlans } from '@/features/me/planner/planData';
 
-type View = 'due' | 'all' | 'history';
+type View = 'today' | 'due' | 'all' | 'history';
+type Show = 'everything' | 'household' | 'mine';
 
 const FREQ_PRESETS = [
   { days: 1, label: 'Daily' },
@@ -22,11 +32,24 @@ const FREQ_PRESETS = [
   { days: 90, label: 'Every 3 months' },
 ];
 
+/**
+ * One To-do list: the household's shared chores plus the current member's personal to-dos
+ * (tasks, appointments, events, goals, deadlines, notes and reminders).
+ */
 export function ChoresPage() {
   const { tables } = useApp();
+  const me = useMe();
   const members = useMembersMap();
-  const [view, setView] = useState<View>('due');
+  const { today, dateFormat } = useSettings();
+  const plans = usePlans();
+  const [view, setView] = useState<View>('today');
+  const [show, setShow] = useState<Show>('everything');
   const [editing, setEditing] = useState<Chore | 'new' | null>(null);
+  const [adding, setAdding] = useState<'menu' | 'plan' | null>(null);
+  const [showDone, setShowDone] = useState(false);
+
+  const showChores = show !== 'mine';
+  const showPlans = show !== 'household' && !!me;
 
   const chores = useMemo(() => sortChores(tables.chores.filter((c) => !c.archived)), [tables.chores]);
   const groups = useMemo(() => {
@@ -44,6 +67,22 @@ export function ChoresPage() {
     return { overdue, today, week, later };
   }, [chores]);
 
+  const planGroups = useMemo(() => {
+    const weekEnd = addLocalDays(today, 7);
+    const open = plans.all.filter((p) => p.status === 'open');
+    return {
+      overdue: open.filter((p) => p.plan_date < today),
+      today: plans.on(today),
+      week: open.filter((p) => p.plan_date > today && p.plan_date <= weekEnd),
+      later: open.filter((p) => p.plan_date > weekEnd),
+      open,
+      done: plans.all
+        .filter((p) => p.status === 'done')
+        .sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
+        .slice(0, 40),
+    };
+  }, [plans, today]);
+
   const log = useMemo(() => [...tables.choreLog].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60), [tables.choreLog]);
   const choreNames = useMemo(() => new Map(tables.chores.map((c) => [c.id, c.name])), [tables.chores]);
 
@@ -55,19 +94,58 @@ export function ChoresPage() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [tables.choreLog]);
 
-  const section = (title: string, list: Chore[], tone?: string) =>
-    list.length > 0 && (
+  const dueToday =
+    groups.overdue.length + groups.today.length +
+    (me ? planGroups.overdue.length + planGroups.today.filter((p) => p.status === 'open').length : 0);
+
+  /** A titled list mixing chore rows and personal to-do rows. */
+  const section = (title: string, list: Chore[], planList: Plan[], tone?: string, planDates = false) => {
+    const cs = showChores ? list : [];
+    const ps = showPlans ? planList : [];
+    if (cs.length + ps.length === 0) return null;
+    return (
       <section className="mb-5">
         <h2 className={`mb-2 px-1 text-xs font-semibold uppercase tracking-wider ${tone ?? 'text-ink-3'}`}>
-          {title} · {list.length}
+          {title} · {cs.length + ps.length}
         </h2>
-        <Card className="divide-y divide-line">
-          {list.map((c) => (
-            <ChoreRow key={c.id} chore={c} onOpen={() => setEditing(c)} />
-          ))}
+        <Card>
+          <ul className="divide-y divide-line">
+            {cs.map((c) => (
+              <li key={c.id}>
+                <ChoreRow chore={c} onOpen={() => setEditing(c)} />
+              </li>
+            ))}
+            {ps.map((p) => (
+              <PlanRow key={p.id} plan={p} flat showDate={planDates} />
+            ))}
+          </ul>
         </Card>
       </section>
     );
+  };
+
+  const nothingHere = (title: string, body: string) => (
+    <Card className="mb-5">
+      <Empty
+        icon={<ClipboardCheck size={28} />}
+        title={title}
+        body={body}
+        action={
+          <Button variant="primary" onClick={() => setAdding('menu')}>
+            <Plus size={16} /> Add
+          </Button>
+        }
+      />
+    </Card>
+  );
+
+  const todayCount =
+    (showChores ? groups.overdue.length + groups.today.length : 0) +
+    (showPlans ? planGroups.overdue.length + planGroups.today.length : 0);
+  const dueCount =
+    todayCount +
+    (showChores ? groups.week.length + groups.later.length : 0) +
+    (showPlans ? planGroups.week.length + planGroups.later.length : 0);
 
   return (
     <>
@@ -75,80 +153,150 @@ export function ChoresPage() {
         <HomeTabs />
       </div>
       <PageHeader
-        title="Chores"
-        subtitle={`${groups.overdue.length + groups.today.length} due today`}
+        title="To-do"
+        subtitle={dueToday === 0 ? 'Nothing due today' : `${dueToday} due today`}
         actions={
-          <IconButton label="Add chore" onClick={() => setEditing('new')} className="bg-accent text-accent-ink hover:bg-accent">
+          <IconButton label="Add to-do" onClick={() => setAdding('menu')} className="bg-accent text-accent-ink hover:bg-accent">
             <Plus size={20} />
           </IconButton>
         }
       />
-      <div className="mb-4">
+      <div className="mb-3">
         <Segmented
           value={view}
           onChange={setView}
           options={[
+            { value: 'today', label: 'Today' },
             { value: 'due', label: 'Upcoming' },
             { value: 'all', label: 'All' },
             { value: 'history', label: 'History' },
           ]}
         />
       </div>
+      {me && view !== 'history' && (
+        <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4">
+          <Chip active={show === 'everything'} onClick={() => setShow('everything')}>Everything</Chip>
+          <Chip active={show === 'household'} onClick={() => setShow('household')}>
+            <HomeIcon size={13} /> Household
+          </Chip>
+          <Chip active={show === 'mine'} onClick={() => setShow('mine')}>
+            <User size={13} /> Just mine
+          </Chip>
+        </div>
+      )}
 
-      {chores.length === 0 && view !== 'history' && (
-        <Card>
-          <Empty
-            icon={<ClipboardCheck size={28} />}
-            title="No chores yet"
-            body="Add recurring chores like taking out the trash or changing bedsheets."
-            action={
-              <Button variant="primary" onClick={() => setEditing('new')}>
-                Add chore
-              </Button>
-            }
-          />
-        </Card>
+      {showPlans && (view === 'today' || view === 'due') && (
+        <div className="mb-5">
+          <QuickAdd defaultDate={today} placeholder="Add a to-do, e.g. “call mum tomorrow 5pm”" />
+        </div>
+      )}
+
+      {view === 'today' && (
+        <>
+          {todayCount === 0 && nothingHere('All clear for today', 'Nothing is due today. Add a chore for the household or a to-do just for you.')}
+          {section('Overdue', groups.overdue, planGroups.overdue, 'text-danger', true)}
+          {section('Today', groups.today, planGroups.today, 'text-accent')}
+          {todayCount > 0 && (groups.week.length > 0 || planGroups.week.length > 0) && (
+            <button type="button" onClick={() => setView('due')} className="mb-5 px-1 text-sm font-medium text-accent">
+              See what is coming up this week
+            </button>
+          )}
+        </>
       )}
 
       {view === 'due' && (
         <>
-          {section('Overdue', groups.overdue, 'text-danger')}
-          {section('Today', groups.today, 'text-accent')}
-          {section('This week', groups.week)}
-          {section('Later', groups.later)}
+          {dueCount === 0 && nothingHere('Nothing coming up', 'Add recurring chores like taking out the trash, or a personal to-do.')}
+          {section('Overdue', groups.overdue, planGroups.overdue, 'text-danger', true)}
+          {section('Today', groups.today, planGroups.today, 'text-accent')}
+          {section('This week', groups.week, planGroups.week, undefined, true)}
+          {section('Later', groups.later, planGroups.later, undefined, true)}
         </>
       )}
 
-      {view === 'all' && chores.length > 0 && (
-        <Card className="divide-y divide-line">
-          {[...chores]
-            .sort((a, b) => (a.area ?? '').localeCompare(b.area ?? '') || a.name.localeCompare(b.name))
-            .map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setEditing(c)}
-                className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-muted/50"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium">{c.name}</p>
-                  <p className="text-xs text-ink-3">
-                    {[c.area, frequencyLabel(c.frequencyDays), c.lastDone ? `last done ${formatDate(c.lastDone)}` : 'never done']
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
+      {view === 'all' && (
+        <>
+          {showChores && (
+            <ListBlock title={`Household chores · ${chores.length}`}>
+              {chores.length === 0 ? (
+                <Empty
+                  icon={<ClipboardCheck size={28} />}
+                  title="No chores yet"
+                  body="Add recurring chores like taking out the trash or changing bedsheets."
+                  action={
+                    <Button variant="primary" onClick={() => setEditing('new')}>
+                      Add chore
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="divide-y divide-line">
+                  {[...chores]
+                    .sort((a, b) => (a.area ?? '').localeCompare(b.area ?? '') || a.name.localeCompare(b.name))
+                    .map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setEditing(c)}
+                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-muted/50"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[15px] font-medium">{c.name}</p>
+                          <p className="text-xs text-ink-3">
+                            {[c.area, frequencyLabel(c.frequencyDays), c.lastDone ? `last done ${formatDate(c.lastDone)}` : 'never done']
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                        {c.assigneeId && <Avatar member={members.get(c.assigneeId)} size={26} />}
+                      </button>
+                    ))}
                 </div>
-                {c.assigneeId && <Avatar member={members.get(c.assigneeId)} size={26} />}
+              )}
+            </ListBlock>
+          )}
+          {showPlans && (
+            <ListBlock title={`My to-dos · ${planGroups.open.length} open`}>
+              {planGroups.open.length === 0 ? (
+                <p className="px-4 py-4 text-sm text-ink-3">No open to-dos. Only you can see your personal to-dos.</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {planGroups.open.map((p) => (
+                    <PlanRow key={p.id} plan={p} flat showDate />
+                  ))}
+                </ul>
+              )}
+            </ListBlock>
+          )}
+          {showPlans && planGroups.done.length > 0 && (
+            <section className="mb-5">
+              <button
+                type="button"
+                aria-expanded={showDone}
+                onClick={() => setShowDone((s) => !s)}
+                className="flex min-h-11 items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3"
+              >
+                <ChevronDown size={16} className={showDone ? '' : '-rotate-90'} aria-hidden /> Completed · {planGroups.done.length}
               </button>
-            ))}
-        </Card>
+              {showDone && (
+                <Card>
+                  <ul className="divide-y divide-line">
+                    {planGroups.done.map((p) => (
+                      <PlanRow key={p.id} plan={p} flat showDate />
+                    ))}
+                  </ul>
+                </Card>
+              )}
+            </section>
+          )}
+        </>
       )}
 
       {view === 'history' && (
         <>
           {leaderboard.length > 0 && (
             <Card className="mb-4 p-4">
-              <p className="mb-3 text-sm font-medium text-ink-2">Last 30 days</p>
+              <p className="mb-3 text-sm font-medium text-ink-2">Chores in the last 30 days</p>
               <div className="space-y-2.5">
                 {leaderboard.map(([id, n]) => {
                   const max = leaderboard[0]![1];
@@ -167,24 +315,92 @@ export function ChoresPage() {
               </div>
             </Card>
           )}
-          <Card className="divide-y divide-line">
-            {log.length === 0 && <p className="px-4 py-4 text-sm text-ink-3">Nothing logged yet.</p>}
-            {log.map((l) => (
-              <div key={l.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                <Avatar member={members.get(l.memberId ?? '')} size={26} />
-                <p className="min-w-0 flex-1 truncate text-sm">
-                  <span className="font-medium">{members.get(l.memberId ?? '')?.name ?? 'Someone'}</span>{' '}
-                  <span className="text-ink-2">{choreNames.get(l.choreId) ?? 'a chore'}</span>
-                </p>
-                <span className="text-xs text-ink-3">{formatDate(l.at)}</span>
+          <ListBlock title="Household chores done">
+            <div className="divide-y divide-line">
+              {log.length === 0 && <p className="px-4 py-4 text-sm text-ink-3">Nothing logged yet.</p>}
+              {log.map((l) => (
+                <div key={l.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <Avatar member={members.get(l.memberId ?? '')} size={26} />
+                  <p className="min-w-0 flex-1 truncate text-sm">
+                    <span className="font-medium">{members.get(l.memberId ?? '')?.name ?? 'Someone'}</span>{' '}
+                    <span className="text-ink-2">{choreNames.get(l.choreId) ?? 'a chore'}</span>
+                  </p>
+                  <span className="text-xs text-ink-3">{formatDate(l.at)}</span>
+                </div>
+              ))}
+            </div>
+          </ListBlock>
+          {me && planGroups.done.length > 0 && (
+            <ListBlock title="My to-dos done">
+              <div className="divide-y divide-line">
+                {planGroups.done.slice(0, 20).map((p) => (
+                  <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                    <p className="min-w-0 flex-1 truncate text-sm">{p.title}</p>
+                    <span className="text-xs text-ink-3">
+                      {p.completed_at ? formatDate(p.completed_at) : relativeDay(p.plan_date, today, dateFormat)}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </Card>
+            </ListBlock>
+          )}
         </>
       )}
 
+      {adding === 'menu' && (
+        <Sheet open onClose={() => setAdding(null)} title="Add to the list">
+          <div className="space-y-2 pb-2">
+            <AddChoice
+              icon={<HomeIcon size={20} />}
+              title="Household chore"
+              body="Shared with everyone. Repeats, and can take turns between people."
+              onClick={() => {
+                setAdding(null);
+                setEditing('new');
+              }}
+            />
+            {me && (
+              <AddChoice
+                icon={<User size={20} />}
+                title="Personal to-do"
+                body={`Just for ${me.name}: tasks, appointments, events, goals, deadlines and reminders.`}
+                onClick={() => setAdding('plan')}
+              />
+            )}
+          </div>
+        </Sheet>
+      )}
+      {adding === 'plan' && <PlanForm open onClose={() => setAdding(null)} defaultDate={today} />}
       {editing && <ChoreForm chore={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+      <ConfirmHost />
     </>
+  );
+}
+
+function ListBlock({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-5">
+      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">{title}</h2>
+      <Card>{children}</Card>
+    </section>
+  );
+}
+
+function AddChoice({ icon, title, body, onClick }: { icon: ReactNode; title: string; body: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3.5 text-left hover:bg-muted active:scale-[0.99]"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent" aria-hidden>
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block font-medium">{title}</span>
+        <span className="block text-sm text-ink-2">{body}</span>
+      </span>
+    </button>
   );
 }
 
@@ -227,7 +443,7 @@ function ChoreForm({ chore, onClose }: { chore?: Chore; onClose: () => void }) {
     <Sheet
       open
       onClose={onClose}
-      title={chore ? 'Edit chore' : 'New chore'}
+      title={chore ? 'Edit chore' : 'New household chore'}
       footer={
         <Button variant="primary" size="lg" className="w-full" onClick={save} disabled={!name.trim() || !freq}>
           {chore ? 'Save' : 'Add chore'}
