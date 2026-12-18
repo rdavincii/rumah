@@ -192,7 +192,7 @@ export function InventoryPage() {
       ) : (
         groups.map((g) => (
           <section key={g.key || 'none'} className="mt-5">
-            <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">
+            <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">
               {g.label} · <span className="tabular-nums">{g.items.length}</span>
             </h2>
             {view === 'small' ? (

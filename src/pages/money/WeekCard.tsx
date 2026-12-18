@@ -29,24 +29,18 @@ export function WeekCard({ entries, today }: { entries: Entry[]; today: string }
           </p>
         </div>
         {change != null && (
-          <span
-            className={cx(
-              'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
-              change > 0 ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok',
-            )}
-          >
-            <span aria-hidden="true">{change > 0 ? '▲' : '▼'}</span>
-            <span className="sr-only">{change > 0 ? 'Up' : 'Down'}</span> {Math.abs(change)}%
-            <span className="sr-only"> vs the same days last week</span>
+          <span className={cx('shrink-0 text-[13px] font-medium tabular-nums', change > 0 ? 'text-warn' : 'text-ok')}>
+            {change > 0 ? '+' : '−'}{Math.abs(change)}%
+            <span className="text-ink-3"> vs last week</span>
           </span>
         )}
       </div>
-      <div className="mt-3 flex h-16 items-end gap-1.5" role="img" aria-label={`Spending by day: ${w.dailySen.map((s, i) => `${DAY_NAMES[i]} ${formatRM(s)}`).join(', ')}`}>
+      <div className="mt-3 flex h-12 items-end gap-1.5" role="img" aria-label={`Spending by day: ${w.dailySen.map((s, i) => `${DAY_NAMES[i]} ${formatRM(s)}`).join(', ')}`}>
         {w.dailySen.map((s, i) => (
           <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
             <div className="flex w-full flex-1 items-end justify-center">
               <div
-                className={cx('w-full max-w-7 rounded-md', i === todayIdx ? 'bg-accent' : i > todayIdx ? 'bg-muted' : 'bg-accent/40')}
+                className={cx('w-full max-w-7 rounded-[3px]', i === todayIdx ? 'bg-accent' : i > todayIdx ? 'bg-muted' : 'bg-ink-3/45')}
                 style={{ height: `${Math.max(s > 0 ? 8 : 4, (s / max) * 100)}%` }}
               />
             </div>
@@ -54,7 +48,7 @@ export function WeekCard({ entries, today }: { entries: Entry[]; today: string }
           </div>
         ))}
       </div>
-      {change != null && <p className="mt-2 text-[11px] text-ink-3">Compared with the same days last week ({formatRM(w.lastWeekSen)}).</p>}
+      {change != null && <p className="mt-2 text-[12px] text-ink-3 tabular-nums">Same days last week {formatRM(w.lastWeekSen)}</p>}
     </Card>
   );
 }

@@ -10,7 +10,7 @@ export function Section({ title, action, children, className, id }: { title: str
   return (
     <section className={cn('space-y-2', className)} aria-labelledby={id ? `${id}-h` : undefined}>
       <div className="flex items-center justify-between gap-3 px-1">
-        <h2 id={id ? `${id}-h` : undefined} className="text-[20px] font-bold tracking-tight text-ink">{title}</h2>
+        <h2 id={id ? `${id}-h` : undefined} className="text-[20px] font-semibold tracking-tight text-ink">{title}</h2>
         {action}
       </div>
       {children}

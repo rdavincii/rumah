@@ -60,7 +60,7 @@ function nowTime(): string {
 }
 
 function SectionLabel({ children }: { children: string }) {
-  return <p className="mb-2 mt-5 px-1 text-[12px] font-semibold uppercase tracking-wide text-ink-3">{children}</p>;
+  return <p className="mb-2 mt-5 px-1 text-[13px] font-medium text-ink-3">{children}</p>;
 }
 
 /** The amount text as a number (works out a sum like "12.50+3"). */

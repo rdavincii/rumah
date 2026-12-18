@@ -131,7 +131,7 @@ export function FoodHome() {
     <>
       <PageHeader
         title="Food"
-        subtitle={me?.name ? `${me.name}'s meals` : undefined}
+        subtitle={me?.name ? `For ${me.name}` : undefined}
         main
         actions={
           <>

@@ -98,7 +98,7 @@ function KcalBox({ value, onChange }: { value: number | null; onChange: (v: numb
     if ((text.trim() === '' ? null : Math.round(Number(text))) !== value) setText(value == null ? '' : String(value));
   }
   return (
-    <div className="relative w-[86px] shrink-0">
+    <div className="relative w-22 shrink-0">
       <Input
         aria-label="Calories"
         inputMode="numeric"

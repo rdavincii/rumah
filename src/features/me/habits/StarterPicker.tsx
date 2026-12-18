@@ -24,7 +24,7 @@ export function StarterPicker({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-ink-2 px-1">Examples to start from (not saved until you add them)</p>
+      <p className="text-[13px] font-medium text-ink-2 px-1">Examples to start from (not saved until you add them)</p>
       <ul className="grid gap-2">
         {STARTER_HABITS.map(s => {
           const on = picked.includes(s.id);

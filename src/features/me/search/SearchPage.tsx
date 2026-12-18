@@ -74,15 +74,15 @@ export default function SearchPage() {
         : (
           <div className="space-y-5">
             <p className="text-sm text-ink-2 px-1" role="status">{total} result{total === 1 ? '' : 's'}{total >= 50 ? ' (showing up to 50 per type)' : ''}</p>
-            {res.habits.length > 0 && <section className="space-y-2"><h2 className="text-sm font-semibold text-ink-2 uppercase tracking-wide px-1">Habits</h2>
+            {res.habits.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Habits</h2>
               <ul className="space-y-2">{res.habits.map(h => <li key={h.id}><Link to={`/me/habits/${h.id}`} className="press block"><Card className="p-3 flex items-center gap-3"><span className="size-9 rounded-xl grid place-items-center bg-accent-soft text-accent shrink-0" style={h.color ? { color: h.color } : undefined}><Icon name={h.icon} size={18} /></span><span className="min-w-0 flex-1"><span className="block font-medium truncate">{h.name}</span>{h.archived_at && <span className="block text-xs text-ink-2">Archived</span>}</span></Card></Link></li>)}</ul></section>}
-            {res.plans.length > 0 && <section className="space-y-2"><h2 className="text-sm font-semibold text-ink-2 uppercase tracking-wide px-1">To-dos</h2>
+            {res.plans.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">To-dos</h2>
               <ul className="space-y-2">{res.plans.map(p => <PlanRow key={p.id} plan={p} showDate />)}</ul></section>}
-            {res.journal.length > 0 && <section className="space-y-2"><h2 className="text-sm font-semibold text-ink-2 uppercase tracking-wide px-1">Journal</h2>
+            {res.journal.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Journal</h2>
               {res.journal.map(e => <button key={e.id} className="press w-full text-left" onClick={() => setOpen({ type: 'journal', entry: e })}><Card className="p-4"><p className="font-medium">{e.title || 'Untitled'}</p><p className="text-xs text-ink-2">{date(e.local_date)}</p><p className="text-sm text-ink-2 mt-1 line-clamp-2">{journalSnippet(e)}</p></Card></button>)}</section>}
-            {res.gratitude.length > 0 && <section className="space-y-2"><h2 className="text-sm font-semibold text-ink-2 uppercase tracking-wide px-1">Gratitude</h2>
+            {res.gratitude.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Gratitude</h2>
               {res.gratitude.map(g => <button key={g.id} className="press w-full text-left" onClick={() => setOpen({ type: 'gratitude', date: g.local_date })}><Card className="p-4"><p className="text-xs text-ink-2">{date(g.local_date)}</p><p className="text-sm mt-1 line-clamp-2">{gratitudeLines(g).map(l => l.text).join(' · ')}</p></Card></button>)}</section>}
-            {res.checkins.length > 0 && <section className="space-y-2"><h2 className="text-sm font-semibold text-ink-2 uppercase tracking-wide px-1">Check-ins</h2>
+            {res.checkins.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Check-ins</h2>
               {res.checkins.map(c => <button key={c.id} className="press w-full text-left" onClick={() => setOpen({ type: 'checkin', date: c.local_date })}><Card className="p-4"><p className="text-xs text-ink-2">{date(c.local_date)}</p><p className="text-sm mt-1 line-clamp-2">{[c.morning_priority, c.evening_went_well, c.evening_improve].filter(Boolean).join(' · ')}</p></Card></button>)}</section>}
           </div>
         )}

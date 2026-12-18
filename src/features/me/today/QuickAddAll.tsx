@@ -117,7 +117,7 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
           <Sparkles size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-2 pointer-events-none" aria-hidden />
         </div>
         {voice.supported && <HoldMicButton voice={voice} size="sm" />}
-        <Button type="submit" disabled={!canSave} aria-label="Save" icon={<CornerDownLeft size={18} />}>Save</Button>
+        <Button type="submit" variant={canSave ? 'primary' : 'secondary'} disabled={!canSave} aria-label="Save" icon={<CornerDownLeft size={18} />}>Save</Button>
       </form>
 
       {route.kind !== 'empty' && !pending && Icon && (

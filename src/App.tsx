@@ -56,7 +56,7 @@ export function App() {
     }
     return (
       <div className="mx-auto min-h-dvh max-w-md px-5 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
-        <h1 className="mb-6 text-[34px] font-bold leading-tight tracking-[-0.02em]">Rumah</h1>
+        <h1 className="mb-6 text-[34px] font-semibold leading-tight tracking-[-0.02em]">Rumah</h1>
         <PickMember />
       </div>
     );

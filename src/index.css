@@ -108,7 +108,13 @@ body {
   @apply bg-bg text-ink font-sans antialiased;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-x pan-y;
-  letter-spacing: -0.01em;
+  /* Receipt figures: every digit lines up, everywhere (RM amounts, counts, kcal). */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature: a dotted receipt rule above a total. Use only where money is summed. */
+.receipt-rule {
+  border-top: 1.5px dotted color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
 /* Keyboard / switch-control focus, never on tap. */

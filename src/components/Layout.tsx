@@ -124,7 +124,7 @@ export function Layout() {
 
   return (
     <div className="mx-auto min-h-dvh max-w-xl">
-      <main className="px-4 pb-32 pt-[max(env(safe-area-inset-top),12px)]">
+      <main className="px-4 pb-[calc(152px+env(safe-area-inset-bottom))] pt-[max(env(safe-area-inset-top),12px)]">
         <Outlet />
       </main>
 
@@ -303,7 +303,7 @@ function CountBadge({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cx(
-        'absolute min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-bold leading-[18px] text-accent-ink',
+        'absolute min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-[18px] text-accent-ink',
         className,
       )}
     >
@@ -335,7 +335,7 @@ export function HomeTabs() {
         >
           {t.label}
           {!!t.count && (
-            <span className="min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-bold leading-[18px] text-accent-ink">
+            <span className="min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-[18px] text-accent-ink">
               {t.count > 99 ? '99+' : t.count}
             </span>
           )}
@@ -368,7 +368,7 @@ export function PageHeader({
   return (
     <header className="mb-4 flex items-start justify-between gap-3 pt-3">
       <div className="min-w-0">
-        <h1 className="text-[34px] font-bold leading-[1.1] tracking-[-0.02em]">{title}</h1>
+        <h1 className="text-[34px] font-semibold leading-[1.1] tracking-[-0.02em]">{title}</h1>
         {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">

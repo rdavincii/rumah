@@ -171,7 +171,7 @@ export function ShoppingPage() {
         byStore.map(([store, list]) => (
           <section key={store} className="mb-5">
             <div className="mb-2 flex items-baseline justify-between px-1">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-3">{store}</h2>
+              <h2 className="text-[13px] font-medium text-ink-3">{store}</h2>
               <span className="text-xs text-ink-3 tabular-nums">
                 {list.length} item{list.length === 1 ? '' : 's'}
                 {list.some((r) => r.price) ? ` · ${rm(list.reduce((s, r) => s + (r.price ?? 0) * r.qty, 0))}` : ''}
@@ -241,7 +241,7 @@ function ShoppingSort({ byStore, onStores, onItems }: { byStore: [string, Row[]]
       <p className="px-1 text-sm text-ink-3">Drag the handles to match the way you walk the shop. The order is saved on this device.</p>
       {byStore.length > 1 && (
         <section>
-          <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">Shop order</h2>
+          <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">Shop order</h2>
           <Card className="bg-muted/40">
             <SortableList
               className="divide-y divide-line"
@@ -257,7 +257,7 @@ function ShoppingSort({ byStore, onStores, onItems }: { byStore: [string, Row[]]
       )}
       {byStore.map(([store, list]) => (
         <section key={store}>
-          <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">{store}</h2>
+          <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">{store}</h2>
           <Card className="bg-muted/40">
             <SortableList
               className="divide-y divide-line"

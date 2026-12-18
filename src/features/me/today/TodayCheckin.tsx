@@ -23,7 +23,7 @@ export function TodayCheckin() {
         to={`/me/journal?checkin=${mode}`}
         className={cn(
           'press flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium',
-          done ? 'border-accent/30 bg-accent-soft text-accent' : highlight ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink',
+          done ? 'border-line text-ink-2' : highlight ? 'border-accent/40 bg-accent-soft text-accent' : 'border-line text-ink',
         )}
       >
         {done ? <Check size={16} aria-hidden /> : <IconC size={16} aria-hidden />}

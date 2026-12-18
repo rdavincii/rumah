@@ -72,7 +72,7 @@ export function HabitsPage() {
       {data.archived.length > 0 && (
         <section>
           <button type="button" aria-expanded={showArchived} onClick={() => setShowArchived(s => !s)}
-            className="press flex items-center gap-2 text-sm font-semibold text-ink-2 uppercase tracking-wide min-h-11">
+            className="press flex items-center gap-2 text-sm font-medium text-ink-2 min-h-11">
             <ChevronDown size={16} className={showArchived ? '' : '-rotate-90'} aria-hidden /> Archived ({data.archived.length})
           </button>
           {showArchived && (

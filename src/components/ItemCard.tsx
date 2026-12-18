@@ -97,7 +97,7 @@ export function QuickActions({ item, f, compact }: { item: Item; f?: Forecast; c
             Open new <PackageOpen size={15} />
           </Button>
         )}
-        <Button size={size} variant={low || f.needsRestock ? 'primary' : 'soft'} onClick={() => q.bought(item)}>
+        <Button size={size} variant={low || f.needsRestock ? 'tint' : 'soft'} onClick={() => q.bought(item)}>
           Bought <ShoppingCart size={15} />
         </Button>
       </div>
@@ -111,7 +111,7 @@ export function QuickActions({ item, f, compact }: { item: Item; f?: Forecast; c
       <Button size={size} onClick={() => q.finished(item)} disabled={out}>
         Finished <CheckCheck size={15} />
       </Button>
-      <Button size={size} variant={low ? 'primary' : 'soft'} onClick={() => q.bought(item)}>
+      <Button size={size} variant={low ? 'tint' : 'soft'} onClick={() => q.bought(item)}>
         Bought <ShoppingCart size={15} />
       </Button>
     </div>

@@ -263,20 +263,22 @@ export function SpendingPage() {
 
       <div className="flex flex-col">
       <Slot layout={layout} k="summary">
-      {/* Income / spent / net for the month */}
-      <Card className="mb-3 grid grid-cols-3 divide-x divide-line py-3">
-        <button type="button" onClick={() => (monthIncomeSen ? openTx(selected) : newIncome())} className="flex min-w-0 flex-col justify-start px-3 text-left">
-          <span className="block text-xs text-ink-3">Income</span>
-          <span className="block truncate text-[15px] font-semibold text-ok tabular-nums">{formatRM(net.incomeSen)}</span>
-          {!monthIncomeSen && <span className="block truncate text-[11px] text-accent">+ Add</span>}
+      {/* Income / spent / net for the month, set like the foot of a receipt */}
+      <Card className="mb-3 px-4 py-2">
+        <button type="button" onClick={() => (monthIncomeSen ? openTx(selected) : newIncome())} className="flex min-h-10 w-full items-center justify-between gap-3 text-left">
+          <span className="text-[15px] text-ink-2">Income</span>
+          <span className="flex items-baseline gap-2">
+            {!monthIncomeSen && <span className="text-[13px] text-accent">Add</span>}
+            <span className="text-[15px] font-medium text-ok">{formatRM(net.incomeSen)}</span>
+          </span>
         </button>
-        <button type="button" onClick={() => openTx(selected)} className="flex min-w-0 flex-col justify-start px-3 text-left">
-          <span className="block text-xs text-ink-3">Spent</span>
-          <span className="block truncate text-[15px] font-semibold tabular-nums">{formatRM(net.spentSen)}</span>
+        <button type="button" onClick={() => openTx(selected)} className="flex min-h-10 w-full items-center justify-between gap-3 text-left">
+          <span className="text-[15px] text-ink-2">Spent</span>
+          <span className="text-[15px] font-medium">{formatRM(net.spentSen)}</span>
         </button>
-        <div className="min-w-0 px-3">
-          <span className="block text-xs text-ink-3">Net</span>
-          <span className={cx('block truncate text-[15px] font-semibold tabular-nums', net.netSen >= 0 ? 'text-ok' : 'text-danger')}>
+        <div className="receipt-rule flex min-h-11 items-center justify-between gap-3">
+          <span className="text-[15px] font-medium">Net</span>
+          <span className={cx('text-[17px] font-semibold', net.netSen >= 0 ? 'text-ok' : 'text-danger')}>
             {net.netSen > 0 ? '+' : ''}
             {formatRM(net.netSen)}
           </span>
@@ -295,9 +297,8 @@ export function SpendingPage() {
           </div>
           <div className="text-right text-xs text-ink-3">
             {delta != null && (
-              <p className={delta > 0 ? 'text-warn tabular-nums' : 'text-ok tabular-nums'}>
-                <span aria-hidden="true">{delta > 0 ? '▲' : '▼'}</span>
-                <span className="sr-only">{delta > 0 ? 'Up' : 'Down'}</span> {Math.abs(delta)}% vs {isCurrent ? `same days in ${monthLabel(prevKey)}` : monthLabel(prevKey)}
+              <p className={delta > 0 ? 'text-warn' : 'text-ok'}>
+                {delta > 0 ? '+' : '−'}{Math.abs(delta)}%<span className="text-ink-3"> vs {isCurrent ? `same days in ${monthLabel(prevKey)}` : monthLabel(prevKey)}</span>
               </p>
             )}
             {avgSen > 0 && <p className="mt-0.5 tabular-nums">Avg {formatRM(avgSen)} / month</p>}

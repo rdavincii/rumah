@@ -16,8 +16,8 @@ import { normalizeLayout, TODAY_SECTIONS, useTodayLayout, type TodayKey } from '
 import { toggleHidden } from '@/lib/order';
 import { choreStatus, sortChores } from '@/lib/chores';
 import { monthKey, monthLabel } from '@/lib/dates';
-import { greeting, rm } from '@/lib/format';
-import { TodayCheckin, TodayGame, TodayHabits, TodaySkincare, TodayWater, TodayWorkout, QuickAddAll } from '@/features/me/today';
+import { rm } from '@/lib/format';
+import { TodayMeSummary, TodaySkincare, TodayWater, TodayWorkout, QuickAddAll } from '@/features/me/today';
 import { TodayFoodCard } from '@/pages/food/TodayFoodCard';
 
 export function HomePage() {
@@ -56,7 +56,6 @@ export function HomePage() {
   }, [tables.purchases]);
   const thisMonth = months[months.length - 1]!;
 
-  const firstName = me?.name.split(' ')[0] ?? 'there';
   const [layout, saveLayout] = useTodayLayout(me?.id ?? '');
   const [arranging, setArranging] = useState(false);
   const [view, setView] = useViewMode(VIEW_KEYS.home);
@@ -73,9 +72,7 @@ export function HomePage() {
       </div>
     ),
     quickadd: <QuickAddAll />,
-    checkin: <TodayCheckin />,
-    game: <TodayGame />,
-    habits: <TodayHabits />,
+    me: <TodayMeSummary />,
     food: <TodayFoodCard />,
     skincare: <TodaySkincare />,
     workout: <TodayWorkout />,
@@ -201,13 +198,7 @@ export function HomePage() {
   return (
     <>
       <PageHeader
-        title={
-          <>
-            {greeting()},
-            <br />
-            {firstName}
-          </>
-        }
+        title={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }).replace(/^(\w+) /, '$1, ')}
         main
         sort={<ArrangeButton label="Arrange Today" onClick={() => setArranging(true)} />}
       />

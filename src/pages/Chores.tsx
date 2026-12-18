@@ -112,7 +112,7 @@ export function ChoresPage() {
     if (cs.length + ps.length === 0) return null;
     return (
       <section className="mb-5">
-        <h2 className={`mb-2 px-1 text-xs font-semibold uppercase tracking-wider ${tone ?? 'text-ink-3'}`}>
+        <h2 className={`mb-2 px-1 text-[13px] font-medium ${tone ?? 'text-ink-3'}`}>
           {title} · {cs.length + ps.length}
         </h2>
         <Card>
@@ -309,7 +309,7 @@ export function ChoresPage() {
                 type="button"
                 aria-expanded={showDone}
                 onClick={() => setShowDone((s) => !s)}
-                className="flex min-h-11 items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3"
+                className="flex min-h-11 items-center gap-2 px-1 text-[13px] font-medium text-ink-3"
               >
                 <ChevronDown size={16} className={showDone ? '' : '-rotate-90'} aria-hidden /> Completed · {planGroups.done.length}
               </button>
@@ -417,7 +417,7 @@ export function ChoresPage() {
 function SortBlock<T>({ title, items, getId, getLabel, subtitle, onReorder }: { title: string; items: T[]; getId: (t: T) => string; getLabel: (t: T) => string; subtitle: (t: T) => string; onReorder: (ids: string[]) => void }) {
   return (
     <section>
-      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">{title}</h2>
+      <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">{title}</h2>
       <Card className="bg-muted/40">
         <SortableList
           className="divide-y divide-line"
@@ -436,7 +436,7 @@ function SortBlock<T>({ title, items, getId, getLabel, subtitle, onReorder }: { 
 function ListBlock({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-5">
-      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">{title}</h2>
+      <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">{title}</h2>
       <Card>{children}</Card>
     </section>
   );

@@ -44,7 +44,7 @@ export function Card({ children, className, onClick }: { children: ReactNode; cl
   );
 }
 
-type Variant = 'primary' | 'soft' | 'ghost' | 'danger' | 'outline';
+type Variant = 'primary' | 'tint' | 'soft' | 'ghost' | 'danger' | 'outline';
 
 export function Button({
   variant = 'soft',
@@ -64,6 +64,7 @@ export function Button({
         size === 'md' && 'h-10 px-4 text-sm',
         size === 'lg' && 'h-12 px-5 text-[15px]',
         variant === 'primary' && 'bg-accent text-accent-ink hover:brightness-110',
+        variant === 'tint' && 'bg-accent-soft text-accent hover:brightness-110',
         variant === 'soft' && 'bg-muted text-ink-2 hover:bg-line',
         variant === 'ghost' && 'text-ink-2 hover:bg-muted',
         variant === 'outline' && 'border border-line text-ink-2 hover:bg-muted',
@@ -161,7 +162,7 @@ export function Avatar({ member, size = 28, ring }: { member?: Member; size?: nu
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-2.5 mt-6 flex items-center justify-between">
-      <h2 className="text-[20px] font-bold tracking-tight">{children}</h2>
+      <h2 className="text-[20px] font-semibold tracking-tight">{children}</h2>
       {action}
     </div>
   );

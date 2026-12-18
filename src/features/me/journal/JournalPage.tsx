@@ -209,8 +209,8 @@ function ReflectionsTab() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
-        <Button variant="secondary" icon={<Sun size={18} />} onClick={() => setOpen({ date: today, mode: 'morning' })}>{t?.morning_completed_at ? 'Morning ✓' : 'Morning'}</Button>
-        <Button variant="secondary" icon={<Moon size={18} />} onClick={() => setOpen({ date: today, mode: 'evening' })}>{t?.evening_completed_at ? 'Evening ✓' : 'Evening'}</Button>
+        <Button variant="secondary" icon={<Sun size={18} />} onClick={() => setOpen({ date: today, mode: 'morning' })}>{t?.morning_completed_at ? 'Morning · done' : 'Morning'}</Button>
+        <Button variant="secondary" icon={<Moon size={18} />} onClick={() => setOpen({ date: today, mode: 'evening' })}>{t?.evening_completed_at ? 'Evening · done' : 'Evening'}</Button>
       </div>
       {filled.length === 0 ? (
         <Card><EmptyState icon={<Sun size={22} />} title="No reflections yet">A morning check-in takes about a minute. Evening reflections build a record you can look back on.</EmptyState></Card>

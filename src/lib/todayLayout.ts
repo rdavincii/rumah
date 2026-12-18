@@ -4,9 +4,7 @@ import { useCallback, useState } from 'react';
 export const TODAY_SECTIONS = [
   { key: 'stats', label: 'Expiring / low / chores counts' },
   { key: 'quickadd', label: 'Quick add' },
-  { key: 'checkin', label: 'Check-in' },
-  { key: 'game', label: 'Level & quests' },
-  { key: 'habits', label: 'Habits' },
+  { key: 'me', label: 'Habits, check-in and level (one line)' },
   { key: 'food', label: 'Food today' },
   { key: 'skincare', label: 'Skincare' },
   { key: 'workout', label: 'Workout' },
@@ -29,9 +27,16 @@ const ALL = TODAY_SECTIONS.map((s) => s.key) as TodayKey[];
 export function normalizeLayout(saved: unknown): TodayLayout {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof TodayLayout, unknown>>;
   const isKey = (k: unknown): k is TodayKey => typeof k === 'string' && (ALL as string[]).includes(k);
-  const order = Array.isArray(s.order) ? [...new Set(s.order.filter(isKey))] : [];
+  const raw = Array.isArray(s.order) ? [...(s.order as unknown[])] : [];
+  // Check-in, Level and Habits moved to the Me tab; Today shows one summary line where the first of them was.
+  const OLD_ME = ['checkin', 'game', 'habits'];
+  const firstOld = raw.findIndex((k) => typeof k === 'string' && OLD_ME.includes(k));
+  if (firstOld >= 0 && !raw.includes('me')) raw.splice(firstOld, 0, 'me');
+  const order = [...new Set(raw.filter(isKey))];
   for (const k of ALL) if (!order.includes(k)) order.push(k);
-  const hidden = Array.isArray(s.hidden) ? [...new Set(s.hidden.filter(isKey))] : [];
+  const rawHidden = Array.isArray(s.hidden) ? [...(s.hidden as unknown[])] : [];
+  if (OLD_ME.every((k) => rawHidden.includes(k)) && !rawHidden.includes('me')) rawHidden.push('me');
+  const hidden = [...new Set(rawHidden.filter(isKey))];
   return { order, hidden };
 }
 

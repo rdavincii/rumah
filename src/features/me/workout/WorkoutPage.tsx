@@ -67,7 +67,7 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
       <Card className="p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-2">{formatDate(today, dateFormat, { long: true, year: true })}</p>
+            <p className="text-[13px] font-medium text-ink-2">{formatDate(today, dateFormat, { long: true, year: true })}</p>
             <p className="font-semibold">{data.configured ? goal.label : 'Set your goal'}</p>
           </div>
           {data.configured && <p className="text-right shrink-0 tabular-nums"><span className="tracking-tight text-xl">{data.weekDone}</span><span className="text-sm text-ink-2"> of {plan.days} workouts this week</span></p>}
@@ -91,7 +91,7 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
 
       {inProgress && (
         <Card className="p-4 flex items-center justify-between gap-3 border-accent">
-          <div className="min-w-0"><p className="text-xs font-semibold text-accent uppercase tracking-wide">In progress</p><p className="font-semibold truncate">{inProgress.title}</p>{inProgress.local_date !== today && <p className="text-xs text-ink-2">{formatDate(inProgress.local_date, dateFormat, { year: true })}</p>}</div>
+          <div className="min-w-0"><p className="text-[13px] font-medium text-accent">In progress</p><p className="font-semibold truncate">{inProgress.title}</p>{inProgress.local_date !== today && <p className="text-xs text-ink-2">{formatDate(inProgress.local_date, dateFormat, { year: true })}</p>}</div>
           <Button icon={<Play size={16} />} onClick={() => onOpen(inProgress.id)}>Continue</Button>
         </Card>
       )}

@@ -31,7 +31,7 @@ export function TodayFoodCard() {
         </div>
         <Button
           size="sm"
-          variant="primary"
+          variant="soft"
           onClick={(e) => {
             e.stopPropagation();
             nav('/food');

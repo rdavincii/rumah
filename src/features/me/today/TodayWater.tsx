@@ -54,7 +54,7 @@ export function TodayWater({ data: given }: { data?: HabitData } = {}) {
     return (
       <Card className="p-4 flex items-center justify-between gap-3">
         <div className="min-w-0"><p className="font-semibold flex items-center gap-2"><Droplets size={16} className="text-accent" aria-hidden /> Water</p><p className="text-sm text-ink-2">Log glasses through the day; it ticks itself at 2 L.</p></div>
-        <Button variant="secondary" onClick={() => { createHabit(ctx, { name: 'Drink water', category: 'health', icon: 'droplets', frequency_type: 'daily', target_value: 2, target_unit: 'L' }); toast('Water habit added', { kind: 'success' }); }}>Track water</Button>
+        <Button variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => { createHabit(ctx, { name: 'Drink water', category: 'health', icon: 'droplets', frequency_type: 'daily', target_value: 2, target_unit: 'L' }); toast('Water habit added', { kind: 'success' }); }}>Track water</Button>
       </Card>
     );
   }

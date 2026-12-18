@@ -28,7 +28,7 @@ export function EatLogToggle({ item }: { item: Item }) {
         <span className="block text-xs text-ink-3">Adds it to {me.name}’s food diary.</span>
       </span>
       <span className={cx('relative h-6 w-10 shrink-0 rounded-full transition', on ? 'bg-accent' : 'bg-line')}>
-        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all', on ? 'left-[18px]' : 'left-0.5')} />
+        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 left-0.5', on && 'translate-x-4')} />
       </span>
     </button>
   );

@@ -323,7 +323,7 @@ export function ItemDetailPage() {
           </button>
         )}
       </Card>
-      {item.notes && <p className="mt-4 px-1 text-sm text-ink-2 break-words">📝 {item.notes}</p>}
+      {item.notes && <p className="mt-4 px-1 text-sm text-ink-2 break-words">{item.notes}</p>}
     </>
   );
 }
