@@ -120,7 +120,7 @@ export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common &
   );
 }
 
-export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
+export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common & { initialFile?: File | null }) {
   const { config } = useApp();
   const cfg = remoteConfig();
   const [jobId, setJobId] = useState<string | null>(null);
@@ -168,6 +168,15 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
       setErr((e as Error).message || 'Could not read the photo.');
     }
   }
+
+  // A photo already taken from the round button's long-press menu: read it straight away.
+  const startedWith = useRef<File | null>(null);
+  useEffect(() => {
+    if (!initialFile || startedWith.current === initialFile) return;
+    startedWith.current = initialFile;
+    void run(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   // Sheet still open when the job finishes: carry on straight away.
   useEffect(() => {

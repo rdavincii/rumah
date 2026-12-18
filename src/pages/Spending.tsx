@@ -20,14 +20,17 @@ import type { Op, Purchase } from '@/lib/types';
 import { BillSheet, BillsSection } from './money/Bills';
 import { BreakdownDonut, type Part } from './money/BreakdownDonut';
 import { budgetName, BudgetsSheet, periodWord } from './money/BudgetsSheet';
-import { ExpenseSheet } from './money/ExpenseSheet';
-import { IncomeSheet } from './money/IncomeSheet';
+import { MoneyEntrySheet } from './money/MoneyEntrySheet';
+import { useCatStyle } from './money/catIcons';
 import { entryToSpend, incomeDay, inView, moneyCSV, pct, receiptSyncOps, shiftMonth, sumSen, totalsBy, type CsvRow, type Entry, type View } from './money/model';
 import { PurchaseSheet } from './money/PurchaseSheet';
 import { EntryRow } from './money/rows';
-import { catStyle, TZ, useAllEntries } from './money/shared';
+import { TZ, useAllEntries } from './money/shared';
 import { TransactionsSheet } from './money/TransactionsSheet';
 import { WeekCard } from './money/WeekCard';
+import { MONEY_SECTIONS, MoneyArrangeSheet, type MoneySection } from './money/MoneyArrange';
+import { ArrangeButton, Slot } from '@/components/Arrange';
+import { useSectionLayout } from '@/lib/order';
 
 type Breakdown = 'category' | 'store';
 
@@ -43,6 +46,7 @@ export function SpendingPage() {
   const me = useMe();
   const { openReceipt } = useSheets();
   const memberId = me?.id ?? '';
+  const styleOf = useCatStyle();
   const todayKey = dayKey(Date.now(), TZ);
   const thisMonth = todayKey.slice(0, 7);
   const months = useMemo(() => [5, 4, 3, 2, 1, 0].map((i) => shiftMonth(thisMonth, -i)), [thisMonth]);
@@ -58,6 +62,8 @@ export function SpendingPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [tx, setTx] = useState<{ month: string; filter?: TxFilter; key: number } | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [arrange, setArrange] = useState(false);
+  const [layout, saveLayout] = useSectionLayout<MoneySection>('rumah.layout.money', MONEY_SECTIONS);
 
   const newSpend = useCallback(() => setEditing({ scope: view === 'household' ? 'household' : 'personal' }), [view]);
   const newIncome = useCallback(() => setEditIncome({ scope: view === 'household' ? 'household' : 'personal' }), [view]);
@@ -117,12 +123,12 @@ export function SpendingPage() {
     const map = new Map<string, { label: string; sen: number; color?: string }>();
     for (const e of inMonth) {
       const k = breakdown === 'category' ? e.catKey : e.store || (e.kind === 'purchase' ? 'Unknown shop' : 'No shop');
-      const cur = map.get(k) ?? { label: breakdown === 'category' ? e.catLabel : k, sen: 0, color: breakdown === 'category' ? catStyle(k).color : undefined };
+      const cur = map.get(k) ?? { label: breakdown === 'category' ? e.catLabel : k, sen: 0, color: breakdown === 'category' ? styleOf(k).color : undefined };
       cur.sen += e.sen;
       map.set(k, cur);
     }
     return [...map.entries()].sort((a, b) => b[1].sen - a[1].sen).map(([k, v], i) => ({ key: k, label: v.label, sen: v.sen, color: v.color ?? PALETTE[i % PALETTE.length]! }));
-  }, [inMonth, breakdown]);
+  }, [inMonth, breakdown, styleOf]);
   const byPayment = useMemo(() => totalsBy(inMonth, (e) => e.paymentMethod || 'Not set'), [inMonth]);
 
   // ---- Month vs last month by category ----
@@ -217,11 +223,13 @@ export function SpendingPage() {
       merchant: e.store,
       paymentMethod: e.paymentMethod,
       scope: e.scope,
+      account: e.account,
+      location: e.location,
       sen: e.sen,
     }));
     for (const i of incomes) {
       if (!inView(i, view, memberId) || !incomeDay(i, TZ).startsWith(selected)) continue;
-      rows.push({ type: 'income', ts: Number(i.ts) || 0, item: i.source, category: 'Income', paymentMethod: i.paymentMethod, scope: i.scope, sen: Number(i.amountSen) || 0 });
+      rows.push({ type: 'income', ts: Number(i.ts) || 0, item: i.source, category: 'Income', paymentMethod: i.paymentMethod, scope: i.scope, account: i.account, location: i.location, sen: Number(i.amountSen) || 0 });
     }
     const blob = new Blob([moneyCSV(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -243,6 +251,7 @@ export function SpendingPage() {
         subtitle={monthLabel(selected, true)}
         actions={
           <>
+            <ArrangeButton onClick={() => setArrange(true)} />
             <IconButton label="Download CSV" onClick={exportCSV} disabled={!inMonth.length && !monthIncomeSen}>
               <Download size={20} />
             </IconButton>
@@ -257,6 +266,8 @@ export function SpendingPage() {
         <Segmented aria-label="Whose spending" value={view} onChange={setView} options={[{ value: 'household', label: 'Household' }, { value: 'mine', label: 'Mine' }, { value: 'both', label: 'Both' }]} />
       </div>
 
+      <div className="flex flex-col">
+      <Slot layout={layout} k="summary">
       {/* Income / spent / net for the month */}
       <Card className="mb-3 grid grid-cols-3 divide-x divide-line py-3">
         <button type="button" onClick={() => (monthIncomeSen ? openTx(selected) : newIncome())} className="flex min-w-0 flex-col justify-start px-3 text-left">
@@ -276,9 +287,11 @@ export function SpendingPage() {
           </span>
         </div>
       </Card>
+      </Slot>
 
-      <WeekCard entries={entries} today={todayKey} />
+      <Slot layout={layout} k="week"><WeekCard entries={entries} today={todayKey} /></Slot>
 
+      <Slot layout={layout} k="chart">
       <Card className="mt-3 p-4">
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
@@ -344,7 +357,9 @@ export function SpendingPage() {
           </Button>
         </div>
       </Card>
+      </Slot>
 
+      <Slot layout={layout} k="budgets">
       {/* Budgets */}
       <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => setBudgetsOpen(true)}>{budgets.length ? 'Manage' : 'Set up'}</Button>}>Budgets</SectionTitle>
       {budgets.length === 0 ? (
@@ -376,10 +391,12 @@ export function SpendingPage() {
           ))}
         </div>
       )}
+      </Slot>
 
-      <BillsSection view={view} memberId={memberId} onEdit={setEditBill} />
+      <Slot layout={layout} k="bills"><BillsSection view={view} memberId={memberId} onEdit={setEditBill} /></Slot>
 
       {inMonth.length === 0 ? (
+        <Slot layout={layout} k="breakdown">
         <Card className="mt-4">
           <Empty
             icon={<Wallet size={28} />}
@@ -387,8 +404,10 @@ export function SpendingPage() {
             body={view === 'mine' ? 'Add a spend with the + button or log it from the Food tab, e.g. “teh tarik 2.50”.' : 'Purchases are recorded when you tap Bought or scan a receipt. Add other spends with the + button.'}
           />
         </Card>
+        </Slot>
       ) : (
         <>
+          <Slot layout={layout} k="compare">
           {compare.length > 0 && prevTotal > 0 && (
             <>
               <SectionTitle>Compared with {monthLabel(prevKey)}</SectionTitle>
@@ -410,7 +429,9 @@ export function SpendingPage() {
               {isCurrent && <p className="mt-1 px-1 text-[11px] text-ink-3">Last month counted up to the same day.</p>}
             </>
           )}
+          </Slot>
 
+          <Slot layout={layout} k="breakdown">
           <SectionTitle>Breakdown</SectionTitle>
           <div className="mb-3">
             <Segmented aria-label="Breakdown" value={breakdown} onChange={setBreakdown} options={[{ value: 'category', label: 'By category' }, { value: 'store', label: 'By shop' }]} />
@@ -424,7 +445,9 @@ export function SpendingPage() {
               else openTx(selected, p.key === 'Unknown shop' || p.key === 'No shop' ? undefined : { stores: [p.key] });
             }}
           />
+          </Slot>
 
+          <Slot layout={layout} k="payment">
           {byPayment.length > 0 && !(byPayment.length === 1 && byPayment[0]?.key === 'Not set') && (
             <>
               <SectionTitle>By payment method</SectionTitle>
@@ -445,14 +468,18 @@ export function SpendingPage() {
               </Card>
             </>
           )}
+          </Slot>
 
+          <Slot layout={layout} k="biggest">
           <SectionTitle>Biggest spends</SectionTitle>
           <Card className="divide-y divide-line overflow-hidden">
             {largest.map((e) => (
               <EntryRow key={e.kind + e.id} e={e} onEdit={onEdit} onDelete={onDelete} />
             ))}
           </Card>
+          </Slot>
 
+          <Slot layout={layout} k="topitems">
           {topItems.length > 1 && (
             <>
               <SectionTitle>Top items</SectionTitle>
@@ -466,7 +493,9 @@ export function SpendingPage() {
               </Card>
             </>
           )}
+          </Slot>
 
+          <Slot layout={layout} k="allspends">
           <SectionTitle
             action={
               <Button size="sm" variant="ghost" onClick={() => openTx(selected)}>
@@ -487,9 +516,11 @@ export function SpendingPage() {
               {showAll ? 'Show fewer' : `Show all (${inMonth.length})`}
             </Button>
           )}
+          </Slot>
         </>
       )}
 
+      <Slot layout={layout} k="wasted">
       {showHousehold && waste.list.length > 0 && (
         <>
           <SectionTitle>Wasted</SectionTitle>
@@ -508,7 +539,9 @@ export function SpendingPage() {
           </Card>
         </>
       )}
+      </Slot>
 
+      <Slot layout={layout} k="receipts">
       {showHousehold && receipts.length > 0 && (
         <>
           <SectionTitle>Receipts</SectionTitle>
@@ -526,6 +559,10 @@ export function SpendingPage() {
           </Card>
         </>
       )}
+      </Slot>
+      </div>
+
+      {arrange && <MoneyArrangeSheet layout={layout} saveLayout={saveLayout} onClose={() => setArrange(false)} />}
 
       {tx && (
         <TransactionsSheet
@@ -570,9 +607,9 @@ export function SpendingPage() {
         </div>
       </Sheet>
 
-      {editing && <ExpenseSheet initial={editing} memberId={memberId} onClose={() => setEditing(null)} />}
+      {editing && <MoneyEntrySheet expense={editing} memberId={memberId} onClose={() => setEditing(null)} />}
       {editPurchase && <PurchaseSheet purchase={editPurchase} onClose={() => setEditPurchase(null)} />}
-      {editIncome && <IncomeSheet initial={editIncome} memberId={memberId} onClose={() => setEditIncome(null)} />}
+      {editIncome && <MoneyEntrySheet income={editIncome} memberId={memberId} onClose={() => setEditIncome(null)} />}
       {editBill && <BillSheet initial={editBill} memberId={memberId} onClose={() => setEditBill(null)} />}
       {budgetsOpen && <BudgetsSheet memberId={memberId} onClose={() => setBudgetsOpen(false)} />}
     </>

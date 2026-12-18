@@ -11,6 +11,7 @@ import { newId, normalizeTables, tablesToOps } from '@/lib/ops';
 import { buildSampleData, memberColor, sampleDataOps } from '@/lib/seed';
 import type { Tables } from '@/lib/types';
 import { ImportOldApps } from '@/components/ImportOldApps';
+import { TabOrderSheet } from '@/components/TabOrderSheet';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -30,6 +31,7 @@ export function SettingsPage() {
   const me = useMe();
   const [theme, setTheme] = useState<Theme>(getTheme());
   const [connect, setConnect] = useState(false);
+  const [tabOrder, setTabOrder] = useState(false);
   const [edit, setEdit] = useState<{ kind: 'member' | 'location'; id?: string; name: string } | null>(null);
 
   useEffect(() => {
@@ -147,6 +149,16 @@ export function SettingsPage() {
           { value: 'system', label: 'Auto' },
         ]}
       />
+      <Card className="mt-3">
+        <button type="button" onClick={() => setTabOrder(true)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted">
+          <span className="min-w-0">
+            <span className="block font-medium">Tab bar order</span>
+            <span className="block text-xs text-ink-3">Drag to reorder. You can also long-press a tab.</span>
+          </span>
+          <ChevronRight size={18} className="text-ink-3" />
+        </button>
+      </Card>
+      {tabOrder && <TabOrderSheet onClose={() => setTabOrder(false)} />}
 
       <SectionTitle
         action={

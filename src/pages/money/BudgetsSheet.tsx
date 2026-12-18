@@ -4,7 +4,8 @@ import { commit, useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Field, Input, Segmented, Select, Sheet } from '@/components/ui';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
-import { EXPENSE_CATEGORIES, type Budget, type BudgetPeriod } from '@/lib/food/types';
+import { type Budget, type BudgetPeriod } from '@/lib/food/types';
+import { useExpenseCategories } from '@/lib/categoryOrder';
 import { newId } from '@/lib/ops';
 
 export const periodWord = (p: BudgetPeriod) => (p === 'daily' ? 'today' : p === 'weekly' ? 'this week' : 'this month');
@@ -52,6 +53,7 @@ function BudgetEditor({ initial, memberId, onDone }: { initial: Partial<Budget>;
   const [period, setPeriod] = useState<BudgetPeriod>(initial.period ?? 'monthly');
   const [limit, setLimit] = useState(initial.limitSen ? senToInput(initial.limitSen) : '');
   const [err, setErr] = useState<string | null>(null);
+  const expenseCats = useExpenseCategories().list;
 
   function save() {
     const sen = parseToSen(limit);
@@ -95,7 +97,7 @@ function BudgetEditor({ initial, memberId, onDone }: { initial: Partial<Budget>;
       <Field label="Category" hint={who === 'household' ? 'Grocery purchases count as Groceries.' : undefined}>
         <Select value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Everything</option>
-          {EXPENSE_CATEGORIES.map((c) => (
+          {expenseCats.map((c) => (
             <option key={c}>{c}</option>
           ))}
         </Select>

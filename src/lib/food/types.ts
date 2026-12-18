@@ -1,5 +1,6 @@
 // Food & money rows (ported from Daywell). Each table is a tab in the household
 // Google Sheet. Money is stored in integer sen (RM 1.00 = 100) to avoid float drift.
+import type { MoneyPrefs } from '../moneyForm';
 
 export const EXPENSE_CATEGORIES = [
   'Food & Drinks',
@@ -50,6 +51,10 @@ export interface Expense {
   receiptId?: string;
   /** How it was paid, e.g. "Cash", "Debit card", "TNG eWallet". */
   paymentMethod?: string;
+  /** Which account it came out of, e.g. "Maybank", "TnG". */
+  account?: string;
+  /** Where it was spent (typed or from GPS). */
+  location?: string;
 }
 
 export interface Meal {
@@ -166,4 +171,6 @@ export interface FoodProfile {
   aiEnabled?: boolean;
   /** Save scanned meal photos (default on). */
   keepMealPhotos?: boolean;
+  /** Money lists (custom categories, payment methods, accounts), JSON. See lib/moneyForm. */
+  moneyPrefs?: MoneyPrefs;
 }

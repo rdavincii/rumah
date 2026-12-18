@@ -52,6 +52,8 @@ export function fromExpense(e: Expense, tz: string): Entry {
     catLabel: cat,
     store: e.merchant || undefined,
     paymentMethod: e.paymentMethod || undefined,
+    account: e.account || undefined,
+    location: e.location || undefined,
     scope: e.scope === 'household' ? 'household' : 'personal',
     memberId: e.memberId,
   };
@@ -73,6 +75,7 @@ export function fromPurchase(p: Purchase, tz: string): Entry | null {
     catLabel: info.label,
     store: p.store || undefined,
     paymentMethod: p.paymentMethod || undefined,
+    account: p.account || undefined,
     scope: 'household',
     memberId: p.memberId,
     receiptId: p.receiptId || undefined,
@@ -222,6 +225,8 @@ export interface CsvRow {
   merchant?: string;
   paymentMethod?: string;
   scope?: string;
+  account?: string;
+  location?: string;
   sen: number;
 }
 
@@ -230,10 +235,10 @@ export function moneyCSV(rows: CsvRow[]): string {
     const s = v === undefined ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const out = ['type,iso_time,item,category,merchant,payment_method,scope,amount_rm'];
+  const out = ['type,iso_time,item,category,merchant,payment_method,scope,amount_rm,account,location'];
   for (const r of [...rows].sort((a, b) => a.ts - b.ts)) {
     const amount = ((r.type === 'income' ? r.sen : -r.sen) / 100).toFixed(2);
-    out.push([r.type, new Date(r.ts).toISOString(), r.item, r.category, r.merchant ?? '', r.paymentMethod ?? '', r.scope ?? '', amount].map(esc).join(','));
+    out.push([r.type, new Date(r.ts).toISOString(), r.item, r.category, r.merchant ?? '', r.paymentMethod ?? '', r.scope ?? '', amount, r.account ?? '', r.location ?? ''].map(esc).join(','));
   }
   return out.join('\n');
 }

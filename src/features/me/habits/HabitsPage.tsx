@@ -8,7 +8,9 @@ import { HabitRow } from './HabitRow';
 import { HabitForm, categoryLabel } from './HabitForm';
 import { StarterPicker } from './StarterPicker';
 import { Garden } from './Garden';
-import { restoreHabit } from '@/lib/me/actions';
+import { reorderHabits, restoreHabit } from '@/lib/me/actions';
+import { SortToggle } from '@/components/Arrange';
+import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 import { useSettings } from '@/lib/me/data';
 import { Icon } from '@/features/me/ui/Icon';
 import { toast } from '@/lib/me/toast';
@@ -21,13 +23,14 @@ export function HabitsPage() {
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<string>('all');
   const [showArchived, setShowArchived] = useState(false);
+  const [sorting, setSorting] = useState(false);
 
   const cats = useMemo(() => [...new Set(data.active.map(h => h.category))], [data.active]);
   const shown = filter === 'all' ? data.active : data.active.filter(h => h.category === filter);
 
   return (
     <div className="space-y-5">
-      <MeHeader title="Habits" actions={<Button size="sm" icon={<Plus size={16} />} onClick={() => setAdding(true)}>Add</Button>} />
+      <MeHeader title="Habits" actions={<div className="flex items-center gap-2">{data.active.length > 1 && <SortToggle on={sorting} onChange={setSorting} />}<Button size="sm" icon={<Plus size={16} />} onClick={() => setAdding(true)}>Add</Button></div>} />
 
       {data.active.length === 0 && data.archived.length === 0 ? (
         <div className="space-y-4">
@@ -43,7 +46,24 @@ export function HabitsPage() {
               {cats.map(c => <Chip key={c} selected={filter === c} onClick={() => setFilter(c)}>{categoryLabel(c)}</Chip>)}
             </div>
           )}
-          {shown.length === 0 ? <p className="text-ink-2 text-center py-6">No active habits in this category.</p> : (
+          {sorting && data.active.length > 1 ? (
+            <section className="space-y-2">
+              <p className="px-1 text-sm text-ink-2">Drag the handles to reorder your habits. The order syncs to your other devices.</p>
+              <div className="rounded-2xl bg-muted/40">
+                <SortableList
+                  className="divide-y divide-line"
+                  itemClassName={SORT_ITEM}
+                  items={data.active}
+                  getId={(h) => h.id}
+                  getLabel={(h) => h.name}
+                  onReorder={(ids) => reorderHabits(ctx, ids)}
+                  renderItem={(h, { handle }) => (
+                    <SortRow leading={<span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Icon name={h.icon} size={18} /></span>} title={h.name} subtitle={categoryLabel(h.category)} handle={handle} />
+                  )}
+                />
+              </div>
+            </section>
+          ) : shown.length === 0 ? <p className="text-ink-2 text-center py-6">No active habits in this category.</p> : (
             <ul className="space-y-2.5 dm-stagger">{shown.map(h => <HabitRow key={h.id} habit={h} map={data.mapFor(h.id)} showDots />)}</ul>
           )}
         </>

@@ -1,16 +1,17 @@
 import { memo } from 'react';
-import { Pencil, Trash2, TrendingUp } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { SwipeRow } from '@/components/SwipeRow';
 import { Badge } from '@/components/ui';
 import { formatDate } from '@/lib/dates';
 import { formatRM } from '@/lib/food/money';
 import type { Income } from '@/lib/money';
 import type { Entry } from './model';
-import { catStyle } from './shared';
+import { useCatStyle } from './catIcons';
+import type { EntryKind } from '@/lib/moneyForm';
 
-/** Category icon in a tinted circle. */
-export function CatIcon({ catKey, size = 34 }: { catKey: string; size?: number }) {
-  const { icon: Icon, color } = catStyle(catKey);
+/** Category icon in a tinted circle (uses the member's custom icons). */
+export function CatIcon({ catKey, size = 34, kind = 'expense' }: { catKey: string; size?: number; kind?: EntryKind }) {
+  const { icon: Icon, color } = useCatStyle()(catKey, kind);
   return (
     <span
       aria-hidden="true"
@@ -34,7 +35,7 @@ export const EntryRow = memo(function EntryRow({
   onDelete: (e: Entry) => void;
   showDate?: boolean;
 }) {
-  const meta = [showDate ? formatDate(e.day) : null, e.store || (e.kind === 'purchase' ? 'Groceries' : null), e.paymentMethod].filter(Boolean).join(' · ');
+  const meta = [showDate ? formatDate(e.day) : null, e.store || (e.kind === 'purchase' ? 'Groceries' : null), e.paymentMethod, e.account, e.location].filter(Boolean).join(' · ');
   return (
     <SwipeRow
       right={{ label: 'Edit', icon: <Pencil size={18} />, className: 'bg-accent text-accent-ink', onTrigger: () => onEdit(e) }}
@@ -64,16 +65,14 @@ export const IncomeRow = memo(function IncomeRow({
   onEdit: (i: Income) => void;
   onDelete: (i: Income) => void;
 }) {
-  const meta = [day ? formatDate(day) : null, i.paymentMethod, i.scope === 'household' ? 'Household' : null].filter(Boolean).join(' · ');
+  const meta = [day ? formatDate(day) : null, i.paymentMethod, i.account, i.location, i.scope === 'household' ? 'Household' : null].filter(Boolean).join(' · ');
   return (
     <SwipeRow
       right={{ label: 'Edit', icon: <Pencil size={18} />, className: 'bg-accent text-accent-ink', onTrigger: () => onEdit(i) }}
       left={{ label: 'Delete', icon: <Trash2 size={18} />, className: 'bg-danger text-white', onTrigger: () => onDelete(i) }}
     >
       <button type="button" onClick={() => onEdit(i)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm active:bg-muted">
-        <span aria-hidden="true" className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-ok-soft text-ok">
-          <TrendingUp size={17} />
-        </span>
+        <CatIcon catKey={i.source || 'Other'} kind="income" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{i.source || 'Income'}</p>
           {(meta || i.notes) && <p className="truncate text-xs text-ink-3">{meta || i.notes}</p>}

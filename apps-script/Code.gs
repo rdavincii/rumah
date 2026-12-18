@@ -50,16 +50,16 @@ var HEADERS = {
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
     'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName', 'routineDays'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
-  purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod'],
+  purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod', 'account'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
   shopping: ['id', 'itemId', 'text', 'qty', 'store', 'addedBy', 'checked', 'createdAt'],
   chores: ['id', 'name', 'area', 'frequencyDays', 'assigneeId', 'rotate', 'lastDone', 'nextDue', 'notes', 'archived'],
   choreLog: ['id', 'choreId', 'memberId', 'at'],
   expenses: ['id', 'ts', 'item', 'merchant', 'category', 'amountSen', 'currency', 'scope', 'memberId', 'notes', 'source',
-    'transcript', 'receiptId', 'paymentMethod'],
+    'transcript', 'receiptId', 'paymentMethod', 'account', 'location'],
   bills: ['id', 'name', 'amountSen', 'category', 'merchant', 'paymentMethod', 'frequency', 'nextDue', 'lastPaid', 'dueDay', 'active',
     'scope', 'memberId', 'notes', 'createdAt'],
-  incomes: ['id', 'ts', 'source', 'amountSen', 'paymentMethod', 'scope', 'memberId', 'notes'],
+  incomes: ['id', 'ts', 'source', 'amountSen', 'paymentMethod', 'scope', 'memberId', 'notes', 'account', 'location'],
   meals: ['id', 'memberId', 'ts', 'mealType', 'foodName', 'servingLabel', 'quantity', 'unit', 'portion', 'kcal', 'proteinG',
     'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript', 'components', 'photoUrl'],
   weights: ['id', 'memberId', 'ts', 'weightKg'],
@@ -67,7 +67,7 @@ var HEADERS = {
     'drink', 'note', 'source', 'servingG', 'pieceG', 'mine', 'ingredients', 'barcode'],
   budgets: ['id', 'memberId', 'category', 'period', 'limitSen'],
   foodProfiles: ['id', 'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg',
-    'targetWeightDate', 'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang', 'aiEnabled', 'keepMealPhotos'],
+    'targetWeightDate', 'weightGoal', 'age', 'heightCm', 'gender', 'activityLevel', 'voiceLang', 'aiEnabled', 'keepMealPhotos', 'moneyPrefs'],
   profiles: ['id', 'display_name', 'tz_mode', 'timezone', 'week_start', 'theme', 'date_format', 'time_format',
     'gamification_enabled', 'weekly_goal_days', 'reminders', 'prompts', 'onboarding', 'journal_lock', 'created_at', 'updated_at', 'deleted_at', 'version'],
   habits: ['id', 'user_id', 'name', 'description', 'category', 'icon', 'color', 'frequency_type', 'weekdays', 'weekly_target',
@@ -148,6 +148,8 @@ function doPost(e) {
         return json_({ ok: true, receipt: parseReceipt_(body.image, body.mimeType) });
       case 'identifyProduct':
         return json_({ ok: true, product: identifyProduct_(body.image, body.mimeType) });
+      case 'transcribe':
+        return json_(Object.assign({ ok: true }, transcribe_(body.audio, body.mimeType, body.prompt)));
       case 'uploadPhoto':
         return json_(Object.assign({ ok: true }, uploadPhoto_(body.image, body.mimeType, body.name)));
       case 'getNotify':
@@ -786,6 +788,72 @@ function coerceToSchema_(v, s) {
     return v;
   }
   return v;
+}
+
+// ---------------------------------------------------------------- Voice (Groq Whisper)
+
+var WHISPER_PROMPT = 'Malaysian food log in English and Malay (Manglish). nasi lemak, roti canai, teh tarik, ' +
+  'mee goreng, nasi goreng, ayam goreng, kuey teow, char kuey teow, milo ais, kopi o, teh o ais limau, ' +
+  'satu, dua, tiga, pinggan, gelas, mangkuk, kurang manis, tak nak gula, RM5, ringgit, sen.';
+var WHISPER_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Speech to text with Groq Whisper (free tier). audioBase64 is the raw clip; returns { text, model }. */
+function transcribe_(audioBase64, mimeType, extraPrompt) {
+  var key = prop_('GROQ_API_KEY');
+  if (!key) throw new Error('GROQ_API_KEY is not set in Script Properties.');
+  if (!audioBase64) throw new Error('transcribe needs audio.');
+  var bytes = Utilities.base64Decode(String(audioBase64).replace(/^data:[^,]*,/, ''));
+  if (!bytes.length) throw new Error('The recording was empty.');
+  if (bytes.length > WHISPER_MAX_BYTES) throw new Error('The recording is too long. Keep it under a minute.');
+  var mime = String(mimeType || 'audio/mp4').split(';')[0].trim().toLowerCase();
+  var ext = /webm/.test(mime) ? 'webm' : /ogg|opus/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /mpeg|mp3/.test(mime) ? 'mp3' : 'm4a';
+  var prompt = (WHISPER_PROMPT + (extraPrompt ? ' ' + String(extraPrompt) : '')).slice(0, 800);
+  var models = [];
+  [prop_('GROQ_WHISPER_MODEL'), 'whisper-large-v3', 'whisper-large-v3-turbo'].forEach(function (m) {
+    if (m && models.indexOf(m) < 0) models.push(m);
+  });
+  var lastError = 'Transcription failed.';
+  for (var i = 0; i < models.length; i++) {
+    // Mixed Malay/English: let Whisper detect the language; only force Malay if it heard nothing.
+    var langs = [null, 'ms'];
+    for (var j = 0; j < langs.length; j++) {
+      var payload = {
+        file: Utilities.newBlob(bytes, mime, 'audio.' + ext),
+        model: models[i],
+        response_format: 'json',
+        temperature: '0',
+        prompt: prompt,
+      };
+      if (langs[j]) payload.language = langs[j];
+      var res;
+      try {
+        res = UrlFetchApp.fetch(GROQ_URL + '/audio/transcriptions', {
+          method: 'post',
+          headers: { Authorization: 'Bearer ' + key },
+          payload: payload, // contains a blob, so this is sent as multipart/form-data
+          muteHttpExceptions: true,
+        });
+      } catch (e) {
+        lastError = String((e && e.message) || e);
+        break;
+      }
+      var code = res.getResponseCode();
+      var body = res.getContentText();
+      if (code === 200) {
+        var text = '';
+        try { text = String(JSON.parse(body).text || '').trim(); } catch (e) { text = ''; }
+        if (text) return { text: text, model: models[i], language: langs[j] || 'auto' };
+        lastError = 'Whisper heard nothing.';
+        if (j === langs.length - 1) return { text: '', model: models[i], language: langs[j] };
+        continue; // retry once with the language forced
+      }
+      lastError = 'Groq Whisper ' + code + ': ' + body.slice(0, 300);
+      if (code === 401 || code === 403) throw new Error('Groq key was rejected. Check GROQ_API_KEY. (' + lastError + ')');
+      if (code === 400 && !/model/i.test(body)) throw new Error(lastError);
+      break; // 404 / 429 / 5xx: try the next model
+    }
+  }
+  throw new Error(lastError);
 }
 
 /** Run from the editor to check the free Groq backup works and which model it uses. */

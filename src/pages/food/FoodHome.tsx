@@ -1,7 +1,7 @@
 // Food home: today's calories, meals by type, quick log (type / voice), add by search, barcode or photo.
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, Camera, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, MicOff, ScanBarcode, Search, SendHorizontal, Settings2, UtensilsCrossed } from 'lucide-react';
+import { BookOpen, Camera, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, ScanBarcode, Search, SendHorizontal, Settings2, UtensilsCrossed } from 'lucide-react';
 import { PageHeader } from '@/components/Layout';
 import { Badge, Button, Card, Chip, Empty, IconButton, ProgressBar, SectionTitle, cx } from '@/components/ui';
 import { MEAL_TYPES } from '@/lib/food/model';
@@ -15,11 +15,30 @@ import { MealSheet } from './MealSheet';
 import { ConfidenceBadge, ReviewSheet, type ReviewState } from './ReviewSheet';
 import { TZ, useFood } from './useFood';
 import { burnedKcalFrom } from '@/lib/me/burned';
-import { useVoice } from './useVoice';
+import { useHoldToTalk } from './useHoldToTalk';
+import { RecordingOverlay, VoiceSheet } from './VoiceLog';
+import { takeFabPhoto } from './fabPhoto';
+import { remoteConfig } from '@/app/state';
+import { whisperHint } from '@/lib/voice';
 import { setPendingReview, usePendingReview } from './pendingReview';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
+import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
+import { toggleHidden, useSectionLayout } from '@/lib/order';
 
 type Adder = 'search' | 'barcode' | 'photo' | null;
+
+// Sections people can reorder / hide from the Arrange sheet (saved per device + member).
+const FOOD_SECTIONS = ['calories', 'quicklog', 'meals', 'tips', 'trend', 'weight', 'history'] as const;
+type FoodSection = (typeof FOOD_SECTIONS)[number];
+const FOOD_SECTION_LABELS: Record<FoodSection, string> = {
+  calories: 'Calories today',
+  quicklog: 'Quick log',
+  meals: 'Meals',
+  tips: 'Tips',
+  trend: 'Calorie trend',
+  weight: 'Weight',
+  history: 'History',
+};
 
 export function FoodHome() {
   const nav = useNavigate();
@@ -30,14 +49,29 @@ export function FoodHome() {
   const [adder, setAdder] = useState<Adder>(null);
   const [editing, setEditing] = useState<Meal | null>(null);
   const [historyDays, setHistoryDays] = useState(7);
+  const [voiceMode, setVoiceMode] = useState<'voice' | 'type' | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [arrange, setArrange] = useState(false);
+  const [layout, saveLayout] = useSectionLayout<FoodSection>(`rumah.layout.food.${memberId}`, FOOD_SECTIONS);
   // A photo scan that finished in the background: show it here.
   const pending = usePendingReview();
-  // The round camera button (Layout) opens the scanner via ?scan=1.
+  // The round camera button (Layout) opens the scanner via ?scan=1; its long-press menu uses ?add=…
   const [params, setParams] = useSearchParams();
   useEffect(() => {
-    if (params.get('scan') !== '1') return;
-    setAdder('photo');
+    const add = params.get('scan') === '1' ? 'scan' : params.get('add');
+    if (!add) return;
     setParams({}, { replace: true });
+    if (add === 'scan' || add === 'photo') {
+      setPhotoFile(add === 'photo' ? takeFabPhoto() : null);
+      setVoiceMode(null);
+      setAdder('photo');
+    } else if (add === 'barcode') {
+      setVoiceMode(null);
+      setAdder('barcode');
+    } else if (add === 'voice' || add === 'type') {
+      setAdder(null);
+      setVoiceMode(add);
+    }
   }, [params, setParams]);
   useEffect(() => {
     if (!pending) return;
@@ -46,10 +80,19 @@ export function FoodHome() {
     setPendingReview(null);
   }, [pending]);
 
-  const voice = useVoice(profile?.voiceLang ?? 'en-MY', (t, final) => {
-    setText(t);
-    if (final) submit(t, 'voice');
+  // Hold-to-talk: live words while holding, Whisper on release, then edit and Log (never auto-logs).
+  const hint = useMemo(() => whisperHint(myFoods.map((f) => f.name)), [myFoods]);
+  const voice = useHoldToTalk({
+    lang: profile?.voiceLang,
+    cfg: remoteConfig(),
+    hint,
+    onFinish: () => setVoiceMode((m) => m ?? 'voice'),
   });
+  function logVoice(t: string) {
+    setVoiceMode(null);
+    voice.reset();
+    submit(t, 'voice');
+  }
 
   function submit(raw = text, source: 'text' | 'voice' = 'text') {
     const t = raw.trim();
@@ -97,6 +140,7 @@ export function FoodHome() {
             <IconButton label="Recipes and my foods" onClick={() => nav('/food/library')}>
               <BookOpen size={20} />
             </IconButton>
+            <ArrangeButton onClick={() => setArrange(true)} />
             <IconButton label="Food settings" onClick={() => nav('/food/settings')}>
               <Settings2 size={20} />
             </IconButton>
@@ -120,6 +164,8 @@ export function FoodHome() {
         </IconButton>
       </div>
 
+      <div className="flex flex-col">
+      <Slot layout={layout} k="calories">
       {/* Calories */}
       <Card className="p-4">
         <div className="flex items-center gap-4">
@@ -151,7 +197,9 @@ export function FoodHome() {
           {n.mealsWithoutKcal > 0 && <Badge tone="warn">{n.mealsWithoutKcal} without calories</Badge>}
         </div>
       </Card>
+      </Slot>
 
+      <Slot layout={layout} k="quicklog">
       {/* Quick log */}
       <Card className="mt-3 p-3">
         <div className="flex items-center gap-2">
@@ -159,7 +207,7 @@ export function FoodHome() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
-            placeholder={voice.listening ? 'Listening…' : 'e.g. nasi lemak rm5 and teh tarik 2.50…'}
+            placeholder="e.g. nasi lemak rm5 and teh tarik 2.50…"
             className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-base outline-none placeholder:text-ink-3 focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
             aria-label="Quick log"
             name="quick-log"
@@ -167,22 +215,30 @@ export function FoodHome() {
             enterKeyHint="send"
           />
           {voice.supported && (
-            <IconButton
-              label={voice.listening ? 'Stop listening' : 'Speak'}
-              onClick={() => (voice.listening ? voice.stop() : voice.start())}
-              className={cx(voice.listening && 'bg-danger/15 text-danger animate-pulse')}
+            <button
+              type="button"
+              {...voice.bind}
+              aria-label="Hold to talk"
+              title="Hold to talk"
+              className={cx(
+                'relative inline-flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full text-ink-2 transition-transform hover:bg-muted [-webkit-touch-callout:none]',
+                voice.phase === 'recording' && !voiceMode && (voice.cancelArmed ? 'bg-danger text-white' : 'scale-110 bg-accent text-accent-ink'),
+              )}
             >
-              {voice.listening ? <MicOff size={20} /> : <Mic size={20} />}
-            </IconButton>
+              {voice.phase === 'recording' && !voiceMode && !voice.cancelArmed && (
+                <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-accent/40 motion-reduce:animate-none" />
+              )}
+              <Mic size={20} className="relative" />
+            </button>
           )}
           <IconButton label="Log it" onClick={() => submit()} disabled={!text.trim()} className="text-accent">
             <SendHorizontal size={20} />
           </IconButton>
         </div>
-        {voice.listening && <p role="status" className="sr-only">Listening…</p>}
-        {voice.error && <p role="alert" className="mt-2 text-xs text-warn">{voice.error}</p>}
+        {voice.hint && !voiceMode && <p role="status" className="mt-2 text-xs font-medium text-accent">{voice.hint} — press and hold the mic while you speak.</p>}
+        {voice.error && !voiceMode && <p role="alert" className="mt-2 text-xs text-warn">{voice.error}</p>}
         <p className="mt-2 text-xs text-ink-3">
-          Type or say what you ate or bought, in English or Malay. Prices become spends.
+          Type, or hold the mic and say what you ate or bought, in English or Malay. Prices become spends.
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <Button variant="soft" onClick={() => setAdder('search')}>
@@ -205,7 +261,9 @@ export function FoodHome() {
           </div>
         )}
       </Card>
+      </Slot>
 
+      <Slot layout={layout} k="meals">
       {/* Meals for the day */}
       <SectionTitle>Meals</SectionTitle>
       {dayMeals.length === 0 ? (
@@ -233,7 +291,9 @@ export function FoodHome() {
           })}
         </div>
       )}
+      </Slot>
 
+      <Slot layout={layout} k="tips">
       {tips.length > 0 && (
         <Card className="mt-3 space-y-1.5 p-4">
           {tips.map((t, i) => (
@@ -243,13 +303,19 @@ export function FoodHome() {
           ))}
         </Card>
       )}
+      </Slot>
 
+      <Slot layout={layout} k="trend">
       <SectionTitle>Calories</SectionTitle>
       <CalorieTrend meals={meals} todayKey={todayKey} target={targets.kcal} />
+      </Slot>
 
+      <Slot layout={layout} k="weight">
       <SectionTitle>Weight</SectionTitle>
       <WeightCard weights={weights} memberId={memberId} profile={profile} />
+      </Slot>
 
+      <Slot layout={layout} k="history">
       <SectionTitle>History</SectionTitle>
       {history.length === 0 ? (
         <Card>
@@ -277,11 +343,35 @@ export function FoodHome() {
           Show older days
         </Button>
       )}
+      </Slot>
+      </div>
+
+      {arrange && (
+        <ArrangeSheet
+          title="Arrange Food"
+          entries={FOOD_SECTIONS.map((k) => ({ key: k, label: FOOD_SECTION_LABELS[k] }))}
+          order={layout.order}
+          hidden={layout.hidden}
+          onReorder={(ids) => saveLayout((l) => ({ ...l, order: ids as FoodSection[] }))}
+          onToggle={(k) => saveLayout((l) => toggleHidden(l, k as FoodSection))}
+          onReset={() => saveLayout(() => ({ order: [...FOOD_SECTIONS], hidden: [] }))}
+          onClose={() => setArrange(false)}
+        />
+      )}
 
       {review && <ReviewSheet state={review} memberId={memberId} myFoods={myFoods} foodRows={foodRows} onClose={() => setReview(null)} />}
       {adder === 'search' && <SearchSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} />}
       {adder === 'barcode' && <BarcodeSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} memberId={memberId} foodRows={foodRows} />}
-      {adder === 'photo' && <PhotoSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} />}
+      {adder === 'photo' && <PhotoSheet onClose={() => { setAdder(null); setPhotoFile(null); }} onReview={openReview} myFoods={myFoods} initialFile={photoFile} />}
+      {voiceMode && (
+        <VoiceSheet
+          voice={voice}
+          mode={voiceMode}
+          onClose={() => { setVoiceMode(null); voice.reset(); }}
+          onLog={logVoice}
+        />
+      )}
+      {!voiceMode && <RecordingOverlay voice={voice} />}
       {editing && <MealSheet meal={editing} onClose={() => setEditing(null)} />}
     </>
   );

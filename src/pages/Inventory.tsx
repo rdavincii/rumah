@@ -9,7 +9,10 @@ import { ItemDetailsList, ItemGrid } from '@/components/ItemViews';
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
 import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
-import { CATEGORIES, categoryInfo } from '@/lib/categories';
+import { categoryInfo } from '@/lib/categories';
+import { useInventoryCategories } from '@/lib/categoryOrder';
+import { applyOrder, useListOrder } from '@/lib/order';
+import { ArrangeButton, ArrangeSheet } from '@/components/Arrange';
 import { routineDays } from '@/lib/predict';
 
 type Filter = 'all' | 'low' | 'expiring' | string;
@@ -28,6 +31,10 @@ export function InventoryPage() {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Group>('category');
   const [view, setView] = useViewMode(VIEW_KEYS.inventory);
+  const catOrder = useInventoryCategories();
+  const locOrder = useListOrder('inventoryLocations');
+  const ownerOrder = useListOrder('inventoryOwners');
+  const [sortGroups, setSortGroups] = useState(false);
 
   const setFilter = (f: Filter) => {
     const next = new URLSearchParams(params);
@@ -38,8 +45,8 @@ export function InventoryPage() {
 
   const usedCategories = useMemo(() => {
     const s = new Set(forecasts.map((x) => x.item.category));
-    return CATEGORIES.filter((c) => s.has(c.id));
-  }, [forecasts]);
+    return catOrder.list.filter((c) => s.has(c.id));
+  }, [forecasts, catOrder.list]);
 
   const [owner, setOwner] = useState<string>('');
   const [routine, setRoutine] = useState<'' | 'am' | 'pm'>('');
@@ -78,11 +85,13 @@ export function InventoryPage() {
         : group === 'owner'
           ? members.get(k)?.name ?? 'Shared'
           : locations.get(k) ?? 'No location';
-    const order = (k: string) => (group === 'category' ? CATEGORIES.findIndex((c) => c.id === k) : k ? 0 : 1);
-    return [...map.entries()]
+    const order = (k: string) => (group === 'category' ? catOrder.list.findIndex((c) => c.id === k) : k ? 0 : 1);
+    const sorted = [...map.entries()]
       .map(([k, items]) => ({ key: k, label: label(k), items }))
       .sort((a, b) => order(a.key) - order(b.key) || a.label.localeCompare(b.label));
-  }, [visible, group, locations, members]);
+    // Locations / people follow the order set in "Sort groups" (categories already did above).
+    return group === 'category' ? sorted : applyOrder(sorted, group === 'owner' ? ownerOrder.order : locOrder.order, (g) => g.key);
+  }, [visible, group, locations, members, catOrder.list, locOrder.order, ownerOrder.order]);
 
   return (
     <>
@@ -93,11 +102,25 @@ export function InventoryPage() {
         title="Inventory"
         subtitle={`${forecasts.length} item${forecasts.length === 1 ? '' : 's'} tracked`}
         actions={
-          <IconButton label="Add item" onClick={() => openItemForm()} className="bg-accent text-accent-ink hover:bg-accent">
-            <Plus size={20} />
-          </IconButton>
+          <>
+            <ArrangeButton label="Sort groups" onClick={() => setSortGroups(true)} />
+            <IconButton label="Add item" onClick={() => openItemForm()} className="bg-accent text-accent-ink hover:bg-accent">
+              <Plus size={20} />
+            </IconButton>
+          </>
         }
       />
+      {sortGroups && (
+        <ArrangeSheet
+          title={group === 'category' ? 'Sort categories' : group === 'owner' ? 'Sort people' : 'Sort locations'}
+          hint={group === 'category' ? 'Drag the handles to change the order of categories here and in the filters.' : undefined}
+          entries={group === 'category' ? catOrder.list.map((c) => ({ key: c.id, label: c.label, icon: <c.icon size={18} /> })) : groups.map((g) => ({ key: g.key, label: g.label }))}
+          order={group === 'category' ? catOrder.list.map((c) => c.id) : groups.map((g) => g.key)}
+          onReorder={(ids) => (group === 'category' ? catOrder : group === 'owner' ? ownerOrder : locOrder).save(ids)}
+          onReset={() => (group === 'category' ? catOrder : group === 'owner' ? ownerOrder : locOrder).reset()}
+          onClose={() => setSortGroups(false)}
+        />
+      )}
       <div className="relative mb-3">
         <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
         <Input

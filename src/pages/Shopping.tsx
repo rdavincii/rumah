@@ -10,6 +10,9 @@ import { addToShopping, snoozeItem } from '@/lib/actions';
 import { fmtQty, rm, stockLabel } from '@/lib/format';
 import { suggestedBuyQty } from '@/lib/predict';
 import type { Item, ShoppingEntry } from '@/lib/types';
+import { applyOrder, useListOrder } from '@/lib/order';
+import { SortToggle } from '@/components/Arrange';
+import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 
 interface Row {
   key: string;
@@ -30,6 +33,9 @@ export function ShoppingPage() {
   const forecasts = useForecasts();
   const { openBuy } = useSheets();
   const [text, setText] = useState('');
+  const [sorting, setSorting] = useState(false);
+  const itemOrder = useListOrder('shopping');
+  const storeOrder = useListOrder('shoppingStores');
 
   const rows = useMemo<Row[]>(() => {
     const items = new Map(tables.items.map((i) => [i.id, i]));
@@ -73,8 +79,10 @@ export function ShoppingPage() {
       if (list) list.push(r);
       else map.set(r.store, [r]);
     }
-    return [...map.entries()].sort((a, b) => (a[0] === 'Anywhere' ? 1 : b[0] === 'Anywhere' ? -1 : b[1].length - a[1].length));
-  }, [rows]);
+    const sorted = [...map.entries()].sort((a, b) => (a[0] === 'Anywhere' ? 1 : b[0] === 'Anywhere' ? -1 : b[1].length - a[1].length));
+    // Device-saved order (Sort mode): shops first, then items inside each shop.
+    return applyOrder(sorted, storeOrder.order, ([s]) => s).map(([s, list]) => [s, applyOrder(list, itemOrder.order, rowId)] as [string, Row[]]);
+  }, [rows, storeOrder.order, itemOrder.order]);
 
   const estimate = rows.reduce((s, r) => s + (r.price ?? 0) * r.qty, 0);
 
@@ -119,7 +127,12 @@ export function ShoppingPage() {
       <PageHeader
         title="Shopping"
         subtitle={rows.length ? `${rows.length} item${rows.length === 1 ? '' : 's'}${estimate > 0 ? ` · about ${rm(estimate)}` : ''}` : undefined}
+        actions={rows.length > 1 ? <SortToggle on={sorting} onChange={setSorting} /> : undefined}
       />
+      {sorting && rows.length > 1 ? (
+        <ShoppingSort byStore={byStore} onStores={(ids) => storeOrder.save(ids)} onItems={(ids) => itemOrder.save(ids)} />
+      ) : (
+      <>
       <form
         className="mb-4 flex gap-2"
         onSubmit={(e) => {
@@ -214,6 +227,58 @@ export function ShoppingPage() {
         <Sparkles size={11} className="inline" /> Suggested automatically from stock levels. Ticking a tracked item asks
         for the price, so spending stays accurate.
       </p>
+      </>
+      )}
     </>
+  );
+}
+
+/** Stable id for the saved order: tracked items by item id (survives re-adding), free text by entry id. */
+const rowId = (r: Row) => (r.item ? `i:${r.item.id}` : r.key);
+
+function ShoppingSort({ byStore, onStores, onItems }: { byStore: [string, Row[]][]; onStores: (ids: string[]) => void; onItems: (ids: string[]) => void }) {
+  return (
+    <div className="space-y-5">
+      <p className="px-1 text-sm text-ink-3">Drag the handles to match the way you walk the shop. The order is saved on this device.</p>
+      {byStore.length > 1 && (
+        <section>
+          <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">Shop order</h2>
+          <Card className="bg-muted/40">
+            <SortableList
+              className="divide-y divide-line"
+              itemClassName={SORT_ITEM}
+              items={byStore}
+              getId={([s]) => s}
+              getLabel={([s]) => s}
+              onReorder={onStores}
+              renderItem={([s, list], { handle }) => <SortRow title={s} subtitle={`${list.length} item${list.length === 1 ? '' : 's'}`} handle={handle} />}
+            />
+          </Card>
+        </section>
+      )}
+      {byStore.map(([store, list]) => (
+        <section key={store}>
+          <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">{store}</h2>
+          <Card className="bg-muted/40">
+            <SortableList
+              className="divide-y divide-line"
+              itemClassName={SORT_ITEM}
+              items={list}
+              getId={rowId}
+              getLabel={(r) => r.name}
+              onReorder={onItems}
+              renderItem={(r, { handle }) => (
+                <SortRow
+                  leading={r.item ? <ItemThumb item={r.item} size={34} /> : undefined}
+                  title={r.name}
+                  subtitle={r.qty > 0 ? `${fmtQty(r.qty)}${r.unit ? ` ${r.unit}` : ''}` : undefined}
+                  handle={handle}
+                />
+              )}
+            />
+          </Card>
+        </section>
+      ))}
+    </div>
   );
 }

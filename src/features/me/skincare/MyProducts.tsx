@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Package } from 'lucide-react';
 import { useApp } from '@/app/state';
@@ -6,6 +6,9 @@ import type { Item } from '@/lib/types';
 import { useMemberId } from '@/lib/me/data';
 import { inRoutine, memberSkincare } from '@/lib/me/skincareUsage';
 import { Card } from '@/features/me/ui/Card';
+import { SortToggle } from '@/components/Arrange';
+import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
+import { applyOrder, useListOrder } from '@/lib/order';
 
 
 /** Rough routine order from the product name, so the list reads like the steps. */
@@ -34,17 +37,22 @@ export function useMyProducts() {
   return useMemo(() => memberSkincare(tables.items, memberId), [tables.items, memberId]);
 }
 
-export function routineProducts(items: readonly Item[], period: 'am' | 'pm', weekday: number) {
-  return items.filter(i => inRoutine(i, period, weekday))
+export function routineProducts(items: readonly Item[], period: 'am' | 'pm', weekday: number, order?: readonly string[]) {
+  const sorted = items.filter(i => inRoutine(i, period, weekday))
     .map(i => ({ item: i, ...stepOf(i.name) }))
     .filter(x => !(period === 'pm' && x.order === 6))
     .sort((a, b) => a.order - b.order || a.item.name.localeCompare(b.item.name));
+  // Your own step order (Sort on the skincare page, saved per device) wins over the guessed one.
+  return order?.length ? applyOrder(sorted, order, x => x.item.id) : sorted;
 }
 
 /** "Your products tonight / this morning" from the inventory. */
 export function MyProducts({ period, weekday, compact }: { period: 'am' | 'pm'; weekday: number; compact?: boolean }) {
   const items = useMyProducts();
-  const list = routineProducts(items, period, weekday);
+  const memberId = useMemberId();
+  const stepOrder = useListOrder(`skincare.${memberId}.${period}`);
+  const [sorting, setSorting] = useState(false);
+  const list = routineProducts(items, period, weekday, stepOrder.order);
   const unplanned = items.filter(i => !i.routine);
 
   if (items.length === 0) {
@@ -61,8 +69,20 @@ export function MyProducts({ period, weekday, compact }: { period: 'am' | 'pm'; 
       <div className="flex items-center gap-2">
         <Package size={18} className="text-accent" aria-hidden />
         <p className="font-semibold text-sm">Your products {period === 'am' ? 'this morning' : 'tonight'}</p>
+        {!compact && list.length > 1 && <SortToggle className="ml-auto" on={sorting} onChange={setSorting} />}
       </div>
-      {list.length === 0 ? (
+      {sorting && !compact && list.length > 1 ? (
+        <SortableList
+          as="ol"
+          className="-mx-2 divide-y divide-line rounded-2xl bg-muted/40"
+          itemClassName={SORT_ITEM}
+          items={list}
+          getId={(x) => x.item.id}
+          getLabel={(x) => x.item.name}
+          onReorder={(ids) => stepOrder.save(ids)}
+          renderItem={({ item, label }, { handle }) => <SortRow title={item.name} subtitle={label} handle={handle} />}
+        />
+      ) : list.length === 0 ? (
         <p className="text-sm text-ink-2">None of your products are set for this {period === 'am' ? 'morning' : 'night'}.</p>
       ) : (
         <ol className="space-y-2">

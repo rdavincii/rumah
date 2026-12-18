@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, Camera, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, Receipt, ScanBarcode, Search, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, Receipt, ScanBarcode, Search, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
   TrendingUp,
   CalendarClock,
@@ -11,9 +11,11 @@ import { useSheets } from '@/app/sheets';
 import { Avatar, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
+import { FoodFab } from './FoodFab';
 import { useForecastUpload } from '@/lib/reminders';
 import { useReminders } from '@/features/me/settings/reminders';
 import { ConfirmHost } from '@/features/me/ui/Confirm';
+import { TabOrderSheet, useTabOrder } from './TabOrderSheet';
 
 /** Pages that live under the Home tab (household stock and jobs). */
 const HOME_PATHS = ['/inventory', '/shopping', '/chores', '/item'];
@@ -64,6 +66,46 @@ function useShoppingCount() {
   );
 }
 
+/** Long-press (≈550ms) without moving: fires `cb` and swallows the following click. */
+function useLongPress(cb: () => void) {
+  const timer = useRef<number | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const clear = () => {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    start.current = null;
+  };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      fired.current = false;
+      start.current = { x: e.clientX, y: e.clientY };
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        fired.current = true;
+        start.current = null;
+        navigator.vibrate?.(15);
+        cb();
+      }, 550);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = start.current;
+      if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) clear();
+    },
+    onPointerUp: clear,
+    onPointerLeave: clear,
+    onPointerCancel: clear,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onClick: (e: React.MouseEvent) => {
+      if (fired.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        fired.current = false;
+      }
+    },
+  };
+}
+
 export function Layout() {
   useForecastUpload();
   useReminders();
@@ -71,6 +113,9 @@ export function Layout() {
   const shoppingCount = useShoppingCount();
   const inHome = HOME_PATHS.some((p) => pathname.startsWith(p));
   const tab = tabFor(pathname);
+  const { keys: tabOrder } = useTabOrder();
+  const [arrangeTabs, setArrangeTabs] = useState(false);
+  const tabPress = useLongPress(() => setArrangeTabs(true));
 
   // Colour the whole app (sheets included) in this tab's colour.
   useEffect(() => {
@@ -87,13 +132,15 @@ export function Layout() {
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-surface/75 backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto grid max-w-xl grid-cols-5">
-          {NAV.map(({ to, label, icon: Icon, end, match, tab: t }) => (
+          {tabOrder.map((k) => NAV.find((n) => n.tab === k)!).map(({ to, label, icon: Icon, end, match, tab: t }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
+              {...tabPress}
+              aria-description="Long-press to arrange tabs"
               style={({ isActive }) => (isActive || (match && inHome) ? { color: `var(--tab-${t})` } : undefined)}
-              className="relative flex h-14 flex-col items-center justify-center gap-0.5 pt-1 text-[10px] font-medium text-ink-3"
+              className="relative flex h-14 select-none flex-col items-center justify-center gap-0.5 pt-1 text-[10px] font-medium text-ink-3 [-webkit-touch-callout:none]"
             >
               <Icon size={24} strokeWidth={1.9} aria-hidden="true" />
               {label}
@@ -102,6 +149,7 @@ export function Layout() {
           ))}
         </div>
       </nav>
+      {arrangeTabs && <TabOrderSheet onClose={() => setArrangeTabs(false)} />}
       <JobTray />
       <Toaster />
       <ConfirmHost />
@@ -128,12 +176,7 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
       </button>
     );
 
-  if (tab === 'food')
-    return (
-      <button type="button" onClick={() => navigate('/food?scan=1')} aria-label="Scan a meal or receipt" className={FAB_CLS}>
-        <Camera size={24} />
-      </button>
-    );
+  if (tab === 'food') return <FoodFab className={FAB_CLS} />;
 
   if (tab === 'money')
     return (
@@ -145,10 +188,10 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
           <div className="grid grid-cols-2 gap-2 pb-2">
             <ChoiceTile
               icon={Plus}
-              label="Add a spend"
+              label="Add expense"
               onClick={() => {
                 setMoneyOpen(false);
-                navigate('/spending?add=1');
+                navigate('/spending?add=spend');
               }}
             />
             <ChoiceTile

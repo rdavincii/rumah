@@ -6,7 +6,7 @@ import { Card, EmptyState, Section } from '@/features/me/ui/Card';
 import { TextInput } from '@/features/me/ui/Field';
 import { useConfirm } from '@/features/me/ui/Confirm';
 import { createRoutine, deleteRoutine, setActiveRoutine, updateRoutine, validateRoutine } from '@/lib/me/actions';
-import { useSettings } from '@/lib/me/data';
+import { useMemberId, useSettings } from '@/lib/me/data';
 import { toast } from '@/lib/me/toast';
 import { parseRoutineDays } from '@/lib/me/workout/analysis';
 import { EXERCISE_BY_ID, TEMPLATES, dayMuscles, muscleLabel, type Place, type RoutineDay, type RoutineTemplate } from '@/lib/me/workout/catalog';
@@ -15,6 +15,9 @@ import { PlanCard } from './PlanCard';
 import { WatchCard } from './WatchCard';
 import type { WorkoutRoutine } from '@/lib/me/db';
 import type { WorkoutData } from './workoutData';
+import { SortToggle } from '@/components/Arrange';
+import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
+import { applyOrder, useListOrder } from '@/lib/order';
 
 type Editing = { routine?: WorkoutRoutine; template?: RoutineTemplate };
 
@@ -45,27 +48,43 @@ function RoutineEditor({ editing, place, onClose }: { editing: Editing; place: P
         footer={<div className="flex gap-3"><Button variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button><Button className="flex-1" onClick={save}>Save routine</Button></div>}>
         <div className="space-y-4">
           <TextInput label="Routine name" value={name} maxLength={60} onChange={e => { setName(e.target.value); setError(null); }} />
-          <p className="text-sm text-ink-2">Days run in order and repeat. We suggest the next day, and warns you if its muscles haven’t recovered.</p>
+          <p className="text-sm text-ink-2">Days run in order and repeat. Drag the handles to change the order of days or exercises. We suggest the next day, and warn you if its muscles haven’t recovered.</p>
 
-          {days.map((d, i) => (
-            <Card key={d.key} className="p-3 space-y-3">
+          <SortableList
+            as="div"
+            className="space-y-4"
+            items={days}
+            getId={(d) => d.key}
+            getLabel={(d) => d.name}
+            onReorder={(ids) => setDays((cur) => applyOrder(cur, ids, (x) => x.key))}
+            renderItem={(d, { handle, index: i }) => (
+            <Card className="p-3 space-y-3">
               <div className="flex items-end gap-2">
+                {days.length > 1 && <div className="-ml-2 pb-0.5">{handle}</div>}
                 <div className="flex-1"><TextInput label={`Day ${i + 1} name`} value={d.name} maxLength={40} onChange={e => patchDay(i, { name: e.target.value })} /></div>
                 {days.length > 1 && <Button variant="ghost" size="sm" onClick={() => setDays(x => x.filter((_, j) => j !== i))}>Remove day</Button>}
               </div>
-              <ul className="space-y-1.5">
-                {d.exercises.map(id => (
-                  <li key={id} className="flex items-center justify-between gap-2 rounded-xl bg-muted pl-3 pr-1 min-h-10 text-sm">
-                    <span>{EXERCISE_BY_ID.get(id)?.name ?? id}</span>
+              <SortableList
+                className="space-y-1.5"
+                items={d.exercises}
+                getId={(id) => id}
+                getLabel={(id) => EXERCISE_BY_ID.get(id)?.name ?? id}
+                onReorder={(ids) => patchDay(i, { exercises: ids })}
+                itemClassName="rounded-xl bg-muted"
+                renderItem={(id, { handle }) => (
+                  <div className="flex items-center justify-between gap-2 pl-3 pr-1 min-h-10 text-sm">
+                    <span className="min-w-0 flex-1">{EXERCISE_BY_ID.get(id)?.name ?? id}</span>
                     <button type="button" aria-label={`Remove ${EXERCISE_BY_ID.get(id)?.name ?? id}`} className="press size-10 grid place-items-center text-ink-2 hover:text-ink"
                       onClick={() => patchDay(i, { exercises: d.exercises.filter(x => x !== id) })}><X size={16} /></button>
-                  </li>
-                ))}
-              </ul>
+                    {d.exercises.length > 1 && handle}
+                  </div>
+                )}
+              />
               {d.exercises.length > 0 && <p className="text-xs text-ink-2">Trains: {dayMuscles(d).map(muscleLabel).join(', ')}</p>}
               <Button size="sm" variant="secondary" icon={<Plus size={16} />} onClick={() => setPicking(i)}>Add exercise</Button>
             </Card>
-          ))}
+            )}
+          />
           {days.length < 7 && <Button variant="secondary" block icon={<Plus size={18} />} onClick={() => setDays(d => [...d, blankDay(d.length + 1)])}>Add a day</Button>}
           {error && <p role="alert" className="text-sm text-danger bg-danger-soft rounded-xl px-3 py-2">{error}</p>}
         </div>
@@ -80,6 +99,9 @@ export function RoutineTab({ data, place }: { data: WorkoutData; place: Place })
   const { ctx } = useSettings();
   const confirm = useConfirm();
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [sorting, setSorting] = useState(false);
+  const routineOrder = useListOrder(`routines.${useMemberId()}`);
+  const routines = applyOrder(data.routines, routineOrder.order, (r) => r.id);
 
   async function remove(r: WorkoutRoutine) {
     if (!(await confirm({ title: `Delete ${r.name}?`, message: 'Your logged workouts stay. Only the routine plan is removed.', confirmLabel: 'Delete', danger: true }))) return;
@@ -93,9 +115,22 @@ export function RoutineTab({ data, place }: { data: WorkoutData; place: Place })
       {data.routines.length === 0 ? (
         <EmptyState icon={<Check size={24} />} title="No routine yet">Pick a template below to get a rotation, or build your own. You can also train without one.</EmptyState>
       ) : (
-        <Section title="Your routines">
+        <Section title="Your routines" action={data.routines.length > 1 ? <SortToggle on={sorting} onChange={setSorting} /> : undefined}>
+          {sorting && data.routines.length > 1 ? (
+            <div className="rounded-2xl bg-muted/40">
+              <SortableList
+                className="divide-y divide-line"
+                itemClassName={SORT_ITEM}
+                items={routines}
+                getId={(r) => r.id}
+                getLabel={(r) => r.name}
+                onReorder={(ids) => routineOrder.save(ids, data.routines.map((r) => r.id))}
+                renderItem={(r, { handle }) => <SortRow title={r.name} subtitle={r.active ? 'Active' : undefined} handle={handle} />}
+              />
+            </div>
+          ) : (
           <ul className="space-y-2.5">
-            {data.routines.map(r => {
+            {routines.map(r => {
               const days = parseRoutineDays(r.days);
               return (
                 <li key={r.id}><Card className="p-3 space-y-2">
@@ -115,6 +150,7 @@ export function RoutineTab({ data, place }: { data: WorkoutData; place: Place })
               );
             })}
           </ul>
+          )}
         </Section>
       )}
 

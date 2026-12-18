@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, CornerDownLeft, ListTodo, Mic, MicOff, Sparkles, UtensilsCrossed } from 'lucide-react';
-import { Button, IconButton } from '@/features/me/ui/Button';
+import { CheckCircle2, CornerDownLeft, ListTodo, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { Button } from '@/features/me/ui/Button';
 import { Chip, TextInput } from '@/features/me/ui/Field';
 import { Card } from '@/features/me/ui/Card';
 import { useHabitData } from '@/features/me/habits/habitData';
@@ -13,7 +13,10 @@ import { toast } from '@/lib/me/toast';
 import { parseQuickLog } from '@/lib/food/parser';
 import { ReviewSheet, type ReviewState } from '@/pages/food/ReviewSheet';
 import { TZ, useFood } from '@/pages/food/useFood';
-import { useVoice } from '@/pages/food/useVoice';
+import { useHoldToTalk } from '@/pages/food/useHoldToTalk';
+import { HoldMicButton, RecordingOverlay, VoiceSheet } from '@/pages/food/VoiceLog';
+import { remoteConfig } from '@/app/state';
+import { whisperHint } from '@/lib/voice';
 
 const ICON = { habit: CheckCircle2, food: UtensilsCrossed, plan: ListTodo } as const;
 
@@ -31,18 +34,19 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
   const [review, setReview] = useState<ReviewState | null>(null);
   const source = useRef<'text' | 'voice'>('text');
 
-  const voice = useVoice(profile?.voiceLang ?? 'en-MY', (t) => {
-    source.current = 'voice';
-    setText(t);
-    setResolved(null);
-  });
+  // Hold-to-talk: live words while holding, Whisper on release, then fix the text and Save.
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const hint = useMemo(() => whisperHint([...data.active.map((h) => h.name), ...myFoods.map((f) => f.name)]), [data.active, myFoods]);
+  const voice = useHoldToTalk({ lang: profile?.voiceLang, cfg: remoteConfig(), hint, onFinish: () => setVoiceOpen(true) });
 
-  const route = useMemo<QuickRoute>(() => routeQuickText(text, {
+  const routeFor = (t: string): QuickRoute => routeQuickText(t, {
     habits: data.active,
     today, dateFormat, timeFormat,
-    parseFood: t => parseQuickLog(t, { now: Date.now(), tz: TZ, customFoods: myFoods }),
+    parseFood: s => parseQuickLog(s, { now: Date.now(), tz: TZ, customFoods: myFoods }),
     currentValue: (id, date) => data.mapFor(id).get(date)?.value ?? 0,
-  }), [text, data, today, dateFormat, timeFormat, myFoods]);
+  });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const route = useMemo<QuickRoute>(() => routeFor(text), [text, data, today, dateFormat, timeFormat, myFoods]);
 
   const plan = route.kind === 'plan' ? (resolved ?? route.parsed) : null;
   const pending = plan?.clarifications[0];
@@ -52,15 +56,15 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
     setText(''); setResolved(null); source.current = 'text';
   }
 
-  function save(p: ParsedQuickAdd | null = plan) {
-    if (route.kind === 'empty') return;
-    if (route.kind === 'food') {
-      setReview({ drafts: route.drafts, source: source.current, transcript: text.trim() });
+  function save(p: ParsedQuickAdd | null = plan, r: QuickRoute = route, raw: string = text) {
+    if (r.kind === 'empty') return;
+    if (r.kind === 'food') {
+      setReview({ drafts: r.drafts, source: source.current, transcript: raw.trim() });
       reset();
       return;
     }
-    if (route.kind === 'habit') {
-      const { habit, date, amount } = route;
+    if (r.kind === 'habit') {
+      const { habit, date, amount } = r;
       const cur = data.mapFor(habit.id).get(date);
       if (amount !== null && habit.target_value) {
         const before = cur?.value ?? 0;
@@ -86,6 +90,20 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
     reset();
   }
 
+  /** Save from the voice sheet. A to-do that still needs a question answered goes back to the box. */
+  function saveVoice(t: string) {
+    setVoiceOpen(false);
+    voice.reset();
+    source.current = 'voice';
+    const r = routeFor(t);
+    if (r.kind === 'plan' && r.parsed.clarifications.length > 0) {
+      setText(t);
+      setResolved(null);
+      return;
+    }
+    save(r.kind === 'plan' ? r.parsed : null, r, t);
+  }
+
   const Icon = route.kind === 'empty' ? null : ICON[route.kind];
 
   return (
@@ -95,16 +113,10 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
           <TextInput aria-label="Quick add: a to-do, a habit tick, food or a spend" value={text}
             onChange={e => { source.current = 'text'; setText(e.target.value); setResolved(null); }}
             enterKeyHint="done" autoCapitalize="sentences" maxLength={300} className="pr-10"
-            placeholder={voice.listening ? 'Listening…' : placeholder ?? 'did yoga · nasi lemak rm5 · call mum tmr 7pm'} />
+            placeholder={placeholder ?? 'did yoga · nasi lemak rm5 · call mum tmr 7pm'} />
           <Sparkles size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-2 pointer-events-none" aria-hidden />
         </div>
-        {voice.supported && (
-          <IconButton label={voice.listening ? 'Stop listening' : 'Speak'} variant="secondary"
-            className={voice.listening ? 'text-danger animate-pulse' : undefined}
-            onClick={() => (voice.listening ? voice.stop() : voice.start())}>
-            {voice.listening ? <MicOff size={18} /> : <Mic size={18} />}
-          </IconButton>
-        )}
+        {voice.supported && <HoldMicButton voice={voice} size="sm" />}
         <Button type="submit" disabled={!canSave} aria-label="Save" icon={<CornerDownLeft size={18} />}>Save</Button>
       </form>
 
@@ -136,7 +148,20 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
         </div>
       )}
 
-      {voice.error && <p className="text-xs text-warn px-1">{voice.error}</p>}
+      {voice.hint && !voiceOpen && <p role="status" className="text-xs font-medium text-accent px-1">{voice.hint} — press and hold the mic while you speak.</p>}
+      {voice.error && !voiceOpen && <p className="text-xs text-warn px-1">{voice.error}</p>}
+      {voiceOpen && (
+        <VoiceSheet
+          voice={voice}
+          onClose={() => { setVoiceOpen(false); voice.reset(); }}
+          onLog={saveVoice}
+          title="Quick add"
+          logLabel="Save"
+          placeholder="did yoga · nasi lemak rm5 · call mum tmr 7pm"
+          note="Fix any words, then tap Save. Habits get ticked, food and prices open the check, anything else becomes a to-do."
+        />
+      )}
+      {!voiceOpen && <RecordingOverlay voice={voice} />}
       {review && <ReviewSheet state={review} memberId={memberId} myFoods={myFoods} foodRows={foodRows} onClose={() => setReview(null)} />}
     </Card>
   );

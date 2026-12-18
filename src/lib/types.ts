@@ -123,6 +123,8 @@ export interface Purchase {
   memberId?: string;
   /** How it was paid, e.g. "Cash", "Debit card", "TNG eWallet". */
   paymentMethod?: string;
+  /** Which account it came out of, e.g. "Maybank". */
+  account?: string;
 }
 
 export interface Receipt {
@@ -311,6 +313,7 @@ export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
 export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
   foods: ['aliases', 'ingredients'],
   meals: ['components'],
+  foodProfiles: ['moneyPrefs'],
   profiles: ['reminders', 'prompts', 'onboarding'],
   habits: ['weekdays'],
   workout_routines: ['days'],

@@ -9,6 +9,7 @@ import { formatDate } from '@/lib/dates';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
 import { dayKey } from '@/lib/food/time';
 import { EXPENSE_CATEGORIES, type SpendScope } from '@/lib/food/types';
+import { useExpenseCategories } from '@/lib/categoryOrder';
 import { BILL_FREQUENCIES, billDueLabel, billStatus, monthlyEquivalentSen, type Bill, type BillFrequency } from '@/lib/money';
 import { newId } from '@/lib/ops';
 import { inView, markBillPaidOps, sortBills, type View } from './model';
@@ -105,7 +106,8 @@ export function BillSheet({ initial, memberId, onClose }: { initial: Partial<Bil
   const [notes, setNotes] = useState(initial.notes ?? '');
   const [paused, setPaused] = useState(initial.active === false);
   const [err, setErr] = useState<string | null>(null);
-  const cats = EXPENSE_CATEGORIES.includes(category as (typeof EXPENSE_CATEGORIES)[number]) ? [...EXPENSE_CATEGORIES] : [...EXPENSE_CATEGORIES, category];
+  const ordered = useExpenseCategories().list;
+  const cats = EXPENSE_CATEGORIES.includes(category as (typeof EXPENSE_CATEGORIES)[number]) ? ordered : [...ordered, category];
 
   function save() {
     if (!name.trim()) return setErr('Name the bill, e.g. TNB');

@@ -115,6 +115,20 @@ export function createHabit(ctx: Ctx, input: HabitInput): Habit {
 export function updateHabit(ctx: Ctx, id: string, input: HabitInput): void {
   ctx.engine.upsert('habits', id, habitFields(input));
 }
+/**
+ * Save a new order for the given habits (synced through `sort_order`). The habits reuse their
+ * current sort_order values, handed out in the new order, so archived ones keep their place.
+ */
+export function reorderHabits(ctx: Ctx, ids: readonly string[]): void {
+  const byId = new Map(ctx.engine.rows('habits').map((h) => [h.id, h]));
+  const rows = ids.map((id) => byId.get(id)).filter((h): h is Habit => !!h);
+  const slots = rows.map((h) => h.sort_order).sort((a, b) => a - b);
+  // Duplicate values (old data) would make the order ambiguous: spread them out.
+  for (let i = 1; i < slots.length; i++) if (slots[i]! <= slots[i - 1]!) slots[i] = slots[i - 1]! + 1;
+  rows.forEach((h, i) => {
+    if (h.sort_order !== slots[i]) ctx.engine.upsert('habits', h.id, { sort_order: slots[i]! });
+  });
+}
 export const archiveHabit = (ctx: Ctx, id: string) => ctx.engine.upsert('habits', id, { archived_at: nowIso() });
 export const restoreHabit = (ctx: Ctx, id: string) => ctx.engine.upsert('habits', id, { archived_at: null });
 

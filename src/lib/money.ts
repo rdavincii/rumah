@@ -33,6 +33,9 @@ export interface Income {
   source: string;
   amountSen: number;
   paymentMethod?: string;
+  /** Which account it was paid into, e.g. "Maybank". */
+  account?: string;
+  location?: string;
   scope: SpendScope;
   memberId?: string;
   notes?: string;
@@ -186,6 +189,8 @@ export interface TxRow {
   category: string;
   store?: string;
   paymentMethod?: string;
+  account?: string;
+  location?: string;
   scope: SpendScope;
   memberId?: string;
 }
@@ -208,7 +213,7 @@ export function filterTx<T extends TxRow>(rows: T[], f: TxFilter): T[] {
   const pays = lower(f.paymentMethods);
   return rows.filter((r) => {
     if (q) {
-      const hay = `${r.item} ${r.store ?? ''} ${r.category} ${r.paymentMethod ?? ''}`.toLowerCase();
+      const hay = `${r.item} ${r.store ?? ''} ${r.category} ${r.paymentMethod ?? ''} ${r.account ?? ''} ${r.location ?? ''}`.toLowerCase();
       if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
     }
     if (stores && !stores.has((r.store ?? '').toLowerCase())) return false;

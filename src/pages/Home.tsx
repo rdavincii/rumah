@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowUpDown, ChevronDown, ChevronUp, ClipboardCheck, Eye, EyeOff, Hourglass, Settings as SettingsIcon, Sparkles } from 'lucide-react';
+import { ArrowDown, ClipboardCheck, Hourglass, Settings as SettingsIcon, Sparkles } from 'lucide-react';
 import { Bar, BarChart, Cell, ResponsiveContainer, XAxis } from 'recharts';
 import { useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -10,8 +10,10 @@ import { ItemDetailsList, ItemGrid } from '@/components/ItemViews';
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
 import { ChoreRow } from '@/components/ChoreRow';
-import { Button, Card, Empty, IconButton, SectionTitle, Sheet, cx } from '@/components/ui';
-import { moveKey, normalizeLayout, TODAY_SECTIONS, useTodayLayout, type TodayKey, type TodayLayout } from '@/lib/todayLayout';
+import { Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
+import { ArrangeButton, ArrangeSheet } from '@/components/Arrange';
+import { normalizeLayout, TODAY_SECTIONS, useTodayLayout, type TodayKey } from '@/lib/todayLayout';
+import { toggleHidden } from '@/lib/order';
 import { choreStatus, sortChores } from '@/lib/chores';
 import { monthKey, monthLabel } from '@/lib/dates';
 import { greeting, rm } from '@/lib/format';
@@ -203,9 +205,7 @@ export function HomePage() {
         }
         actions={
           <>
-            <IconButton label="Arrange Today" onClick={() => setArranging(true)}>
-              <ArrowUpDown size={20} />
-            </IconButton>
+            <ArrangeButton label="Arrange Today" onClick={() => setArranging(true)} />
             <IconButton label="Settings" onClick={() => navigate('/settings')}>
               <SettingsIcon size={20} />
             </IconButton>
@@ -236,50 +236,20 @@ export function HomePage() {
           ))}
       </div>
 
-      {arranging && <ArrangeSheet layout={layout} onChange={saveLayout} onClose={() => setArranging(false)} />}
+      {arranging && (
+        <ArrangeSheet
+          title="Arrange Today"
+          hint="Drag the handles to move cards."
+          entries={TODAY_SECTIONS}
+          order={layout.order}
+          hidden={layout.hidden}
+          onReorder={(ids) => saveLayout((l) => ({ ...l, order: ids as TodayKey[] }))}
+          onToggle={(k) => saveLayout((l) => toggleHidden(l, k as TodayKey))}
+          onReset={() => saveLayout(() => normalizeLayout(null))}
+          onClose={() => setArranging(false)}
+        />
+      )}
     </>
-  );
-}
-
-function ArrangeSheet({ layout, onChange, onClose }: { layout: TodayLayout; onChange: (change: (l: TodayLayout) => TodayLayout) => void; onClose: () => void }) {
-  const label = (k: TodayKey) => TODAY_SECTIONS.find((s) => s.key === k)?.label ?? k;
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Arrange Today"
-      footer={
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => confirm('Reset Today to the default layout?') && onChange(() => normalizeLayout(null))}>
-            Reset
-          </Button>
-          <Button variant="primary" className="flex-1" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      }
-    >
-      <p className="-mt-1 mb-3 text-sm text-ink-3">Move cards up or down. Tap the eye to hide one you don’t use.</p>
-      <ul className="divide-y divide-line">
-        {layout.order.map((k, i) => {
-          const hidden = layout.hidden.includes(k);
-          return (
-            <li key={k} className="flex items-center gap-1 py-1.5">
-              <span className={cx('min-w-0 flex-1 truncate text-[15px]', hidden ? 'text-ink-3 line-through' : 'font-medium')}>{label(k)}</span>
-              <IconButton label={hidden ? `Show ${label(k)}` : `Hide ${label(k)}`} onClick={() => onChange((l) => ({ ...l, hidden: l.hidden.includes(k) ? l.hidden.filter((h) => h !== k) : [...l.hidden, k] }))}>
-                {hidden ? <EyeOff size={18} /> : <Eye size={18} />}
-              </IconButton>
-              <IconButton label={`Move ${label(k)} up`} disabled={i === 0} onClick={() => onChange((l) => ({ ...l, order: moveKey(l.order, k, -1) }))}>
-                <ChevronUp size={20} />
-              </IconButton>
-              <IconButton label={`Move ${label(k)} down`} disabled={i === layout.order.length - 1} onClick={() => onChange((l) => ({ ...l, order: moveKey(l.order, k, 1) }))}>
-                <ChevronDown size={20} />
-              </IconButton>
-            </li>
-          );
-        })}
-      </ul>
-    </Sheet>
   );
 }
 

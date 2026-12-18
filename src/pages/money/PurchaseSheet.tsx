@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { useApp } from '@/app/state';
+import { useApp, useMe } from '@/app/state';
 import { StoreInput } from '@/components/BuySheet';
 import { PaymentMethodInput } from '@/components/PaymentInput';
 import { commitWithUndo } from '@/components/toast';
@@ -10,6 +10,9 @@ import { formatRM, rmToSen } from '@/lib/food/money';
 import { dayKey, zonedToEpoch } from '@/lib/food/time';
 import type { Category, Op, Purchase } from '@/lib/types';
 import { receiptSyncOps } from './model';
+import { accountOptions, removeName, renameName, saveName } from '@/lib/moneyForm';
+import { AccountChips } from './EntryChips';
+import { useMoneyPrefs, useUsedAccounts } from './prefs';
 import { TZ, useBudgetCheck, withAlert } from './shared';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -27,6 +30,9 @@ export function PurchaseSheet({ purchase, onClose }: { purchase: Purchase; onClo
   const [totalTouched, setTotalTouched] = useState(false);
   const [category, setCategory] = useState<Category>(purchase.category || 'other');
   const [paymentMethod, setPaymentMethod] = useState(purchase.paymentMethod ?? '');
+  const [account, setAccount] = useState(purchase.account ?? '');
+  const [prefs, savePrefs] = useMoneyPrefs(useMe()?.id ?? '');
+  const accounts = accountOptions(prefs, useUsedAccounts(), account);
   const [err, setErr] = useState<string | null>(null);
 
   const receipt = purchase.receiptId ? tables.receipts.find((r) => r.id === purchase.receiptId) : undefined;
@@ -55,6 +61,7 @@ export function PurchaseSheet({ purchase, onClose }: { purchase: Purchase; onClo
       total: round2(t),
       category,
       paymentMethod: paymentMethod.trim(),
+      account: account.trim(),
     };
     const ops: Op[] = [
       { t: 'upsert', table: 'purchases', row },
@@ -133,6 +140,17 @@ export function PurchaseSheet({ purchase, onClose }: { purchase: Purchase; onClo
         <Field label="Paid with">
           <PaymentMethodInput value={paymentMethod} onChange={setPaymentMethod} />
         </Field>
+      </div>
+      <div className="mb-3">
+        <span className="mb-1 block text-[13px] font-medium text-ink-2">Account</span>
+        <AccountChips
+          value={account}
+          accounts={accounts}
+          onChange={setAccount}
+          onAdd={(n) => savePrefs(saveName(prefs, 'accounts', n))}
+          onRename={(from, to) => savePrefs(renameName(prefs, 'accounts', from, to))}
+          onRemove={(n) => savePrefs(removeName(prefs, 'accounts', n))}
+        />
       </div>
       <p className="mb-2 text-xs text-ink-3">
         Changes the money record only, not stock levels.

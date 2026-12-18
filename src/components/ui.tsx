@@ -188,12 +188,15 @@ export function Sheet({
   title,
   children,
   footer,
+  header,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** Replaces the title row (e.g. Cancel / title / Save). `title` is still the dialog's label. */
+  header?: ReactNode;
 }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -220,12 +223,14 @@ export function Sheet({
       <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="animate-sheet relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[22px] bg-surface shadow-xl sm:rounded-[22px]">
         <div className="mx-auto mt-2 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/40 sm:hidden" aria-hidden="true" />
-        <div className="flex items-center justify-between px-5 pb-2 pt-2">
-          <h3 className="text-[17px] font-semibold">{title}</h3>
-          <IconButton label="Close" onClick={onClose} className="-mr-1 h-8! w-8! bg-muted text-ink-3">
-            <X size={18} strokeWidth={2.5} />
-          </IconButton>
-        </div>
+        {header ?? (
+          <div className="flex items-center justify-between px-5 pb-2 pt-2">
+            <h3 className="text-[17px] font-semibold">{title}</h3>
+            <IconButton label="Close" onClick={onClose} className="-mr-1 h-8! w-8! bg-muted text-ink-3">
+              <X size={18} strokeWidth={2.5} />
+            </IconButton>
+          </div>
+        )}
         <div className="overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
         {footer && <div className="pb-safe border-t border-line px-5 py-3">{footer}</div>}
       </div>

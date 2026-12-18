@@ -44,7 +44,7 @@ async function call<T>(
       throw new ApiError(
         action === 'uploadPhoto'
           ? `Photo upload took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`
-          : action === 'parseReceipt' || action === 'identifyProduct' || action === 'ai'
+          : action === 'parseReceipt' || action === 'identifyProduct' || action === 'ai' || action === 'transcribe'
             ? `The AI took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`
             : `Google Sheets took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`,
         'network',
@@ -123,6 +123,12 @@ export const api = {
   testNotify: (cfg: RemoteConfig, endpoint?: string) =>
     call<{ ok: true; title: string; sent: number; failed: number; errors?: string[] }>(cfg, 'testNotify', { endpoint }, 45_000),
   saveForecast: (cfg: RemoteConfig, rows: ReminderRow[]) => call<{ ok: true }>(cfg, 'saveForecast', { rows }, 30_000),
+  /**
+   * Speech to text with Groq Whisper through the Sheet (needs GROQ_API_KEY).
+   * `audio` is base64 without the data: prefix. `prompt` adds vocabulary hints (e.g. the user's own foods).
+   */
+  transcribe: (cfg: RemoteConfig, audio: string, mimeType: string, prompt?: string) =>
+    call<{ ok: true; text: string; model?: string; language?: string }>(cfg, 'transcribe', { audio, mimeType, prompt }, 45_000),
 };
 
 /** Daily reminder settings stored in the Sheet. */

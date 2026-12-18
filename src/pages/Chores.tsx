@@ -18,6 +18,9 @@ import { PlanRow } from '@/features/me/planner/PlanRow';
 import { PlanForm } from '@/features/me/planner/PlanForm';
 import { QuickAdd } from '@/features/me/planner/QuickAdd';
 import { usePlans } from '@/features/me/planner/planData';
+import { applyOrder, useListOrder } from '@/lib/order';
+import { SortToggle } from '@/components/Arrange';
+import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 
 type View = 'today' | 'due' | 'all' | 'history';
 type Show = 'everything' | 'household' | 'mine';
@@ -47,6 +50,10 @@ export function ChoresPage() {
   const [editing, setEditing] = useState<Chore | 'new' | null>(null);
   const [adding, setAdding] = useState<'menu' | 'plan' | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [sorting, setSorting] = useState(false);
+  // Manual order is per device (chores have no sort field in the sheet); it applies within each due group.
+  const choreOrder = useListOrder('chores');
+  const planOrder = useListOrder(`plans.${me?.id ?? ''}`);
 
   const showChores = show !== 'mine';
   const showPlans = show !== 'household' && !!me;
@@ -100,8 +107,8 @@ export function ChoresPage() {
 
   /** A titled list mixing chore rows and personal to-do rows. */
   const section = (title: string, list: Chore[], planList: Plan[], tone?: string, planDates = false) => {
-    const cs = showChores ? list : [];
-    const ps = showPlans ? planList : [];
+    const cs = showChores ? applyOrder(list, choreOrder.order, (c) => c.id) : [];
+    const ps = showPlans ? applyOrder(planList, planOrder.order, (p) => p.id) : [];
     if (cs.length + ps.length === 0) return null;
     return (
       <section className="mb-5">
@@ -156,11 +163,40 @@ export function ChoresPage() {
         title="To-do"
         subtitle={dueToday === 0 ? 'Nothing due today' : `${dueToday} due today`}
         actions={
-          <IconButton label="Add to-do" onClick={() => setAdding('menu')} className="bg-accent text-accent-ink hover:bg-accent">
-            <Plus size={20} />
-          </IconButton>
+          <>
+            {view !== 'history' && <SortToggle on={sorting} onChange={setSorting} />}
+            <IconButton label="Add to-do" onClick={() => setAdding('menu')} className="bg-accent text-accent-ink hover:bg-accent">
+              <Plus size={20} />
+            </IconButton>
+          </>
         }
       />
+      {sorting && view !== 'history' ? (
+        <div className="space-y-5">
+          <p className="px-1 text-sm text-ink-3">Drag the handles to set your own order. Due dates still group the list; this order is used inside each group and saved on this device.</p>
+          {showChores && chores.length > 0 && (
+            <SortBlock
+              title="Household chores"
+              items={applyOrder([...chores].sort((a, b) => (a.area ?? '').localeCompare(b.area ?? '') || a.name.localeCompare(b.name)), choreOrder.order, (c) => c.id)}
+              getId={(c) => c.id}
+              getLabel={(c) => c.name}
+              subtitle={(c) => [c.area, frequencyLabel(c.frequencyDays)].filter(Boolean).join(' · ')}
+              onReorder={(ids) => choreOrder.save(ids, chores.map((c) => c.id))}
+            />
+          )}
+          {showPlans && planGroups.open.length > 0 && (
+            <SortBlock
+              title="My to-dos"
+              items={applyOrder(planGroups.open, planOrder.order, (p) => p.id)}
+              getId={(p) => p.id}
+              getLabel={(p) => p.title}
+              subtitle={(p) => relativeDay(p.plan_date, today, dateFormat)}
+              onReorder={(ids) => planOrder.save(ids, planGroups.open.map((p) => p.id))}
+            />
+          )}
+        </div>
+      ) : (
+      <>
       <div className="mb-3">
         <Segmented
           value={view}
@@ -231,9 +267,11 @@ export function ChoresPage() {
                 />
               ) : (
                 <div className="divide-y divide-line">
-                  {[...chores]
-                    .sort((a, b) => (a.area ?? '').localeCompare(b.area ?? '') || a.name.localeCompare(b.name))
-                    .map((c) => (
+                  {applyOrder(
+                    [...chores].sort((a, b) => (a.area ?? '').localeCompare(b.area ?? '') || a.name.localeCompare(b.name)),
+                    choreOrder.order,
+                    (c) => c.id,
+                  ).map((c) => (
                       <button
                         key={c.id}
                         type="button"
@@ -261,7 +299,7 @@ export function ChoresPage() {
                 <p className="px-4 py-4 text-sm text-ink-3">No open to-dos. Only you can see your personal to-dos.</p>
               ) : (
                 <ul className="divide-y divide-line">
-                  {planGroups.open.map((p) => (
+                  {applyOrder(planGroups.open, planOrder.order, (p) => p.id).map((p) => (
                     <PlanRow key={p.id} plan={p} flat showDate />
                   ))}
                 </ul>
@@ -346,6 +384,8 @@ export function ChoresPage() {
           )}
         </>
       )}
+      </>
+      )}
 
       {adding === 'menu' && (
         <Sheet open onClose={() => setAdding(null)} title="Add to the list">
@@ -374,6 +414,25 @@ export function ChoresPage() {
       {editing && <ChoreForm chore={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       <ConfirmHost />
     </>
+  );
+}
+
+function SortBlock<T>({ title, items, getId, getLabel, subtitle, onReorder }: { title: string; items: T[]; getId: (t: T) => string; getLabel: (t: T) => string; subtitle: (t: T) => string; onReorder: (ids: string[]) => void }) {
+  return (
+    <section>
+      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">{title}</h2>
+      <Card className="bg-muted/40">
+        <SortableList
+          className="divide-y divide-line"
+          itemClassName={SORT_ITEM}
+          items={items}
+          getId={getId}
+          getLabel={getLabel}
+          onReorder={onReorder}
+          renderItem={(t, { handle }) => <SortRow title={getLabel(t)} subtitle={subtitle(t) || undefined} handle={handle} />}
+        />
+      </Card>
+    </section>
   );
 }
 

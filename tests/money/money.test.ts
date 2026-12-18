@@ -37,13 +37,15 @@ const tx = (over: Partial<TxRow>): TxRow => ({
 
 describe('money.ts transactions', () => {
   const rows = [
-    tx({ item: 'Nasi lemak', store: 'Mamak', category: 'Food & Drinks', paymentMethod: 'Cash', sen: 850, day: '2026-12-18', ts: 2 }),
-    tx({ item: 'Petrol', store: 'Petronas', category: 'Transport', paymentMethod: 'TNG eWallet', sen: 5000, day: '2026-12-17', ts: 1 }),
+    tx({ item: 'Nasi lemak', store: 'Mamak', category: 'Food & Drinks', paymentMethod: 'Cash', sen: 850, day: '2026-12-18', ts: 2, location: 'Bangsar' }),
+    tx({ item: 'Petrol', store: 'Petronas', category: 'Transport', paymentMethod: 'TNG eWallet', sen: 5000, day: '2026-12-17', ts: 1, account: 'Maybank' }),
     tx({ item: 'Milk', store: 'AEON', category: 'Fresh', paymentMethod: 'Debit card', sen: 1290, day: '2026-12-18', ts: 3 }),
   ];
   it('filterTx searches across item, shop, category and payment', () => {
     expect(filterTx(rows, { query: 'aeon' }).map((r) => r.item)).toEqual(['Milk']);
     expect(filterTx(rows, { query: 'tng' }).map((r) => r.item)).toEqual(['Petrol']);
+    expect(filterTx(rows, { query: 'maybank' }).map((r) => r.item)).toEqual(['Petrol']);
+    expect(filterTx(rows, { query: 'bangsar' }).map((r) => r.item)).toEqual(['Nasi lemak']);
     expect(filterTx(rows, { categories: ['food & drinks', 'Transport'] })).toHaveLength(2);
     expect(filterTx(rows, { minSen: 1000, maxSen: 2000 }).map((r) => r.item)).toEqual(['Milk']);
   });
@@ -157,14 +159,14 @@ describe('money page model', () => {
 
   it('moneyCSV writes payment method and signed amounts', () => {
     const csv = moneyCSV([
-      { type: 'expense', ts: Date.UTC(2026, 11, 18), item: 'Kopi, kaw', category: 'Food & Drinks', paymentMethod: 'Cash', scope: 'personal', sen: 350 },
+      { type: 'expense', ts: Date.UTC(2026, 11, 18), item: 'Kopi, kaw', category: 'Food & Drinks', paymentMethod: 'Cash', scope: 'personal', sen: 350, account: 'Maybank', location: 'Bangsar' },
       { type: 'income', ts: Date.UTC(2026, 11, 1), item: 'Salary', category: 'Income', sen: 500000 },
     ]).split('\n');
-    expect(csv[0]).toBe('type,iso_time,item,category,merchant,payment_method,scope,amount_rm');
+    expect(csv[0]).toBe('type,iso_time,item,category,merchant,payment_method,scope,amount_rm,account,location');
     expect(csv[1]).toContain('income,');
-    expect(csv[1]).toContain(',5000.00');
+    expect(csv[1]).toContain(',5000.00,,');
     expect(csv[2]).toContain('"Kopi, kaw"');
-    expect(csv[2]).toContain(',Cash,personal,-3.50');
+    expect(csv[2]).toContain(',Cash,personal,-3.50,Maybank,Bangsar');
   });
 
   it('small helpers', () => {

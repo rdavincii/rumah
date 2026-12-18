@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { commit, useApp, useMe } from '@/app/state';
 import type { ItemDraft } from '@/app/sheets';
 import { adjustItem, deleteItemOps } from '@/lib/actions';
-import { CATEGORIES } from '@/lib/categories';
+import { useInventoryCategories } from '@/lib/categoryOrder';
 import { isoDate } from '@/lib/dates';
 import { newId, round } from '@/lib/ops';
 import { portionWord, singular } from '@/lib/format';
@@ -30,6 +30,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const base: Partial<Item> = existing ?? { category: 'pantry', unit: 'pcs', qty: 1, lowThreshold: 0, useStep: 1, ...draftFields };
 
   const [name, setName] = useState(base.name ?? '');
+  const categories = useInventoryCategories().list;
   const [brand, setBrand] = useState(base.brand ?? '');
   const [category, setCategory] = useState<Category>(base.category ?? 'pantry');
   const [locationId, setLocationId] = useState(base.locationId ?? '');
@@ -231,7 +232,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         </Field>
         <Field label="Category">
           <Select value={category} onChange={(e) => pickCategory(e.target.value as Category)}>
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.label}
               </option>
