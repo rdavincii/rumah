@@ -9,7 +9,7 @@ import { useTodayStats } from './useTodayStats';
  * Morning check-in and evening reflection status for today. Only timestamps are read,
  * so it works while the journal is locked; the buttons open the private journal.
  */
-export function TodayCheckin() {
+export function TodayCheckin({ compact }: { compact?: boolean } = {}) {
   const { minutesNow } = useSettings();
   const { checkin } = useTodayStats();
   const morning = !!checkin?.morning_completed_at;
@@ -32,6 +32,40 @@ export function TodayCheckin() {
       </Link>
     );
   };
+
+  if (compact) {
+    const row = (mode: 'morning' | 'evening', done: boolean, highlight: boolean) => {
+      const IconC = mode === 'morning' ? Sun : Moon;
+      return (
+        <Link
+          to={`/me/journal?checkin=${mode}`}
+          className={cn(
+            'press flex min-h-11 items-center gap-2 rounded-xl border px-2.5 text-sm font-medium',
+            done ? 'border-accent/30 bg-accent-soft text-accent' : highlight ? 'border-accent/50 text-ink' : 'border-line text-ink',
+          )}
+        >
+          <IconC size={16} aria-hidden className={done ? undefined : 'text-ink-2'} />
+          <span className="flex-1">{mode === 'morning' ? 'Morning' : 'Evening'}</span>
+          {done
+            ? <Check size={16} strokeWidth={3} aria-hidden />
+            : <span className="size-4 rounded-full border-2 border-ink-2/40" aria-hidden />}
+          <span className="sr-only">{done ? ' done' : ' not done'}</span>
+        </Link>
+      );
+    };
+    return (
+      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
+        <div className="min-w-0">
+          <p className="font-semibold text-[15px]">Check-in</p>
+          <p className="text-xs text-ink-2 truncate">{morning && evening ? 'All done today' : isEvening ? 'How did today go?' : 'Set your focus'}</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          {row('morning', morning, !morning && !isEvening)}
+          {row('evening', evening, !evening && isEvening)}
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <Card className="space-y-2.5 p-4">

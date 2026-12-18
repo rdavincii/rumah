@@ -97,6 +97,9 @@ export interface MealComponent {
   proteinG: number | null;
   carbsG: number | null;
   fatG: number | null;
+  /** Portion eaten, e.g. 2 senduk (set by the quick log meal builder). Optional. */
+  qty?: number;
+  unit?: string;
 }
 
 export interface WeightRow {

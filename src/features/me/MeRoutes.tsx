@@ -47,15 +47,15 @@ export function MeReminders() {
   return null;
 }
 
-const ME_SECTIONS = ['habits', 'game', 'checkin', 'workout', 'skincare', 'water', 'more'] as const;
+// Check-in and water share one half-and-half row (like Today's water and calories), so 'water' is no longer its own section.
+const ME_SECTIONS = ['habits', 'game', 'checkin', 'workout', 'skincare', 'more'] as const;
 type MeSection = (typeof ME_SECTIONS)[number];
 const ME_SECTION_LABELS: Record<MeSection, string> = {
   habits: 'Habits today',
   game: 'Level & quests',
-  checkin: 'Daily check-in',
+  checkin: 'Check-in and water (side by side)',
   workout: 'Workout',
   skincare: 'Skincare',
-  water: 'Water',
   more: 'More',
 };
 
@@ -92,10 +92,14 @@ function MeHome() {
 
       <Slot layout={layout} k="habits"><TodayHabits /></Slot>
       <Slot layout={layout} k="game"><TodayGame /></Slot>
-      <Slot layout={layout} k="checkin"><TodayCheckin /></Slot>
+      <Slot layout={layout} k="checkin">
+        <div className="grid grid-cols-2 gap-3">
+          <TodayCheckin compact />
+          <TodayWater compact />
+        </div>
+      </Slot>
       <Slot layout={layout} k="workout"><TodayWorkout /></Slot>
       <Slot layout={layout} k="skincare"><TodaySkincare /></Slot>
-      <Slot layout={layout} k="water"><TodayWater /></Slot>
 
       <Slot layout={layout} k="more">
         <section className="space-y-2">

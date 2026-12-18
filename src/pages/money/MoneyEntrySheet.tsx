@@ -1,17 +1,23 @@
-// One sheet to add or edit an expense or an income: big RM amount with a calculator, category
-// picker, payment / account chips and a details card (date, time, note, location, shop, who for).
-import { useMemo, useRef, useState } from 'react';
+// One sheet to add or edit an expense, an income or a repeat bill: big RM amount with a calculator
+// (and a receipt scan for expenses), category picker, payment / account chips and a details card.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BellRing,
   Calculator,
+  CalendarClock,
   CalendarDays,
+  Check,
   ChevronRight,
   Delete,
   Loader2,
   LocateFixed,
   MapPin,
   NotebookPen,
+  PenLine,
   Plus,
   ReceiptText,
+  Repeat,
+  RotateCcw,
   Store,
   Trash2,
   Users,
@@ -23,12 +29,15 @@ import { useKnownStores } from '@/components/BuySheet';
 import { commitWithUndo, toast } from '@/components/toast';
 import { DateTimeWheel, time12 } from '@/components/DateTimeWheel';
 import { Button, Sheet, cx } from '@/components/ui';
+import { AI_SETUP_HINT, api, friendlyAiError } from '@/lib/api';
+import { formatDate } from '@/lib/dates';
 import { formatRM, senToInput } from '@/lib/food/money';
 import { deleteExpenseOps } from '@/lib/food/ops';
 import { dayKey, fromFormFields, toFormFields } from '@/lib/food/time';
 import { type Expense, type SpendScope } from '@/lib/food/types';
 import { useExpenseCategories } from '@/lib/categoryOrder';
-import { INCOME_SOURCES, type Income } from '@/lib/money';
+import { BILL_FREQUENCIES, INCOME_SOURCES, addDaysIso, type Bill, type BillFrequency, type Income } from '@/lib/money';
+import { prepareImage } from '@/lib/photos';
 import {
   accountOptions,
   amountText,
@@ -52,8 +61,30 @@ import { entryCatStyle } from './catIcons';
 import { AccountChips, PAY_ICONS, PaymentChips, paymentList } from './EntryChips';
 import { ArrangeSheet } from '@/components/Arrange';
 import { useListOrder } from '@/lib/order';
+import { amountFontPx, buildBillRow, countUp, receiptToFill, type ReceiptFill } from './entryHelpers';
+import { markBillPaidOps } from './model';
 import { useMoneyPrefs, useUsedAccounts } from './prefs';
 import { TZ, useBudgetCheck, withAlert } from './shared';
+
+type Mode = EntryKind | 'bill';
+type FillKey = 'amount' | 'merchant' | 'date' | 'category' | 'note';
+interface ScanState {
+  url: string;
+  status: 'reading' | 'done' | 'error';
+}
+
+/** Scan + fill animations. Plain CSS so they can switch off for reduced motion. */
+const SCAN_CSS = `
+@keyframes money-fill { 0%, 35% { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 999px color-mix(in srgb, var(--accent) 16%, transparent); } 100% { box-shadow: inset 0 0 0 2px transparent, inset 0 0 0 999px transparent; } }
+.money-fill { animation: money-fill 1.1s ease-out; }
+@keyframes money-scanline { from { top: 0; } to { top: calc(100% - 3px); } }
+.money-scanline { animation: money-scanline 1.5s ease-in-out infinite alternate; }
+@keyframes money-shimmer { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+.money-shimmer { animation: money-shimmer 1.5s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .money-fill, .money-scanline, .money-shimmer { animation: none !important; } .money-shimmer { display: none; } }
+`;
+
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '.'];
 
@@ -70,37 +101,36 @@ function amountValue(text: string): number {
 export function MoneyEntrySheet({
   expense,
   income,
+  bill,
   memberId,
   onClose,
-  onBill,
-  onScan,
 }: {
   expense?: Partial<Expense>;
   income?: Partial<Income>;
+  /** A bill to add (`{ scope }`) or edit. */
+  bill?: Partial<Bill>;
   memberId: string;
   onClose: () => void;
-  /** New entries: the "Bill" toggle closes this sheet and opens the bill form. */
-  onBill?: () => void;
-  /** New expenses: an optional "Scan receipt" button. */
-  onScan?: () => void;
 }) {
-  const { tables } = useApp();
+  const { tables, config } = useApp();
   const checkBudget = useBudgetCheck();
   const [prefs, savePrefs] = useMoneyPrefs(memberId);
   const usedAccounts = useUsedAccounts();
   const stores = useKnownStores();
   const orderedCats = useExpenseCategories().list;
-  const editId = expense?.id ?? income?.id;
+  const editId = expense?.id ?? income?.id ?? bill?.id;
   const isNew = !editId;
-  const init = expense ?? income ?? {};
+  const init: { amountSen?: number; ts?: number; paymentMethod?: string; account?: string; location?: string; scope?: SpendScope; memberId?: string } =
+    expense ?? income ?? bill ?? {};
   const start = toFormFields(init.ts ?? Date.now(), TZ);
   const today = dayKey(Date.now(), TZ);
 
-  const [kind, setKind] = useState<EntryKind>(income ? 'income' : 'expense');
+  const [kind, setKind] = useState<Mode>(bill ? 'bill' : income ? 'income' : 'expense');
   const [amount, setAmount] = useState(init.amountSen ? senToInput(init.amountSen) : '');
   const [calc, setCalc] = useState(false);
   const [expenseCat, setExpenseCat] = useState(expense?.category || 'Food & Drinks');
   const [incomeCat, setIncomeCat] = useState(income?.source || 'Salary');
+  const [billCat, setBillCat] = useState(bill?.category || 'Bills & Utilities');
   const [payment, setPayment] = useState(init.paymentMethod ?? '');
   const [account, setAccount] = useState(init.account ?? '');
   const [date, setDate] = useState(start.date);
@@ -108,12 +138,20 @@ export function MoneyEntrySheet({
   const [wheel, setWheel] = useState(false);
   const [note, setNote] = useState(() => {
     if (income) return income.notes ?? '';
+    if (bill) return bill.notes ?? '';
     const item = expense?.item ?? '';
     return item && item !== expense?.category ? item : '';
   });
   const [location, setLocation] = useState(init.location ?? '');
-  const [merchant, setMerchant] = useState(expense?.merchant ?? '');
-  const [scope, setScope] = useState<SpendScope>(init.scope ?? 'personal');
+  const [merchant, setMerchant] = useState(expense?.merchant ?? bill?.merchant ?? '');
+  const [scope, setScope] = useState<SpendScope>(init.scope ?? (bill ? 'household' : 'personal'));
+  // Bill-only fields.
+  const [billName, setBillName] = useState(bill?.name ?? '');
+  const [frequency, setFrequency] = useState<BillFrequency>(bill?.frequency ?? 'monthly');
+  const [nextDue, setNextDue] = useState(bill?.nextDue || today);
+  const [remind, setRemind] = useState(bill?.active !== false);
+  const [dueWheel, setDueWheel] = useState(false);
+
   const [picker, setPicker] = useState(false);
   const [locating, setLocating] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -121,32 +159,58 @@ export function MoneyEntrySheet({
   const [sortPay, setSortPay] = useState(false);
   const payOrder = useListOrder('payments');
   const amountRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
-  const category = kind === 'expense' ? expenseCat : incomeCat;
-  const setCategory = kind === 'expense' ? setExpenseCat : setIncomeCat;
+  // Receipt scan.
+  const [scanAsk, setScanAsk] = useState(false);
+  const [scan, setScan] = useState<ScanState | null>(null);
+  const [flash, setFlash] = useState<ReadonlySet<FillKey>>(new Set());
+  const takeRef = useRef<HTMLInputElement>(null);
+  const chooseRef = useRef<HTMLInputElement>(null);
+  const scanToken = useRef(0);
+  const timers = useRef<number[]>([]);
+  const raf = useRef<number | undefined>(undefined);
+  const urlRef = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      scanToken.current++;
+      timers.current.forEach((t) => window.clearTimeout(t));
+      if (raf.current) cancelAnimationFrame(raf.current);
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    },
+    [],
+  );
+
+  const catKind: EntryKind = kind === 'income' ? 'income' : 'expense';
+  const category = kind === 'expense' ? expenseCat : kind === 'income' ? incomeCat : billCat;
+  const setCategory = kind === 'expense' ? setExpenseCat : kind === 'income' ? setIncomeCat : setBillCat;
   const value = amountValue(amount);
   const sen = Math.round(value * 100);
   const sum = isSum(amount);
 
   const catList = useMemo(() => {
-    const used = kind === 'expense' ? tables.expenses.map((e) => e.category) : (tables.incomes ?? []).map((i) => i.source);
-    const opts = catOptions(kind === 'expense' ? orderedCats : INCOME_SOURCES, prefs, kind, used);
-    const cur = kind === 'expense' ? expenseCat : incomeCat;
-    if (cur && !opts.some((o) => o.name.toLowerCase() === cur.toLowerCase())) opts.push({ name: cur, custom: false });
+    const used =
+      catKind === 'expense'
+        ? tables.expenses.map((e) => e.category).concat((tables.bills ?? []).map((b) => b.category))
+        : (tables.incomes ?? []).map((i) => i.source);
+    const opts = catOptions(catKind === 'expense' ? orderedCats : INCOME_SOURCES, prefs, catKind, used);
+    if (category && !opts.some((o) => o.name.toLowerCase() === category.toLowerCase())) opts.push({ name: category, custom: false });
     return opts;
-  }, [kind, prefs, tables.expenses, tables.incomes, expenseCat, incomeCat, orderedCats]);
+  }, [catKind, prefs, tables.expenses, tables.incomes, tables.bills, category, orderedCats]);
   const catOpt = catList.find((o) => o.name.toLowerCase() === category.toLowerCase());
-  const { icon: CatIcon, color: catColor } = entryCatStyle(kind, category, catOpt?.icon);
+  const { icon: CatIcon, color: catColor } = entryCatStyle(catKind, category, catOpt?.icon);
 
   const paymentExtras = useMemo(() => {
     const recent = [...tables.expenses]
       .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
       .map((e) => e.paymentMethod)
-      .concat((tables.incomes ?? []).map((i) => i.paymentMethod));
+      .concat((tables.incomes ?? []).map((i) => i.paymentMethod))
+      .concat((tables.bills ?? []).map((b) => b.paymentMethod));
     return extraPayments(prefs, uniqueNames(recent).slice(0, 6), payment);
-  }, [tables.expenses, tables.incomes, prefs, payment]);
+  }, [tables.expenses, tables.incomes, tables.bills, prefs, payment]);
   const accounts = accountOptions(prefs, usedAccounts, account);
   const linkedMeals = expense?.id ? tables.meals.filter((m) => m.expenseId === expense.id) : [];
+  const savedBill = bill?.id ? (tables.bills ?? []).find((b) => b.id === bill.id) ?? (bill as Bill) : null;
 
   function press(key: string) {
     if (key === '=') {
@@ -182,11 +246,118 @@ export function MoneyEntrySheet({
     );
   }
 
+  // ---- Receipt scan: photo -> AI -> fill this expense, one field after another.
+
+  function later(ms: number, fn: () => void) {
+    timers.current.push(window.setTimeout(fn, ms));
+  }
+
+  function flashField(key: FillKey) {
+    setFlash((s) => new Set(s).add(key));
+    later(1150, () =>
+      setFlash((s) => {
+        const next = new Set(s);
+        next.delete(key);
+        return next;
+      }),
+    );
+  }
+
+  function countAmount(target: number, still: boolean) {
+    if (still) return setAmount(amountText(target));
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const t = (now - t0) / 700;
+      if (t >= 1) {
+        raf.current = undefined;
+        setAmount(amountText(target));
+        return;
+      }
+      setAmount(countUp(target, t).toFixed(2));
+      raf.current = requestAnimationFrame(tick);
+    };
+    raf.current = requestAnimationFrame(tick);
+  }
+
+  function applyFill(fill: ReceiptFill) {
+    const still = reducedMotion();
+    const steps: [FillKey, () => void][] = [];
+    if (fill.amount > 0) steps.push(['amount', () => countAmount(fill.amount, still)]);
+    if (fill.merchant) steps.push(['merchant', () => setMerchant(fill.merchant)]);
+    if (fill.date)
+      steps.push([
+        'date',
+        () => {
+          setDate(fill.date!);
+          if (fill.time) setTime(fill.time);
+        },
+      ]);
+    if (fill.category) steps.push(['category', () => setExpenseCat(fill.category!)]);
+    if (fill.note) steps.push(['note', () => setNote((n) => (n.trim() ? n : fill.note))]);
+    steps.forEach(([key, run], i) =>
+      later(still ? 0 : 120 + i * 280, () => {
+        run();
+        if (!still) flashField(key);
+      }),
+    );
+    if (!steps.length) toast('Couldn’t find a total on that receipt. Fill it in yourself.');
+  }
+
+  async function onPhoto(file: File | undefined) {
+    if (!file) return;
+    const token = ++scanToken.current;
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    const url = URL.createObjectURL(file);
+    urlRef.current = url;
+    setKind('expense');
+    setCalc(false);
+    setScan({ url, status: 'reading' });
+    const fail = (msg: string) => {
+      if (token !== scanToken.current) return;
+      setScan((s) => (s ? { ...s, status: 'error' } : s));
+      toast(msg);
+    };
+    if (!(config.mode === 'sheets' && config.url)) return fail(`Receipt reading needs a connected Google Sheet. ${AI_SETUP_HINT}`);
+    try {
+      // Receipts are long and narrow: a little more resolution keeps small print readable.
+      const img = await prepareImage(file, 1400, 0.75);
+      const res = await api.parseReceipt({ url: config.url, passcode: config.passcode }, img.data, img.mime);
+      if (token !== scanToken.current) return;
+      setScan((s) => (s ? { ...s, status: 'done' } : s));
+      applyFill(receiptToFill(res.receipt, orderedCats, today));
+    } catch (e) {
+      fail(friendlyAiError((e as Error)?.message, 'Couldn’t read the receipt. Fill it in yourself.'));
+    }
+  }
+
+  function removePhoto() {
+    scanToken.current++;
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = null;
+    setScan(null);
+  }
+
+  // ---- Save / delete
+
   function save() {
     if (sen <= 0) return;
+    const ownerId = init.memberId || memberId;
+    if (kind === 'bill') {
+      if (!billName.trim()) {
+        toast('Name the bill, e.g. TNB');
+        nameRef.current?.focus();
+        return;
+      }
+      const row = buildBillRow(
+        { id: bill?.id, name: billName, amountSen: sen, category: billCat, merchant, paymentMethod: payment, frequency, nextDue, active: remind, scope, memberId: ownerId, notes: note },
+        newId,
+      );
+      commitWithUndo([{ t: 'upsert', table: 'bills', row: { ...row } }], isNew ? `${row.name} added` : 'Bill updated');
+      onClose();
+      return;
+    }
     const ts = fromFormFields(date || start.date, time || '12:00', TZ);
     if (ts == null) return toast('Pick a valid date');
-    const ownerId = init.memberId || memberId;
     if (kind === 'expense') {
       const id = expense?.id ?? newId();
       const cat = expenseCat.trim() || 'Other';
@@ -203,7 +374,7 @@ export function MoneyEntrySheet({
         paymentMethod: payment.trim(),
         account: account.trim(),
         location: location.trim(),
-        ...(expense?.id ? {} : { source: 'manual' }),
+        ...(expense?.id ? {} : { source: scan?.status === 'done' ? 'receipt' : 'manual' }),
       };
       const alert = checkBudget({ removeId: id, add: { id, ts, amountSen: sen, category: cat, scope, memberId: ownerId } });
       commitWithUndo([{ t: 'upsert', table: 'expenses', row }], withAlert(isNew ? `Added ${formatRM(sen)}` : 'Spend updated', alert));
@@ -228,6 +399,18 @@ export function MoneyEntrySheet({
   function remove(alsoMeals: boolean) {
     if (expense?.id) commitWithUndo(deleteExpenseOps(expense.id, tables.meals, alsoMeals), alsoMeals ? 'Spend and meal deleted' : 'Spend deleted');
     else if (income?.id) commitWithUndo([{ t: 'delete', table: 'incomes', id: income.id }], 'Income deleted');
+    else if (bill?.id) commitWithUndo([{ t: 'delete', table: 'bills', id: bill.id }], 'Bill deleted');
+    onClose();
+  }
+
+  function markPaid() {
+    if (!savedBill) return;
+    const id = newId();
+    const now = Date.now();
+    const ops = markBillPaidOps(savedBill, now, today, memberId, id);
+    const alert = checkBudget({ add: { id, ts: now, amountSen: savedBill.amountSen, category: savedBill.category || 'Bills & Utilities', scope: savedBill.scope, memberId } });
+    const next = ops[1]?.t === 'upsert' ? String(ops[1].row.nextDue ?? '') : '';
+    commitWithUndo(ops, withAlert(`${savedBill.name} paid${next ? ` · next due ${formatDate(next)}` : ''}`, alert));
     onClose();
   }
 
@@ -238,13 +421,24 @@ export function MoneyEntrySheet({
           { value: 'personal', label: 'Just me' },
           { value: 'household', label: 'Household' },
         ]
-      : [
-          { value: 'personal', label: 'Mine' },
-          { value: 'household', label: 'Household' },
-        ];
+      : kind === 'income'
+        ? [
+            { value: 'personal', label: 'Mine' },
+            { value: 'household', label: 'Household' },
+          ]
+        : [
+            { value: 'household', label: 'Household' },
+            { value: 'personal', label: 'Mine' },
+          ];
+  const scopeLabel = kind === 'expense' ? 'For' : 'Whose';
+  const scopeAria = kind === 'expense' ? 'Who is it for?' : kind === 'income' ? 'Whose income?' : 'Whose bill?';
   const rowCls = 'flex min-h-[52px] items-center gap-3 px-4';
   const fieldCls = 'h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3';
   const roundBtn = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bg text-ink-2 active:scale-95 disabled:opacity-30';
+  const sideBtn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:scale-95';
+  const lit = (k: FillKey) => flash.has(k) && 'money-fill';
+  const canScan = isNew && kind === 'expense';
+  const reading = scan?.status === 'reading';
 
   return (
     <Sheet
@@ -263,23 +457,48 @@ export function MoneyEntrySheet({
         </div>
       }
     >
+      <style>{SCAN_CSS}</style>
+      <input
+        ref={takeRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(e) => {
+          void onPhoto(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={chooseRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(e) => {
+          void onPhoto(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+
       {isNew && (
         <div className="flex rounded-xl bg-muted p-1" role="radiogroup" aria-label="Type">
-          {(onBill ? (['expense', 'income', 'bill'] as const) : (['expense', 'income'] as const)).map((k) => (
+          {(['expense', 'income', 'bill'] as const).map((k) => (
             <button
               key={k}
               type="button"
               role="radio"
               aria-checked={kind === k}
               onClick={() => {
-                if (k === 'bill') {
-                  onClose();
-                  onBill?.();
-                } else setKind(k);
+                setKind(k);
+                if (k === 'bill') setScope((s) => (bill ? s : 'household'));
               }}
               className={cx(
                 'h-9 flex-1 rounded-lg text-[15px] font-semibold capitalize transition-[background-color,color,box-shadow]',
-                kind === k ? cx('bg-surface shadow-sm', k === 'expense' ? 'text-danger' : 'text-ok') : 'text-ink-3',
+                kind === k ? cx('bg-surface shadow-sm', k === 'expense' ? 'text-danger' : k === 'income' ? 'text-ok' : 'text-warn') : 'text-ink-3',
               )}
             >
               {k}
@@ -288,11 +507,14 @@ export function MoneyEntrySheet({
         </div>
       )}
 
-      {/* Amount */}
+      {/* Amount: the side slots are the same width in every mode, so RM never moves. */}
       <div className="flex flex-col items-center pb-1 pt-6">
-        <div className="flex w-full items-center justify-center gap-2">
-          <span className="w-10 shrink-0" aria-hidden="true" />
-          <div className="flex min-w-0 items-baseline justify-center gap-1.5" onClick={() => !calc && amountRef.current?.focus()}>
+        <div className="flex h-[60px] w-full items-center justify-center gap-2">
+          <span className="w-[76px] shrink-0" aria-hidden="true" />
+          <div
+            className={cx('flex min-w-0 flex-1 items-baseline justify-center gap-1.5 rounded-xl px-1', lit('amount'))}
+            onClick={() => !calc && amountRef.current?.focus()}
+          >
             <span className="text-[26px] font-semibold text-ink-3">RM</span>
             <input
               ref={amountRef}
@@ -305,43 +527,69 @@ export function MoneyEntrySheet({
               placeholder="0.00"
               onChange={(e) => setAmount(cleanAmount(e.target.value))}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              style={{ width: `${Math.max(4, amount.length || 4) + 0.5}ch` }}
+              style={{ width: `${Math.max(4, amount.length || 4) + 0.5}ch`, fontSize: amountFontPx(amount || '0.00') }}
               className={cx(
-                'min-w-0 max-w-[70vw] bg-transparent text-left font-semibold tabular-nums tracking-tight outline-none placeholder:text-ink-3',
-                amount.length > 10 ? '!text-[30px]' : '!text-[44px]',
-                kind === 'expense' ? 'text-ink' : 'text-ok',
+                'min-w-0 max-w-full bg-transparent text-left font-semibold tabular-nums tracking-tight outline-none placeholder:text-ink-3',
+                kind === 'income' ? 'text-ok' : 'text-ink',
               )}
             />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (calc) setAmount(amountText(amountValue(amount)));
-              setCalc((v) => !v);
-              amountRef.current?.blur();
-            }}
-            aria-label={calc ? 'Close calculator' : 'Open calculator'}
-            aria-pressed={calc}
-            className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:scale-95', calc ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2')}
-          >
-            <Calculator size={19} />
-          </button>
+          <div className="flex w-[76px] shrink-0 items-center justify-end gap-1">
+            {canScan ? (
+              <button type="button" onClick={() => setScanAsk(true)} disabled={reading} aria-label="Scan receipt" className={cx(sideBtn, 'bg-muted text-ink-2 disabled:opacity-50')}>
+                <ReceiptText size={18} />
+              </button>
+            ) : (
+              <span className="h-9 w-9 shrink-0" aria-hidden="true" />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (calc) setAmount(amountText(amountValue(amount)));
+                setCalc((v) => !v);
+                amountRef.current?.blur();
+              }}
+              aria-label={calc ? 'Close calculator' : 'Open calculator'}
+              aria-pressed={calc}
+              className={cx(sideBtn, calc ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2')}
+            >
+              <Calculator size={18} />
+            </button>
+          </div>
         </div>
         {calc && <p className="mt-1 h-5 text-[14px] tabular-nums text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
-        {isNew && kind === 'expense' && onScan && !calc && (
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onScan();
-            }}
-            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-muted px-3 text-[14px] font-medium text-ink-2 active:scale-95"
-          >
-            <ReceiptText size={15} aria-hidden="true" />
-            Scan receipt
-          </button>
-        )}
       </div>
+
+      {kind === 'expense' && scan && (
+        <div className="mt-2 overflow-hidden rounded-2xl bg-muted" role="status" aria-live="polite">
+          {reading ? (
+            <div className="relative h-48 w-full overflow-hidden bg-bg">
+              <img src={scan.url} alt="Receipt being read" className="h-full w-full object-contain" />
+              <div className="money-shimmer pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-accent/15 to-transparent" aria-hidden="true" />
+              <div className="money-scanline pointer-events-none absolute inset-x-0 h-[3px] bg-accent shadow-[0_0_12px_var(--accent)]" aria-hidden="true" />
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black/55 py-2 text-[14px] font-medium text-white">
+                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                Reading receipt…
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 p-2.5">
+              <img src={scan.url} alt="Receipt photo" className="h-14 w-11 shrink-0 rounded-lg bg-bg object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-medium text-ink">{scan.status === 'done' ? 'Filled from receipt' : 'Couldn’t read the receipt'}</p>
+                <p className="text-[13px] text-ink-3">{scan.status === 'done' ? 'Check the details below' : 'Fill in the details yourself'}</p>
+              </div>
+              <button type="button" onClick={() => setScanAsk(true)} aria-label="Scan again" className={roundBtn}>
+                <RotateCcw size={16} />
+              </button>
+              <button type="button" onClick={removePhoto} aria-label="Remove photo" className={roundBtn}>
+                <X size={16} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {calc && (
         <div className="mt-2 grid grid-cols-4 gap-2 rounded-2xl bg-muted p-2" role="group" aria-label="Calculator">
           {KEYS.map((k) => {
@@ -366,7 +614,7 @@ export function MoneyEntrySheet({
       )}
 
       <SectionLabel>Category</SectionLabel>
-      <button type="button" onClick={() => setPicker(true)} className={cx(rowCls, 'w-full rounded-2xl bg-muted text-left active:opacity-80')}>
+      <button type="button" onClick={() => setPicker(true)} className={cx(rowCls, 'w-full rounded-2xl bg-muted text-left active:opacity-80', lit('category'))}>
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white" style={{ background: catColor }}>
           <CatIcon size={18} aria-hidden="true" />
         </span>
@@ -387,65 +635,137 @@ export function MoneyEntrySheet({
         onRemove={(n) => savePrefs(removeName(prefs, 'payments', n))}
       />
 
-      <SectionLabel>Account</SectionLabel>
-      <AccountChips
-        value={account}
-        accounts={accounts}
-        onChange={setAccount}
-        onAdd={(n) => savePrefs(saveName(prefs, 'accounts', n))}
-        onRename={(from, to) => savePrefs(renameName(prefs, 'accounts', from, to))}
-        onRemove={(n) => savePrefs(removeName(prefs, 'accounts', n))}
-      />
+      {kind !== 'bill' && (
+        <>
+          <SectionLabel>Account</SectionLabel>
+          <AccountChips
+            value={account}
+            accounts={accounts}
+            onChange={setAccount}
+            onAdd={(n) => savePrefs(saveName(prefs, 'accounts', n))}
+            onRename={(from, to) => savePrefs(renameName(prefs, 'accounts', from, to))}
+            onRemove={(n) => savePrefs(removeName(prefs, 'accounts', n))}
+          />
+        </>
+      )}
 
       <SectionLabel>Details</SectionLabel>
-      <div className="divide-y divide-line rounded-2xl bg-muted">
-        <div>
-          <button type="button" onClick={() => setWheel((v) => !v)} aria-expanded={wheel} className={cx(rowCls, 'w-full text-left')}>
-            <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-            <span className="flex-1 text-base text-ink-2">Date &amp; time</span>
-            <span className={cx('rounded-lg px-2.5 py-1 text-base tabular-nums', wheel ? 'bg-accent-soft text-accent' : 'bg-bg text-ink')}>
-              {dayLabel(date, today)}, {time12(time)}
-            </span>
-          </button>
-          {wheel && (
-            <DateTimeWheel
-              date={date}
-              time={time}
-              max={today}
-              onChange={(d, t) => {
-                setDate(d > today ? today : d);
-                setTime(t);
-              }}
-            />
-          )}
-        </div>
-        <div className={rowCls}>
-          <MapPin size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" aria-label="Location" autoComplete="off" className={fieldCls} />
-          {location && !locating && (
-            <button type="button" onClick={() => setLocation('')} aria-label="Clear location" className={roundBtn}>
-              <X size={16} />
-            </button>
-          )}
-          <button type="button" onClick={locate} disabled={locating} aria-label="Use my location" className={cx(roundBtn, 'text-accent disabled:opacity-100')}>
-            {locating ? <Loader2 size={16} className="animate-spin" /> : <LocateFixed size={16} />}
-          </button>
-        </div>
-        {kind === 'expense' && (
-          <label className={rowCls}>
-            <Store size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-            <input value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="Shop" aria-label="Shop" autoComplete="off" list="money-entry-stores" className={fieldCls} />
-            <datalist id="money-entry-stores">
-              {stores.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-          </label>
+      <div className="divide-y divide-line overflow-hidden rounded-2xl bg-muted">
+        {kind === 'bill' ? (
+          <>
+            <label className={rowCls}>
+              <PenLine size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+              <input
+                ref={nameRef}
+                value={billName}
+                onChange={(e) => setBillName(e.target.value)}
+                placeholder="Name, e.g. TNB, Unifi, Netflix"
+                aria-label="Bill name"
+                autoComplete="off"
+                className={fieldCls}
+              />
+            </label>
+            <div>
+              <button type="button" onClick={() => setDueWheel((v) => !v)} aria-expanded={dueWheel} className={cx(rowCls, 'w-full text-left')}>
+                <CalendarClock size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+                <span className="flex-1 text-base text-ink-2">Next due</span>
+                <span className={cx('rounded-lg px-2.5 py-1 text-base tabular-nums', dueWheel ? 'bg-accent-soft text-accent' : 'bg-bg text-ink')}>
+                  {nextDue === today ? 'Today' : nextDue === addDaysIso(today, 1) ? 'Tomorrow' : dayLabel(nextDue, today)}
+                </span>
+              </button>
+              {dueWheel && (
+                <DateTimeWheel
+                  date={nextDue}
+                  time="12:00"
+                  dateOnly
+                  today={today}
+                  min={addDaysIso(today, -365)}
+                  max={addDaysIso(today, 3 * 365)}
+                  onChange={(d) => setNextDue(d)}
+                />
+              )}
+            </div>
+            <label className={rowCls}>
+              <Repeat size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+              <span className="flex-1 text-base text-ink-2">Repeats</span>
+              <select
+                value={frequency}
+                onChange={(e) => setFrequency(e.target.value as BillFrequency)}
+                aria-label="How often"
+                className="appearance-none rounded-lg bg-bg px-2.5 py-1 text-right text-base text-ink outline-none"
+              >
+                {BILL_FREQUENCIES.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={rowCls}>
+              <Store size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+              <input value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="Merchant (optional)" aria-label="Merchant" autoComplete="off" list="money-entry-stores" className={fieldCls} />
+            </label>
+            <div className={rowCls}>
+              <BellRing size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+              <span className="flex-1 text-base text-ink-2">Remind me</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={remind}
+                aria-label="Remind me when it’s due"
+                onClick={() => setRemind((v) => !v)}
+                className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors', remind ? 'bg-ok' : 'bg-ink-3/35')}
+              >
+                <span className={cx('absolute top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow transition-[left]', remind ? 'left-[22px]' : 'left-[2px]')} />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={lit('date') || undefined}>
+              <button type="button" onClick={() => setWheel((v) => !v)} aria-expanded={wheel} className={cx(rowCls, 'w-full text-left')}>
+                <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+                <span className="flex-1 text-base text-ink-2">Date &amp; time</span>
+                <span className={cx('rounded-lg px-2.5 py-1 text-base tabular-nums', wheel ? 'bg-accent-soft text-accent' : 'bg-bg text-ink')}>
+                  {dayLabel(date, today)}, {time12(time)}
+                </span>
+              </button>
+              {wheel && (
+                <DateTimeWheel
+                  date={date}
+                  time={time}
+                  max={today}
+                  onChange={(d, t) => {
+                    setDate(d > today ? today : d);
+                    setTime(t);
+                  }}
+                />
+              )}
+            </div>
+            <div className={rowCls}>
+              <MapPin size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+              <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" aria-label="Location" autoComplete="off" className={fieldCls} />
+              {location && !locating && (
+                <button type="button" onClick={() => setLocation('')} aria-label="Clear location" className={roundBtn}>
+                  <X size={16} />
+                </button>
+              )}
+              <button type="button" onClick={locate} disabled={locating} aria-label="Use my location" className={cx(roundBtn, 'text-accent disabled:opacity-100')}>
+                {locating ? <Loader2 size={16} className="animate-spin" /> : <LocateFixed size={16} />}
+              </button>
+            </div>
+            {kind === 'expense' && (
+              <label className={cx(rowCls, lit('merchant'))}>
+                <Store size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+                <input value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="Shop" aria-label="Shop" autoComplete="off" list="money-entry-stores" className={fieldCls} />
+              </label>
+            )}
+          </>
         )}
         <div className={rowCls}>
           <Users size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-          <span className="flex-1 text-base text-ink-2">{kind === 'expense' ? 'For' : 'Whose'}</span>
-          <div className="flex rounded-lg bg-bg p-0.5" role="radiogroup" aria-label={kind === 'expense' ? 'Who is it for?' : 'Whose income?'}>
+          <span className="flex-1 text-base text-ink-2">{scopeLabel}</span>
+          <div className="flex rounded-lg bg-bg p-0.5" role="radiogroup" aria-label={scopeAria}>
             {scopeOptions.map((o) => (
               <button
                 key={o.value}
@@ -461,9 +781,19 @@ export function MoneyEntrySheet({
           </div>
         </div>
       </div>
+      <datalist id="money-entry-stores">
+        {stores.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
+      {kind === 'bill' && (
+        <p className="mt-1.5 px-1 text-[13px] text-ink-3">
+          {remind ? 'Shows in the daily “Bills due” reminder (Settings › Notifications).' : 'Paused: no reminder and left out of the monthly bills total.'}
+        </p>
+      )}
 
       {noteOpen || note ? (
-        <label className={cx(rowCls, 'mt-3 rounded-2xl bg-muted')}>
+        <label className={cx(rowCls, 'mt-3 rounded-2xl bg-muted', lit('note'))}>
           <NotebookPen size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
           <input
             value={note}
@@ -487,6 +817,17 @@ export function MoneyEntrySheet({
         </button>
       )}
 
+      {!isNew && kind === 'bill' && savedBill && savedBill.active !== false && (
+        <button
+          type="button"
+          onClick={markPaid}
+          className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[16px] font-semibold text-accent-ink active:opacity-80"
+        >
+          <Check size={17} aria-hidden="true" />
+          Mark paid · {formatRM(Number(savedBill.amountSen) || 0)}
+        </button>
+      )}
+
       {!isNew &&
         (asking ? (
           <div className="mt-5 space-y-2">
@@ -507,7 +848,7 @@ export function MoneyEntrySheet({
           <button
             type="button"
             onClick={() => (linkedMeals.length ? setAsking(true) : remove(false))}
-            className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-muted text-[16px] font-medium text-danger active:opacity-80"
+            className={cx('flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-muted text-[16px] font-medium text-danger active:opacity-80', kind === 'bill' && savedBill?.active !== false ? 'mt-2' : 'mt-5')}
           >
             <Trash2 size={17} aria-hidden="true" />
             Delete {kind}
@@ -515,18 +856,52 @@ export function MoneyEntrySheet({
         ))}
       <div className="h-2" />
 
+      {scanAsk && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center" role="dialog" aria-modal="true" aria-label="Scan receipt">
+          <div className="animate-fade absolute inset-0 bg-black/40" onClick={() => setScanAsk(false)} />
+          <div className="animate-sheet pb-safe relative w-full max-w-lg px-2 pb-2">
+            <div className="divide-y divide-line overflow-hidden rounded-[14px] bg-surface">
+              <p className="px-4 py-3 text-center text-[13px] text-ink-3">Scan a receipt to fill in this expense</p>
+              <button
+                type="button"
+                onClick={() => {
+                  takeRef.current?.click();
+                  setScanAsk(false);
+                }}
+                className="h-14 w-full text-[19px] text-accent active:bg-muted"
+              >
+                Take photo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  chooseRef.current?.click();
+                  setScanAsk(false);
+                }}
+                className="h-14 w-full text-[19px] text-accent active:bg-muted"
+              >
+                Choose photo
+              </button>
+            </div>
+            <button type="button" onClick={() => setScanAsk(false)} className="mt-2 h-14 w-full rounded-[14px] bg-surface text-[19px] font-semibold text-accent active:bg-muted">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <CategoryPicker
         open={picker}
-        kind={kind}
+        kind={catKind}
         value={category}
         options={catList}
         prefs={prefs}
         onSavePrefs={(next) => {
           savePrefs(next);
           // The picked category was removed: fall back to the first one left.
-          const hidden = (kind === 'expense' ? next.hiddenExpenseCats : next.hiddenIncomeCats) ?? [];
+          const hidden = (catKind === 'expense' ? next.hiddenExpenseCats : next.hiddenIncomeCats) ?? [];
           if (hidden.some((h) => h.toLowerCase() === category.toLowerCase())) {
-            const left = catOptions(kind === 'expense' ? orderedCats : INCOME_SOURCES, next, kind);
+            const left = catOptions(catKind === 'expense' ? orderedCats : INCOME_SOURCES, next, catKind);
             setCategory(left[0]?.name ?? 'Other');
           }
         }}

@@ -57,11 +57,14 @@ const MOISTURISER: Record<Skin, string> = {
   normal: 'Light cream.', oily: 'Light gel or lotion.', dry: 'Richer cream with ceramides.', combination: 'Light lotion, a little more on dry areas.', sensitive: 'Fragrance-free barrier cream with ceramides.',
 };
 
+const TONER: Step = { key: 'toner', title: 'Toner', detail: 'Hydrating, alcohol-free toner. Pat in with hands.' };
+
 export function routine(period: 'am' | 'pm', weekday: number, c: SkincareConfig, paused = false): Step[] {
   if (period === 'am') {
     const vitC = vitaminCWeekdays(c).includes(weekday);
     return [
       { key: 'cleanse', title: 'Cleanse', detail: `${CLEANSER[c.skin]} Dry skin can just rinse with water.` },
+      TONER,
       vitC
         ? { key: 'vitamin_c', title: 'Vitamin C serum', detail: 'A few drops on dry skin, then wait a minute.', active: 'vitamin_c' }
         : { key: 'niacinamide', title: 'Niacinamide serum', detail: 'Rest day for vitamin C. Niacinamide calms and keeps oil in check.', active: 'niacinamide' },
@@ -72,6 +75,7 @@ export function routine(period: 'am' | 'pm', weekday: number, c: SkincareConfig,
   const a = nightActive(weekday, c, paused);
   return [
     { key: 'cleanse', title: 'Cleanse', detail: `${CLEANSER[c.skin]} Use an oil or balm first if you wore sunscreen over makeup.` },
+    TONER,
     a === 'retinol'
       ? { key: 'retinol', title: 'Retinol', detail: 'Pea-sized amount on fully dry skin. Avoid eyes and corners of the nose and mouth.', active: 'retinol' }
       : { key: 'niacinamide', title: 'Niacinamide serum', detail: paused ? 'Recovery while skin settles. No retinol for now.' : 'Recovery night. Retinol rests so skin can rebuild.', active: 'niacinamide' },

@@ -122,27 +122,38 @@ const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 const HALVES = ['AM', 'PM'];
 
-/** Day + hour + minute + AM/PM wheels. Days run back two years and stop at `max` (today). */
+/**
+ * Day + hour + minute + AM/PM wheels. Days run back two years (or from `min`) and stop at `max` (today).
+ * `dateOnly` shows just the day wheel (e.g. a bill's due date); `today` labels "Today" when `max` is in the future.
+ */
 export function DateTimeWheel({
   date,
   time,
   max,
+  min,
+  today,
+  dateOnly,
   onChange,
 }: {
   date: string;
   time: string;
   max: string;
+  min?: string;
+  today?: string;
+  dateOnly?: boolean;
   onChange: (date: string, time: string) => void;
 }) {
   const days = useMemo(() => {
-    const end = msOf(max);
-    let start = end - 730 * DAY;
+    let end = msOf(max);
+    let start = min ? msOf(min) : end - 730 * DAY;
     if (date && msOf(date) < start) start = msOf(date);
+    if (date && msOf(date) > end) end = msOf(date);
     const out: string[] = [];
     for (let t = start; t <= end; t += DAY) out.push(isoAt(t));
     return out;
-  }, [max, date]);
-  const dayLabels = useMemo(() => days.map((d) => dayText(d, max)), [days, max]);
+  }, [max, min, date]);
+  const todayIso = today ?? max;
+  const dayLabels = useMemo(() => days.map((d) => dayText(d, todayIso)), [days, todayIso]);
   const dayIdx = Math.max(0, days.indexOf(date));
 
   // Latest picked values, so two wheels settling at once don't undo each other.
@@ -174,10 +185,14 @@ export function DateTimeWheel({
         style={{ top: 4 + PAD, height: ITEM }}
         aria-hidden="true"
       />
-      <WheelColumn label="Day" items={dayLabels} index={dayIdx} onChange={(i) => emit({ date: days[i] ?? cur.current.date })} className="flex-[2.2]" align="right" />
+      <WheelColumn label="Day" items={dayLabels} index={dayIdx} onChange={(i) => emit({ date: days[i] ?? cur.current.date })} className="flex-[2.2]" align={dateOnly ? 'center' : 'right'} />
+      {!dateOnly && (
+        <>
       <WheelColumn label="Hour" items={HOURS} index={hourIdx} onChange={(i) => setPart({ hour12: i + 1 })} className="flex-1" align="right" />
       <WheelColumn label="Minute" items={MINUTES} index={m} onChange={(i) => setPart({ minute: i })} className="flex-1" align="left" />
       <WheelColumn label="AM or PM" items={HALVES} index={pm ? 1 : 0} onChange={(i) => setPart({ isPm: i === 1 })} className="flex-1" />
+        </>
+      )}
     </div>
   );
 }

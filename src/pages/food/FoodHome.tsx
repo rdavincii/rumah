@@ -21,6 +21,12 @@ import { takeFabPhoto } from './fabPhoto';
 import { remoteConfig } from '@/app/state';
 import { whisperHint } from '@/lib/voice';
 import { setPendingReview, usePendingReview } from './pendingReview';
+import { builderToDraft } from '@/lib/food/mealBuilder';
+import { draftsToOps } from '@/lib/food/ops';
+import { commitWithUndo } from '@/components/toast';
+import { MealBuilder } from './MealBuilder';
+import { useMealBuilder } from './useMealBuilder';
+import { mealTypeAt } from './ReviewSheet';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
 import { toggleHidden, useSectionLayout } from '@/lib/order';
@@ -94,14 +100,47 @@ export function FoodHome() {
     submit(t, 'voice');
   }
 
+  function dayNow() {
+    return day === todayKey ? Date.now() : Date.now() - (Date.parse(todayKey) - Date.parse(day));
+  }
+
   function submit(raw = text, source: 'text' | 'voice' = 'text') {
     const t = raw.trim();
     if (!t) return;
-    const now = day === todayKey ? Date.now() : Date.now() - (Date.parse(todayKey) - Date.parse(day));
+    const now = dayNow();
     const drafts = parseQuickLog(t, { now, tz: TZ, customFoods: myFoods });
     setReview({ drafts, source, transcript: t });
     setText('');
   }
+
+  // Typed meal title -> parts with portions and calories (local first, then AI).
+  const builder = useMealBuilder(text, myFoods);
+  const quickDrafts = useMemo(
+    () => (builder.rawTitle.trim() ? parseQuickLog(text, { now: Date.now(), tz: TZ, customFoods: myFoods }) : []),
+    [text, builder.rawTitle, myFoods],
+  );
+  // Spends that aren't food (petrol rm50) or "bought" items keep the old review flow.
+  const notAMeal = quickDrafts.some((d) => (!d.meal && d.expense && d.expense.category !== 'Food & Drinks') || (d.meal && !d.meal.eaten));
+  const showBuilder = !notAMeal && builder.rawTitle.trim().length >= 2 && builder.parts.length > 0;
+  function builtDraft() {
+    const now = dayNow();
+    const hint = parseQuickLog(text, { now, tz: TZ, customFoods: myFoods }).find((d) => d.meal);
+    const ts = hint?.ts ?? now;
+    return builderToDraft(builder.rawTitle, builder.parts, { ts, mealType: hint?.meal?.mealType ?? mealTypeAt(ts), priceSen: builder.priceSen });
+  }
+  function logBuilt() {
+    const d = builtDraft();
+    const kcal = d.meal?.kcal;
+    commitWithUndo(draftsToOps([d], { memberId, source: 'text', transcript: text.trim() }), `Logged ${d.item}${kcal != null ? ` · ${kcal} kcal` : ''}`);
+    setText('');
+    builder.clear();
+  }
+  function reviewBuilt() {
+    setReview({ drafts: [builtDraft()], source: 'text', transcript: text.trim() });
+    setText('');
+    builder.clear();
+  }
+  const send = () => (showBuilder ? logBuilt() : submit());
   function openReview(r: ReviewState) {
     setAdder(null);
     setReview(r);
@@ -204,8 +243,8 @@ export function FoodHome() {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && submit()}
-            placeholder="e.g. nasi lemak rm5 and teh tarik 2.50…"
+            onKeyDown={(e) => e.key === 'Enter' && send()}
+            placeholder="e.g. nasi ayam madu, teh tarik 2.50…"
             className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-base outline-none placeholder:text-ink-3 focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
             aria-label="Quick log"
             name="quick-log"
@@ -229,14 +268,15 @@ export function FoodHome() {
               <Mic size={20} className="relative" />
             </button>
           )}
-          <IconButton label="Log it" onClick={() => submit()} disabled={!text.trim()} className="text-accent">
+          <IconButton label="Log it" onClick={send} disabled={!text.trim()} className="text-accent">
             <SendHorizontal size={20} />
           </IconButton>
         </div>
         {voice.hint && !voiceMode && <p role="status" className="mt-2 text-xs font-medium text-accent">{voice.hint} — press and hold the mic while you speak.</p>}
         {voice.error && !voiceMode && <p role="alert" className="mt-2 text-xs text-warn">{voice.error}</p>}
+        {showBuilder && <MealBuilder b={builder} myFoods={myFoods} onLog={logBuilt} onReview={reviewBuilt} />}
         <p className="mt-2 text-xs text-ink-3">
-          Type, or hold the mic and say what you ate or bought, in English or Malay. Prices become spends.
+          Type a meal like “nasi ayam madu” to see its parts and calories, or hold the mic and say what you ate or bought. Prices become spends.
         </p>
         {/* Photo scan lives on the round camera button, so it isn't repeated here. */}
         <div className="mt-3 grid grid-cols-2 gap-2">

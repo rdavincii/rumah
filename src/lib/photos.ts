@@ -8,19 +8,49 @@ import { api } from './api';
 import { startJob } from './jobs';
 import type { TableName } from './types';
 
+/** Size presets so every photo is small enough to load fast and store cheaply. */
+export const PHOTO_SIZES = {
+  /** Read by AI (receipts, labels, meals): sharp enough for text, under ~350 KB. */
+  scan: { maxSide: 1280, quality: 0.75, maxBytes: 350_000 },
+  /** Kept photos uploaded to Drive (items, meals): 800 px square, under ~150 KB. */
+  stored: { maxSide: 800, quality: 0.76, maxBytes: 150_000 },
+  /** Device-only setups keep the photo inside the row: 320 px, under ~28 KB (Sheet cells cap at 50k chars). */
+  inline: { maxSide: 320, quality: 0.7, maxBytes: 28_000 },
+} as const;
+
+/** Decode any picked image. Falls back to an <img> when createImageBitmap can't read the format. */
+async function decode(file: Blob): Promise<{ src: CanvasImageSource; width: number; height: number; close: () => void }> {
+  try {
+    const b = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    return { src: b, width: b.width, height: b.height, close: () => b.close?.() };
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      await img.decode();
+      return { src: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw e;
+    }
+  }
+}
+
 /**
  * Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix.
  * `square` centre-crops to 1:1 so photos fill their tiles with no bars at the sides.
- * `maxBytes` caps the JPEG size: quality, then size, is lowered until it fits (AI scans: ~400 KB).
+ * `maxBytes` caps the JPEG size: quality, then size, is lowered until it fits.
  */
 export async function prepareImage(
   file: Blob,
-  maxSide = 1280,
-  quality = 0.78,
+  maxSide: number = PHOTO_SIZES.scan.maxSide,
+  quality: number = PHOTO_SIZES.scan.quality,
   square = false,
-  maxBytes = 400_000,
+  maxBytes: number = PHOTO_SIZES.scan.maxBytes,
 ): Promise<{ data: string; mime: string }> {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   const side = Math.min(bitmap.width, bitmap.height);
   const sw = square ? side : bitmap.width;
   const sh = square ? side : bitmap.height;
@@ -28,24 +58,27 @@ export async function prepareImage(
   const sy = (bitmap.height - sh) / 2;
   const scale = Math.min(1, maxSide / Math.max(sw, sh));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(sw * scale);
-  canvas.height = Math.round(sh * scale);
+  canvas.width = Math.max(1, Math.round(sw * scale));
+  canvas.height = Math.max(1, Math.round(sh * scale));
   const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#fff'; // transparent PNGs become white, not black
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  bitmap.close?.();
+  ctx.drawImage(bitmap.src, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
   let out: HTMLCanvasElement = canvas;
   let q = quality;
   let data = out.toDataURL('image/jpeg', q).split(',')[1]!;
   // base64 is 4/3 of the bytes. Try lower quality first, then shrink, a few times at most.
-  for (let i = 0; i < 6 && (data.length * 3) / 4 > maxBytes; i++) {
+  for (let i = 0; i < 8 && (data.length * 3) / 4 > maxBytes; i++) {
     if (q > 0.56) q = Math.max(0.55, q - 0.1);
     else {
       const smaller = document.createElement('canvas');
       smaller.width = Math.max(1, Math.round(out.width * 0.8));
       smaller.height = Math.max(1, Math.round(out.height * 0.8));
-      smaller.getContext('2d')!.drawImage(out, 0, 0, smaller.width, smaller.height);
+      const sctx = smaller.getContext('2d')!;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(out, 0, 0, smaller.width, smaller.height);
       out = smaller;
     }
     data = out.toDataURL('image/jpeg', q).split(',')[1]!;
@@ -100,18 +133,20 @@ export function attachPhoto(itemId: string, itemName: string, file: Blob): Promi
 
 /**
  * Attach a compressed 1:1 photo to any row (items.imageUrl, meals.photoUrl…). Sheets mode uploads
- * to Drive in the background (about 800 px, JPEG ~70%, usually under 120 KB) and stores only the URL;
+ * to Drive in the background (800 px, JPEG ~76%, capped at 150 KB) and stores only the URL;
  * device-only mode stores a small data URL on the row.
  */
 export async function attachPhotoTo(opts: { table: TableName; field: string; id: string; name: string; file: Blob; maxSide?: number; quality?: number }): Promise<void> {
   const { table, field, id: itemId, name: itemName, file } = opts;
   const { config } = appStore.getState();
   if (config.mode !== 'sheets' || !config.url) {
-    const small = await prepareImage(file, 360, 0.72, true);
+    const s = PHOTO_SIZES.inline;
+    const small = await prepareImage(file, s.maxSide, s.quality, true, s.maxBytes);
     appStore.commit([{ t: 'upsert', table, row: { id: itemId, [field]: `data:${small.mime};base64,${small.data}` } }]);
     return;
   }
-  const img = await prepareImage(file, opts.maxSide ?? 900, opts.quality ?? 0.8, true);
+  const s = PHOTO_SIZES.stored;
+  const img = await prepareImage(file, opts.maxSide ?? s.maxSide, opts.quality ?? s.quality, true, s.maxBytes);
   setPending(itemId, `data:${img.mime};base64,${img.data}`);
   const cfg = { url: config.url, passcode: config.passcode };
   startJob({

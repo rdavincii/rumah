@@ -54,6 +54,7 @@ export function ComponentsEditor({
                 <X size={17} />
               </button>
             </div>
+            {p.qty != null && p.unit && <p className="mt-0.5 pl-1 text-xs text-ink-3 tabular-nums">{Math.round(p.qty * 100) / 100} {p.unit}</p>}
             {picking === i && (
               <div className="mt-2 rounded-xl bg-muted/50 p-2">
                 <FoodPicker

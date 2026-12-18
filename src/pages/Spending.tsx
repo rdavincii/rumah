@@ -17,7 +17,7 @@ import { dayKey } from '@/lib/food/time';
 import type { Expense } from '@/lib/food/types';
 import { monthNet, type Bill, type Income, type TxFilter } from '@/lib/money';
 import type { Op, Purchase } from '@/lib/types';
-import { BillSheet, BillsSection } from './money/Bills';
+import { BillsSection } from './money/Bills';
 import { BreakdownDonut, type Part } from './money/BreakdownDonut';
 import { budgetName, BudgetsSheet, periodWord } from './money/BudgetsSheet';
 import { MoneyEntrySheet } from './money/MoneyEntrySheet';
@@ -637,10 +637,10 @@ export function SpendingPage() {
         </div>
       </Sheet>
 
-      {editing && <MoneyEntrySheet expense={editing} memberId={memberId} onClose={() => setEditing(null)} onBill={newBill} onScan={() => openReceipt()} />}
+      {editing && <MoneyEntrySheet expense={editing} memberId={memberId} onClose={() => setEditing(null)} />}
       {editPurchase && <PurchaseSheet purchase={editPurchase} onClose={() => setEditPurchase(null)} />}
-      {editIncome && <MoneyEntrySheet income={editIncome} memberId={memberId} onClose={() => setEditIncome(null)} onBill={newBill} />}
-      {editBill && <BillSheet initial={editBill} memberId={memberId} onClose={() => setEditBill(null)} />}
+      {editIncome && <MoneyEntrySheet income={editIncome} memberId={memberId} onClose={() => setEditIncome(null)} />}
+      {editBill && <MoneyEntrySheet bill={editBill} memberId={memberId} onClose={() => setEditBill(null)} />}
       {budgetsOpen && <BudgetsSheet memberId={memberId} onClose={() => setBudgetsOpen(false)} />}
     </>
   );

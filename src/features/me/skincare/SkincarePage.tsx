@@ -4,16 +4,16 @@ import { Button } from '@/features/me/ui/Button';
 import { Card, Section } from '@/features/me/ui/Card';
 import { Chip, Segmented } from '@/features/me/ui/Field';
 import { cn } from '@/features/me/ui/cn';
-import { weekdayName, weekdayOf } from '@/lib/me/dates';
+import { weekdayOf } from '@/lib/me/dates';
 import { toast } from '@/lib/me/toast';
 import { ensureSkincareHabits, logSkincare, setSkincare } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
-import { ACTIVE_NAME, EXPERIENCES, SKINS, nextExperience, retinolNights, routine, weekRotation, nightActive, type Active, type Experience, type Skin } from '@/lib/me/skincare';
+import { EXPERIENCES, SKINS, nextExperience, retinolNights, routine, nightActive, type Experience, type Skin } from '@/lib/me/skincare';
 import { useSkincare } from './skincareData';
 import { MyProducts } from './MyProducts';
 import { MeHeader } from '@/features/me/ui/MeHeader';
+import { WeekStrip } from './WeekStrip';
 
-const SHORT: Record<Active, string> = { vitamin_c: 'Vit C', niacinamide: 'Niac', retinol: 'Retin' };
 
 const GUIDE: { name: string; when: string; how: string; pairing: string }[] = [
   { name: 'Vitamin C', when: 'Morning', how: 'L-ascorbic acid 10–15% to start, up to 20%. Under sunscreen.', pairing: 'Pairs well with sunscreen and niacinamide. Keep retinol for the evening.' },
@@ -80,6 +80,10 @@ export default function SkincarePage() {
     <div className="space-y-5">
       <MeHeader title="Skincare" subtitle={`${retinolNights(s.cfg)} retinol nights a week, vitamin C ${s.cfg.skin === 'sensitive' ? 'every other morning' : 'every morning'}.`} />
 
+      <Section title="Your week">
+        <WeekStrip cfg={s.cfg} on={s.on} />
+      </Section>
+
       <Segmented label="Routine" value={period} onChange={setPeriod} options={[{ value: 'am', label: <span className="inline-flex items-center gap-1.5"><Sun size={16} aria-hidden /> Day</span> }, { value: 'pm', label: <span className="inline-flex items-center gap-1.5"><Moon size={16} aria-hidden /> Night</span> }]} />
 
       <Card className="p-4 space-y-4">
@@ -111,23 +115,6 @@ export default function SkincarePage() {
             </li>
           ))}
         </ul>
-      </Section>
-
-      <Section title="Your week">
-        <Card className="p-3 space-y-2">
-          <div className="grid grid-cols-7 gap-1.5 text-center" role="list" aria-label="Weekly rotation">
-            {weekRotation(s.cfg, false).map(d => (
-              <div key={d.weekday} role="listitem"
-                className={cn('rounded-xl border px-0.5 py-1.5 space-y-1', d.weekday === weekday ? 'border-accent bg-accent-soft' : 'border-line')}>
-                <span className="sr-only">{`${weekdayName(d.weekday, true)}: morning ${ACTIVE_NAME[d.am]}, night ${ACTIVE_NAME[d.pm]}`}</span>
-                <p className="text-[11px] font-semibold text-ink-2" aria-hidden>{weekdayName(d.weekday)}</p>
-                <p className="text-[10px] leading-tight" aria-hidden><Sun size={10} className="inline" aria-hidden /> {SHORT[d.am]}</p>
-                <p className={cn('text-[10px] leading-tight', d.pm === 'retinol' && 'font-semibold text-accent')} aria-hidden><Moon size={10} className="inline" aria-hidden /> {SHORT[d.pm]}</p>
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-ink-2">Vit C = vitamin C, Niac = niacinamide, Retin = retinol. Sunscreen and moisturiser every day.</p>
-        </Card>
       </Section>
 
       <Section title="The three actives">

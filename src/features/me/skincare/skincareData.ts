@@ -24,6 +24,8 @@ export function useSkincare() {
     return {
       cfg: prefs, configured: prefs.configured,
       am: state(prefs.amHabit, today), pm: state(prefs.pmHabit, today),
+      /** Morning or night routine state on any date (the week strip marks past days too). */
+      on: (period: 'am' | 'pm', date: LocalDate) => state(period === 'am' ? prefs.amHabit : prefs.pmHabit, date),
       paused: pausedNow(irritated, today),
       suggestions: suggestions(prefs, { today, irritated, pmDone28 }),
     };

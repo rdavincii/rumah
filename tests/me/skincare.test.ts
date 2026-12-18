@@ -17,8 +17,8 @@ describe('skincare rotation', () => {
     expect(w.every(d => d.am === 'vitamin_c')).toBe(true);
   });
   it('gives every routine its cleanse, sunscreen in the day only, and pauses retinol on request', () => {
-    expect(routine('am', 2, c()).map(s => s.key)).toEqual(['cleanse', 'vitamin_c', 'moisturise', 'spf']);
-    expect(routine('pm', 1, c()).map(s => s.key)).toEqual(['cleanse', 'retinol', 'moisturise']);
+    expect(routine('am', 2, c()).map(s => s.key)).toEqual(['cleanse', 'toner', 'vitamin_c', 'moisturise', 'spf']);
+    expect(routine('pm', 1, c()).map(s => s.key)).toEqual(['cleanse', 'toner', 'retinol', 'moisturise']);
     expect(nightActive(1, c(), true)).toBe('niacinamide');
     expect(routine('am', 2, c({ skin: 'sensitive' })).map(s => s.key)).toContain('niacinamide');   // vitamin C rests on alternate mornings
   });
