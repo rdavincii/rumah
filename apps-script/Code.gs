@@ -758,8 +758,6 @@ function gemma_(key, req) {
 // ---------------------------------------------------------------- GitHub Models (free backup AI)
 
 var GITHUB_MODELS_URL = 'https://models.github.ai/inference/chat/completions';
-/** Older GitHub Models address (same free token); model names have no "openai/" prefix there. */
-var GITHUB_AZURE_URL = 'https://models.inference.ai.azure.com/chat/completions';
 
 /** One GitHub Models chat call. Never throws; returns { code, body }. */
 function githubFetch_(url, token, payload) {
@@ -812,13 +810,6 @@ function githubModels_(token, req) {
     };
     var r = githubFetch_(GITHUB_MODELS_URL, token, payload);
     var obj = r.code === 200 ? githubParse_(r.body) : null;
-    if (!obj && (r.code === 0 || (r.code >= 200 && r.code < 400))) {
-      // Odd reply (e.g. a bare "OK" or a redirect): try the older address once.
-      payload.model = m.replace(/^[^/]+\//, '');
-      var r2 = githubFetch_(GITHUB_AZURE_URL, token, payload);
-      if (r2.code === 200) obj = githubParse_(r2.body);
-      if (!obj) r = { code: r2.code, body: 'main ' + r.code + ' "' + r.body.slice(0, 80) + '"; older address ' + r2.code + ' "' + r2.body.slice(0, 200) + '"' };
-    }
     var code = r.code;
     var body = r.body;
     if (obj && typeof obj === 'object') {
