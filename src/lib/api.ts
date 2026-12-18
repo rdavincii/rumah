@@ -69,6 +69,55 @@ async function call<T>(
   return data as T;
 }
 
+/**
+ * Hedged AI call: if the first request hasn't answered after `delayMs` (e.g. Gemini is overloaded
+ * and slow), a second "backup" request starts that skips Gemini and goes straight to the backup
+ * AIs. Whichever answers first wins; it only fails when both fail.
+ */
+export function hedged<T>(
+  run: (extra: Record<string, unknown>) => Promise<T>,
+  delayMs = 15_000,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let done = false;
+    let backup = false;
+    let pending = 0;
+    let lastErr: unknown;
+    const settle = (p: Promise<T>, isBackup: boolean) => {
+      pending++;
+      p.then(
+        (v) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(v);
+        },
+        (e) => {
+          pending--;
+          if (done) return;
+          // Prefer the first request's error: it tried every AI, the backup only some.
+          if (!isBackup || lastErr === undefined) lastErr = e;
+          if (!backup) {
+            // The first request already went through the whole chain: no point in a backup.
+            done = true;
+            clearTimeout(timer);
+            reject(e);
+          } else if (pending === 0) {
+            done = true;
+            reject(lastErr);
+          }
+        },
+      );
+    };
+    const timer = setTimeout(() => {
+      if (done) return;
+      backup = true;
+      settle(run({ aiSkip: ['Gemini'] }), true);
+    }, delayMs);
+    settle(run({}), false);
+  });
+}
+
 /** Setup hint shown when no AI key is configured on the Apps Script side. */
 export const AI_SETUP_HINT =
   'Add GEMINI_API_KEY (or a free GITHUB_MODELS_TOKEN / GROQ_API_KEY from console.groq.com) in Script Properties.';
@@ -104,15 +153,17 @@ export const api = {
   ai: <T = unknown>(
     cfg: RemoteConfig,
     req: { prompt: string; schema: Record<string, unknown>; image?: string; mimeType?: string; level?: 'minimal' | 'low' | 'medium' },
-  ) => call<{ ok: true; result: T }>(cfg, 'ai', req, 90_000).then((r) => r.result),
+  ) => hedged((x) => call<{ ok: true; result: T }>(cfg, 'ai', { ...req, ...x }, 90_000)).then((r) => r.result),
   parseReceipt: (cfg: RemoteConfig, image: string, mimeType: string) =>
-    call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType }, 90_000),
+    hedged((x) => call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType, ...x }, 90_000), 20_000),
   identifyProduct: (cfg: RemoteConfig, image: string, mimeType: string) =>
-    call<{ ok: true; product: { name: string; brand?: string; size?: string; category: string } }>(
-      cfg,
-      'identifyProduct',
-      { image, mimeType },
-      75_000,
+    hedged((x) =>
+      call<{ ok: true; product: { name: string; brand?: string; size?: string; category: string } }>(
+        cfg,
+        'identifyProduct',
+        { image, mimeType, ...x },
+        75_000,
+      ),
     ),
   /** Save a photo to the "Rumah Photos" Drive folder; returns an image URL anyone with the link can view. */
   uploadPhoto: (cfg: RemoteConfig, image: string, mimeType: string, name: string) =>

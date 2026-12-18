@@ -119,6 +119,8 @@ function doPost(e) {
     if (!checkPasscode_(body.passcode)) {
       return json_({ ok: false, code: 'AUTH', error: 'Wrong household passcode.' });
     }
+    // The app sends a second "backup" request when the first is slow; it skips the slow provider.
+    AI_SKIP_ = Array.isArray(body.aiSkip) ? body.aiSkip.map(String) : [];
     switch (body.action) {
       case 'ping':
         return json_({
@@ -528,6 +530,10 @@ function thinkingFor_(model, level) {
 
 /** Total time one AI request may use: inside the app's timeout and Apps Script's limits. */
 var AI_BUDGET_MS = 50000;
+/** Providers to skip for this request (set per request in doPost, e.g. ['Gemini']). */
+var AI_SKIP_ = [];
+/** A model that takes longer than this is treated as busy for 10 minutes, so later scans skip it. */
+var AI_SLOW_MS = 20000;
 var GOOGLE_AI_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
 function elapsed_(req) {
@@ -573,6 +579,10 @@ function gemini_(prompt, imageBase64, mimeType, schema, level) {
   for (var i = 0; i < steps.length; i++) {
     var s = steps[i];
     if (!s.on) continue;
+    if (AI_SKIP_.indexOf(s.name) >= 0) {
+      errors.push(s.name + ': skipped for this backup request');
+      continue;
+    }
     if (s.before && elapsed_(req) > s.before) {
       errors.push(s.name + ': skipped, out of time');
       continue;
@@ -638,11 +648,13 @@ function geminiFlash_(key, req, hasBackup) {
     if (i > 0 && elapsed_(req) > 15000) break; // leave time for the backups
     var model = list[i];
     var gen = { temperature: 0.1, responseMimeType: 'application/json', responseSchema: req.schema, thinkingConfig: thinkingFor_(model, req.level) };
+    var t0 = Date.now();
     var r = googleGenerate_(key, model, req, gen);
     if (r.code === 400 && /thinking/i.test(r.text)) {
       delete gen.thinkingConfig; // this model doesn't accept the setting; use its default
       r = googleGenerate_(key, model, req, gen);
     }
+    if (Date.now() - t0 > AI_SLOW_MS) cache.put('gemini_busy_' + model, '1', 600); // too slow: skip it for a while
     if (r.code === 200) {
       var parsed = parseLoose_(googleText_(r.text));
       if (parsed && typeof parsed === 'object') {
@@ -708,7 +720,9 @@ function gemma_(key, req) {
   for (var i = 0; i < list.length; i++) {
     if (i > 0 && elapsed_(req) > 24000) break;
     var model = list[i];
+    var t0 = Date.now();
     var r = googleGenerate_(key, model, req, { temperature: 0.1, maxOutputTokens: 4096 }, text);
+    if (Date.now() - t0 > AI_SLOW_MS) cache.put('gemini_busy_' + model, '1', 600); // too slow: skip it for a while
     if (r.code === 200) {
       var obj = parseLoose_(googleText_(r.text));
       if (obj && typeof obj === 'object') {
@@ -779,10 +793,10 @@ function githubModels_(token, req) {
         cache.put('ai_last_model', 'github:' + m, 21600);
         return coerceToSchema_(unwrapForSchema_(obj, req.schema), req.schema);
       }
-      lastError = 'GitHub Models (' + m + ') returned unreadable JSON';
+      lastError = (i > 0 ? lastError + ' | ' : '') + 'GitHub Models (' + m + ') gave an unreadable reply: ' + body.slice(0, 300);
       continue;
     }
-    lastError = 'GitHub Models error ' + code + ' (' + m + '): ' + body.slice(0, 200);
+    lastError = (i > 0 ? lastError + ' | ' : '') + 'GitHub Models error ' + code + ' (' + m + '): ' + body.slice(0, 300);
     if (code === 401) {
       throw new Error('GitHub Models token was rejected (401). Check GITHUB_MODELS_TOKEN: a fine-grained token with Models: read.');
     }
@@ -911,6 +925,8 @@ function groqReq_(key, req) {
     cache.put('ai_last_model', 'groq:' + t.model, 21600);
     return shape(t.obj);
   }
+  // Never answer a photo with a text-only model: it would make the foods up.
+  if (!groqModels_(key, true).length) throw new Error('Groq: no vision model is available right now, so it cannot read photos.');
   try {
     return groqTwoStep_(key, req);
   } catch (e) {
@@ -1033,6 +1049,43 @@ function checkAi() {
     cache.remove('ai_last_model');
     try {
       var r = t[3]();
+      Logger.log(t[0] + ': OK in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s using ' + cache.get('ai_last_model') + ': ' + JSON.stringify(r));
+    } catch (e) {
+      Logger.log(t[0] + ': FAILED after ' + ((Date.now() - started) / 1000).toFixed(1) + ' s: ' + ((e && e.message) || e));
+    }
+  });
+
+  // Photo test: the newest picture in the Rumah Photos folder (photos need vision models).
+  var photo = null;
+  try {
+    var files = photoFolder_().getFiles();
+    var newest = 0;
+    while (files.hasNext()) {
+      var f = files.next();
+      if (!/^image\//.test(f.getMimeType()) || f.getSize() > 3000000) continue;
+      var t0 = f.getLastUpdated().getTime();
+      if (t0 > newest) { newest = t0; photo = f; }
+    }
+  } catch (e) {}
+  if (!photo) return Logger.log('Photo test: no photo in the Rumah Photos folder yet; skipped.');
+  Logger.log('Photo test using ' + photo.getName() + ':');
+  var img = Utilities.base64Encode(photo.getBlob().getBytes());
+  var pSchema = { type: 'OBJECT', properties: { what: { type: 'STRING' } }, required: ['what'] };
+  var mkP = function () {
+    return { prompt: 'In a few words, what is in this photo?', image: img, mime: photo.getMimeType(), schema: pSchema, level: 'minimal', started: Date.now(), ignoreBusy: true };
+  };
+  var ptests = [
+    ['  Gemini Flash (photo)', key, function () { return geminiFlash_(key, mkP(), false); }],
+    ['  Gemma (photo)', key, function () { return gemma_(key, mkP()); }],
+    ['  GitHub Models (photo)', gh, function () { return githubModels_(gh, mkP()); }],
+    ['  Groq (photo)', groqKey, function () { return groqReq_(groqKey, mkP()); }],
+  ];
+  ptests.forEach(function (t) {
+    if (!t[1]) return;
+    var started = Date.now();
+    cache.remove('ai_last_model');
+    try {
+      var r = t[2]();
       Logger.log(t[0] + ': OK in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s using ' + cache.get('ai_last_model') + ': ' + JSON.stringify(r));
     } catch (e) {
       Logger.log(t[0] + ': FAILED after ' + ((Date.now() - started) / 1000).toFixed(1) + ' s: ' + ((e && e.message) || e));
