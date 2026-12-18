@@ -18,7 +18,7 @@ import { choreStatus, sortChores } from '@/lib/chores';
 import { monthKey, monthLabel } from '@/lib/dates';
 import { rm } from '@/lib/format';
 import { TodayMeSummary, TodaySkincare, TodayWater, TodayWorkout, QuickAddAll } from '@/features/me/today';
-import { TodayFoodCard } from '@/pages/food/TodayFoodCard';
+import { TodayFoodCard, TodayKcalWidget } from '@/pages/food/TodayFoodCard';
 
 export function HomePage() {
   const { tables } = useApp();
@@ -76,7 +76,12 @@ export function HomePage() {
     food: <TodayFoodCard />,
     skincare: <TodaySkincare />,
     workout: <TodayWorkout />,
-    water: <TodayWater />,
+    water: (
+      <div className="grid grid-cols-2 gap-3">
+        <TodayWater compact />
+        <TodayKcalWidget />
+      </div>
+    ),
     low:
       attention.length > 0 ? (
         <div>

@@ -1,8 +1,9 @@
 // Horizontal chip rows for the add expense / income sheet: payment method and account.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, Banknote, Check, CreditCard, Plus, QrCode, SlidersHorizontal, Trash2, Wallet, X } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpDown, Banknote, Check, CreditCard, Plus, QrCode, SlidersHorizontal, Trash2, Wallet, X } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { PAYMENT_CHIPS } from '@/lib/moneyForm';
+import { applyOrder } from '@/lib/order';
 
 const PAY_ICON: Record<string, typeof Banknote> = { Cash: Banknote, QR: QrCode, Card: CreditCard, Bank: ArrowLeftRight };
 
@@ -126,6 +127,13 @@ function NameBox({
   );
 }
 
+/** Built-in + saved payment chips, in the saved order. */
+export function paymentList(extras: readonly string[], order?: readonly string[]): string[] {
+  return applyOrder([...PAYMENT_CHIPS, ...extras], order, (p) => p.toLowerCase());
+}
+
+export const PAY_ICONS = PAY_ICON;
+
 const ROW = '-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 /** Cash / QR / Card / Bank / extra saved ones / Custom. Tap the active chip again to clear it. */
@@ -136,11 +144,17 @@ export function PaymentChips({
   onAddCustom,
   onRename,
   onRemove,
+  order,
+  onSort,
 }: {
   value: string;
   extras: string[];
   onChange: (v: string) => void;
   onAddCustom: (name: string) => void;
+  /** Saved chip order (names); new chips keep their natural place. */
+  order?: readonly string[];
+  /** Shows a "Sort" chip that opens the reorder sheet. */
+  onSort?: () => void;
   /** Long-press a custom chip to rename or remove it. */
   onRename?: (from: string, to: string) => void;
   onRemove?: (name: string) => void;
@@ -182,7 +196,7 @@ export function PaymentChips({
   const is = (p: string) => value.trim().toLowerCase() === p.toLowerCase();
   return (
     <div className={ROW} role="group" aria-label="Payment">
-      {[...PAYMENT_CHIPS, ...extras].map((p) => {
+      {paymentList(extras, order).map((p) => {
         const Icon = PAY_ICON[p] ?? Wallet;
         return (
           <PillChip key={p} active={is(p)} onClick={() => onChange(is(p) ? '' : p)} onLongPress={onRename && !PAY_ICON[p] ? () => setEditing(p) : undefined}>
@@ -195,6 +209,11 @@ export function PaymentChips({
         <SlidersHorizontal size={16} aria-hidden="true" />
         Custom
       </PillChip>
+      {onSort && (
+        <PillChip label="Sort payment methods" onClick={onSort}>
+          <ArrowUpDown size={16} aria-hidden="true" />
+        </PillChip>
+      )}
     </div>
   );
 }

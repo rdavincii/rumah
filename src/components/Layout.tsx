@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, Receipt, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
-  TrendingUp,
-  CalendarClock,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -162,9 +160,8 @@ const FAB_CLS =
 
 /** The round button above the tab bar. What it does depends on the tab. */
 function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
-  const { openScan, openReceipt } = useSheets();
+  const { openScan } = useSheets();
   const navigate = useNavigate();
-  const [moneyOpen, setMoneyOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
   const [meTarget, setMeTarget] = useState(readMeFab);
   const press = useRef<{ timer: number; long: boolean } | null>(null);
@@ -180,47 +177,9 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
 
   if (tab === 'money')
     return (
-      <>
-        <button type="button" onClick={() => setMoneyOpen(true)} aria-label="Add a spend or scan a receipt" className={FAB_CLS}>
-          <Plus size={26} />
-        </button>
-        <Sheet open={moneyOpen} onClose={() => setMoneyOpen(false)} title="Add to money">
-          <div className="grid grid-cols-2 gap-2 pb-2">
-            <ChoiceTile
-              icon={Plus}
-              label="Add expense"
-              onClick={() => {
-                setMoneyOpen(false);
-                navigate('/spending?add=spend');
-              }}
-            />
-            <ChoiceTile
-              icon={Receipt}
-              label="Scan receipt"
-              onClick={() => {
-                setMoneyOpen(false);
-                openReceipt();
-              }}
-            />
-            <ChoiceTile
-              icon={TrendingUp}
-              label="Add income"
-              onClick={() => {
-                setMoneyOpen(false);
-                navigate('/spending?add=income');
-              }}
-            />
-            <ChoiceTile
-              icon={CalendarClock}
-              label="Add bill"
-              onClick={() => {
-                setMoneyOpen(false);
-                navigate('/spending?add=bill');
-              }}
-            />
-          </div>
-        </Sheet>
-      </>
+      <button type="button" onClick={() => navigate('/spending?add=spend')} aria-label="Add an expense, income or bill" className={FAB_CLS}>
+        <Plus size={26} />
+      </button>
     );
 
   // Me: a shortcut (Journal by default). Long-press to choose another.

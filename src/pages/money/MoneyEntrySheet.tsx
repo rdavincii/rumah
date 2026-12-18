@@ -4,23 +4,25 @@ import { useMemo, useRef, useState } from 'react';
 import {
   Calculator,
   CalendarDays,
-  ChevronLeft,
   ChevronRight,
-  Clock,
   Delete,
   Loader2,
   LocateFixed,
   MapPin,
   NotebookPen,
+  Plus,
+  ReceiptText,
   Store,
   Trash2,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { useKnownStores } from '@/components/BuySheet';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Button, Sheet, cx, openNativePicker } from '@/components/ui';
+import { DateTimeWheel, time12 } from '@/components/DateTimeWheel';
+import { Button, Sheet, cx } from '@/components/ui';
 import { formatRM, senToInput } from '@/lib/food/money';
 import { deleteExpenseOps } from '@/lib/food/ops';
 import { dayKey, fromFormFields, toFormFields } from '@/lib/food/time';
@@ -30,7 +32,6 @@ import { INCOME_SOURCES, type Income } from '@/lib/money';
 import {
   accountOptions,
   amountText,
-  canStepNext,
   catOptions,
   cleanAmount,
   dayLabel,
@@ -42,22 +43,19 @@ import {
   renameName,
   saveName,
   shortPlaceName,
-  stepDay,
   uniqueNames,
   type EntryKind,
 } from '@/lib/moneyForm';
 import { newId } from '@/lib/ops';
 import { CategoryPicker } from './CategoryPicker';
 import { entryCatStyle } from './catIcons';
-import { AccountChips, PaymentChips } from './EntryChips';
+import { AccountChips, PAY_ICONS, PaymentChips, paymentList } from './EntryChips';
+import { ArrangeSheet } from '@/components/Arrange';
+import { useListOrder } from '@/lib/order';
 import { useMoneyPrefs, useUsedAccounts } from './prefs';
 import { TZ, useBudgetCheck, withAlert } from './shared';
 
 const KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '.'];
-
-function nowTime(): string {
-  return toFormFields(Date.now(), TZ).time;
-}
 
 function SectionLabel({ children }: { children: string }) {
   return <p className="mb-2 mt-5 px-1 text-[13px] font-medium text-ink-3">{children}</p>;
@@ -74,11 +72,17 @@ export function MoneyEntrySheet({
   income,
   memberId,
   onClose,
+  onBill,
+  onScan,
 }: {
   expense?: Partial<Expense>;
   income?: Partial<Income>;
   memberId: string;
   onClose: () => void;
+  /** New entries: the "Bill" toggle closes this sheet and opens the bill form. */
+  onBill?: () => void;
+  /** New expenses: an optional "Scan receipt" button. */
+  onScan?: () => void;
 }) {
   const { tables } = useApp();
   const checkBudget = useBudgetCheck();
@@ -100,7 +104,8 @@ export function MoneyEntrySheet({
   const [payment, setPayment] = useState(init.paymentMethod ?? '');
   const [account, setAccount] = useState(init.account ?? '');
   const [date, setDate] = useState(start.date);
-  const [time, setTime] = useState(start.time);
+  const [time, setTime] = useState(start.time || '12:00');
+  const [wheel, setWheel] = useState(false);
   const [note, setNote] = useState(() => {
     if (income) return income.notes ?? '';
     const item = expense?.item ?? '';
@@ -112,6 +117,9 @@ export function MoneyEntrySheet({
   const [picker, setPicker] = useState(false);
   const [locating, setLocating] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [sortPay, setSortPay] = useState(false);
+  const payOrder = useListOrder('payments');
   const amountRef = useRef<HTMLInputElement>(null);
 
   const category = kind === 'expense' ? expenseCat : incomeCat;
@@ -257,13 +265,18 @@ export function MoneyEntrySheet({
     >
       {isNew && (
         <div className="flex rounded-xl bg-muted p-1" role="radiogroup" aria-label="Type">
-          {(['expense', 'income'] as const).map((k) => (
+          {(onBill ? (['expense', 'income', 'bill'] as const) : (['expense', 'income'] as const)).map((k) => (
             <button
               key={k}
               type="button"
               role="radio"
               aria-checked={kind === k}
-              onClick={() => setKind(k)}
+              onClick={() => {
+                if (k === 'bill') {
+                  onClose();
+                  onBill?.();
+                } else setKind(k);
+              }}
               className={cx(
                 'h-9 flex-1 rounded-lg text-[15px] font-semibold capitalize transition-[background-color,color,box-shadow]',
                 kind === k ? cx('bg-surface shadow-sm', k === 'expense' ? 'text-danger' : 'text-ok') : 'text-ink-3',
@@ -294,7 +307,7 @@ export function MoneyEntrySheet({
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               style={{ width: `${Math.max(4, amount.length || 4) + 0.5}ch` }}
               className={cx(
-                'min-w-0 max-w-[70vw] bg-transparent text-center font-semibold tabular-nums tracking-tight outline-none placeholder:text-ink-3',
+                'min-w-0 max-w-[70vw] bg-transparent text-left font-semibold tabular-nums tracking-tight outline-none placeholder:text-ink-3',
                 amount.length > 10 ? '!text-[30px]' : '!text-[44px]',
                 kind === 'expense' ? 'text-ink' : 'text-ok',
               )}
@@ -315,6 +328,19 @@ export function MoneyEntrySheet({
           </button>
         </div>
         {calc && <p className="mt-1 h-5 text-[14px] tabular-nums text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
+        {isNew && kind === 'expense' && onScan && !calc && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onScan();
+            }}
+            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-muted px-3 text-[14px] font-medium text-ink-2 active:scale-95"
+          >
+            <ReceiptText size={15} aria-hidden="true" />
+            Scan receipt
+          </button>
+        )}
       </div>
       {calc && (
         <div className="mt-2 grid grid-cols-4 gap-2 rounded-2xl bg-muted p-2" role="group" aria-label="Calculator">
@@ -353,6 +379,8 @@ export function MoneyEntrySheet({
       <PaymentChips
         value={payment}
         extras={paymentExtras}
+        order={payOrder.order}
+        onSort={() => setSortPay(true)}
         onChange={setPayment}
         onAddCustom={(n) => savePrefs(saveName(prefs, 'payments', n))}
         onRename={(from, to) => savePrefs(renameName(prefs, 'payments', from, to))}
@@ -371,52 +399,26 @@ export function MoneyEntrySheet({
 
       <SectionLabel>Details</SectionLabel>
       <div className="divide-y divide-line rounded-2xl bg-muted">
-        <div className={rowCls}>
-          <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-          <div className="relative h-11 min-w-0 flex-1">
-            <span className="pointer-events-none flex h-11 items-center text-base text-ink" aria-hidden="true">
-              {dayLabel(date, today)}
+        <div>
+          <button type="button" onClick={() => setWheel((v) => !v)} aria-expanded={wheel} className={cx(rowCls, 'w-full text-left')}>
+            <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+            <span className="flex-1 text-base text-ink-2">Date &amp; time</span>
+            <span className={cx('rounded-lg px-2.5 py-1 text-base tabular-nums', wheel ? 'bg-accent-soft text-accent' : 'bg-bg text-ink')}>
+              {dayLabel(date, today)}, {time12(time)}
             </span>
-            <input
-              type="date"
-              value={date}
+          </button>
+          {wheel && (
+            <DateTimeWheel
+              date={date}
+              time={time}
               max={today}
-              required
-              aria-label={`Date, ${dayLabel(date, today)}`}
-              onClick={openNativePicker}
-              onChange={(e) => {
-                const iso = e.target.value;
-                if (iso) setDate(iso > today ? today : iso);
+              onChange={(d, t) => {
+                setDate(d > today ? today : d);
+                setTime(t);
               }}
-              className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
             />
-          </div>
-          <button type="button" onClick={() => setDate((d) => stepDay(d, -1, today))} aria-label="Previous day" className={roundBtn}>
-            <ChevronLeft size={18} />
-          </button>
-          <button type="button" onClick={() => setDate((d) => stepDay(d, 1, today))} disabled={!canStepNext(date, today)} aria-label="Next day" className={roundBtn}>
-            <ChevronRight size={18} />
-          </button>
-        </div>
-        <div className={rowCls}>
-          <Clock size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-          {time ? (
-            <>
-              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" className={cx(fieldCls, 'text-left')} />
-              <button type="button" onClick={() => setTime('')} aria-label="Clear time" className={roundBtn}>
-                <X size={16} />
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setTime(nowTime())} className="h-11 flex-1 text-left text-base text-ink-3">
-              Add time
-            </button>
           )}
         </div>
-        <label className={rowCls}>
-          <NotebookPen size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'expense' ? 'Note (e.g. lunch at mamak)' : 'Note'} aria-label="Note" autoComplete="off" className={fieldCls} />
-        </label>
         <div className={rowCls}>
           <MapPin size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" aria-label="Location" autoComplete="off" className={fieldCls} />
@@ -459,6 +461,31 @@ export function MoneyEntrySheet({
           </div>
         </div>
       </div>
+
+      {noteOpen || note ? (
+        <label className={cx(rowCls, 'mt-3 rounded-2xl bg-muted')}>
+          <NotebookPen size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+          <input
+            value={note}
+            autoFocus={noteOpen && !note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={kind === 'expense' ? 'Note (e.g. lunch at mamak)' : 'Note'}
+            aria-label="Note"
+            autoComplete="off"
+            className={fieldCls}
+          />
+          {note && (
+            <button type="button" onClick={() => setNote('')} aria-label="Clear note" className={roundBtn}>
+              <X size={16} />
+            </button>
+          )}
+        </label>
+      ) : (
+        <button type="button" onClick={() => setNoteOpen(true)} className="mt-3 inline-flex h-10 items-center gap-1.5 rounded-full px-1 text-[15px] font-medium text-accent active:opacity-70">
+          <Plus size={17} aria-hidden="true" />
+          Add note
+        </button>
+      )}
 
       {!isNew &&
         (asking ? (
@@ -509,6 +536,20 @@ export function MoneyEntrySheet({
         }}
         onClose={() => setPicker(false)}
       />
+      {sortPay && (
+        <ArrangeSheet
+          title="Sort payment methods"
+          hint="Drag to set the order of the payment chips."
+          entries={paymentList(paymentExtras, payOrder.order).map((p) => {
+            const Icon = PAY_ICONS[p] ?? Wallet;
+            return { key: p.toLowerCase(), label: p, icon: <Icon size={18} /> };
+          })}
+          order={paymentList(paymentExtras, payOrder.order).map((p) => p.toLowerCase())}
+          onReorder={(ids) => payOrder.save(ids)}
+          onReset={payOrder.reset}
+          onClose={() => setSortPay(false)}
+        />
+      )}
     </Sheet>
   );
 }

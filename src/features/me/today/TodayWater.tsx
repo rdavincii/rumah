@@ -15,12 +15,12 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const TOP = 14, H = 110;   // inner height of the glass in SVG units
 
 /** A glass that fills with moving water. The level eases to the new height; waves and bubbles stop under reduced motion. */
-export function Glass({ fraction, label }: { fraction: number; label: string }) {
+export function Glass({ fraction, label, className = 'w-24' }: { fraction: number; label: string; className?: string }) {
   const f = Math.max(0, Math.min(1, fraction));
   const lift = (1 - f) * H + (f === 0 ? 14 : 0);   // empty means no sliver of wave showing
   const fillBox = { transformBox: 'fill-box' } as const;
   return (
-    <svg viewBox="0 0 100 140" className="w-24 shrink-0" role="img" aria-label={label}>
+    <svg viewBox="0 0 100 140" className={`${className} shrink-0`} role="img" aria-label={label}>
       <defs>
         <clipPath id="dm-glass"><path d="M20 12 H80 L73 122 Q72 130 64 130 H36 Q28 130 27 122 Z" /></clipPath>
         <linearGradient id="dm-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7dd3fc" /><stop offset="1" stopColor="#0284c7" /></linearGradient>
@@ -43,7 +43,7 @@ export function Glass({ fraction, label }: { fraction: number; label: string }) 
 }
 
 /** Quick water log on Today. It writes the water habit's value, so reaching the target ticks it like any numeric habit. */
-export function TodayWater({ data: given }: { data?: HabitData } = {}) {
+export function TodayWater({ data: given, compact }: { data?: HabitData; compact?: boolean } = {}) {
   const own = useHabitData();
   const data = given ?? own;
   const { ctx, today } = useSettings();
@@ -51,10 +51,18 @@ export function TodayWater({ data: given }: { data?: HabitData } = {}) {
 
   if (!habit) {
     if (data.active.some(h => WATER.test(h.name))) return null;   // they have one we can't step (cups, say): its habit row handles it
+    const addHabit = () => { createHabit(ctx, { name: 'Drink water', category: 'health', icon: 'droplets', frequency_type: 'daily', target_value: 2, target_unit: 'L' }); toast('Water habit added', { kind: 'success' }); };
+    if (compact) return (
+      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
+        <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
+        <p className="text-xs text-ink-2 line-clamp-3">Log glasses through the day; it ticks itself at 2 L.</p>
+        <Button size="sm" variant="soft" block onClick={addHabit}>Track water</Button>
+      </Card>
+    );
     return (
       <Card className="p-4 flex items-center justify-between gap-3">
         <div className="min-w-0"><p className="font-semibold flex items-center gap-2"><Droplets size={16} className="text-accent" aria-hidden /> Water</p><p className="text-sm text-ink-2">Log glasses through the day; it ticks itself at 2 L.</p></div>
-        <Button variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => { createHabit(ctx, { name: 'Drink water', category: 'health', icon: 'droplets', frequency_type: 'daily', target_value: 2, target_unit: 'L' }); toast('Water habit added', { kind: 'success' }); }}>Track water</Button>
+        <Button variant="secondary" className="shrink-0 whitespace-nowrap" onClick={addHabit}>Track water</Button>
       </Card>
     );
   }
@@ -63,6 +71,20 @@ export function TodayWater({ data: given }: { data?: HabitData } = {}) {
   const value = data.mapFor(habit.id).get(today)?.value ?? 0;
   const set = (v: number) => logHabitValue(ctx, habit, today, Math.max(0, round(v)));
   const reached = value >= target;
+
+  if (compact) return (
+    <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
+      <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
+      <div className="flex items-center gap-2 min-h-0">
+        <Glass className="w-10" fraction={value / target} label={`${value} of ${target} ${unit} of water today`} />
+        <p className="text-sm text-ink-2 tabular-nums leading-tight"><span className="block tracking-tight text-xl font-semibold text-ink">{value}</span>/ {target} {unit}{reached ? <span className="block text-xs text-accent">Goal reached</span> : null}</p>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={16} /></IconButton>
+        <IconButton label={`Add ${step} ${unit}`} variant="soft" onClick={() => set(value + step)}><Plus size={16} /></IconButton>
+      </div>
+    </Card>
+  );
 
   return (
     <Card className="p-4 flex items-center gap-4">

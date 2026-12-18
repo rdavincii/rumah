@@ -8,7 +8,7 @@ export const TODAY_SECTIONS = [
   { key: 'food', label: 'Food today' },
   { key: 'skincare', label: 'Skincare' },
   { key: 'workout', label: 'Workout' },
-  { key: 'water', label: 'Water' },
+  { key: 'water', label: 'Water and calories (side by side)' },
   { key: 'low', label: 'Running low' },
   { key: 'expiring', label: 'Use soon' },
   { key: 'chores', label: 'Chores today' },

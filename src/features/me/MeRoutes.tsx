@@ -5,7 +5,7 @@ import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 import { applyOrder, toggleHidden, useListOrder, useSectionLayout } from '@/lib/order';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import { BookLock, ChartLine, ChevronRight, Dumbbell, ListChecks, Medal, Search, Settings, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { BookLock, ChartLine, Dumbbell, ListChecks, Medal, Search, Settings, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Card } from '@/features/me/ui/Card';
 import { MeHeader } from '@/features/me/ui/MeHeader';
 import { useMemberId, useSettings } from '@/lib/me/data';
@@ -100,11 +100,11 @@ function MeHome() {
       <Slot layout={layout} k="more">
         <section className="space-y-2">
           <h2 className="px-1 text-sm font-semibold text-ink-2">More</h2>
-          <Card className="divide-y divide-line overflow-hidden">
+          <div className="grid grid-cols-2 gap-3">
             {hubSorted.map((h) => (
-              <HubLink key={h.to} {...h} />
+              <HubTile key={h.to} {...h} />
             ))}
-          </Card>
+          </div>
         </section>
       </Slot>
 
@@ -140,15 +140,17 @@ function MeHome() {
   );
 }
 
-function HubLink({ to, icon, title, note }: { to: string; icon: ReactNode; title: string; note: string }) {
+function HubTile({ to, icon, title, note }: { to: string; icon: ReactNode; title: string; note: string }) {
   return (
-    <Link to={to} className="press flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-muted">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-accent" aria-hidden>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-ink">{title}</span>
-        <span className="block truncate text-xs text-ink-2">{note}</span>
+    <Link
+      to={to}
+      className="press flex min-h-28 flex-col gap-2 rounded-2xl bg-surface p-3.5 ring-1 ring-black/[0.04] hover:bg-muted dark:ring-white/[0.06]"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent" aria-hidden>{icon}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-[15px] font-semibold text-ink">{title}</span>
+        <span className="mt-0.5 line-clamp-2 text-xs text-ink-2">{note}</span>
       </span>
-      <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
     </Link>
   );
 }

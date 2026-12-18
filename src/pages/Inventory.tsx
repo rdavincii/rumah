@@ -4,7 +4,7 @@ import { Moon, Package, Plus, Search, Sun } from 'lucide-react';
 import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { HomeTabs, PageHeader } from '@/components/Layout';
-import { ItemRow } from '@/components/ItemCard';
+import { ItemRow, ItemThumb } from '@/components/ItemCard';
 import { ItemDetailsList, ItemGrid, ItemSmallGrid } from '@/components/ItemViews';
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
@@ -12,7 +12,9 @@ import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/compo
 import { categoryInfo } from '@/lib/categories';
 import { useInventoryCategories } from '@/lib/categoryOrder';
 import { applyOrder, useListOrder } from '@/lib/order';
-import { ArrangeButton, ArrangeSheet } from '@/components/Arrange';
+import { ArrangeButton, ArrangeSheet, SortToggle } from '@/components/Arrange';
+import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
+
 import { routineDays } from '@/lib/predict';
 
 type Filter = 'all' | 'low' | 'expiring' | string;
@@ -35,6 +37,9 @@ export function InventoryPage() {
   const locOrder = useListOrder('inventoryLocations');
   const ownerOrder = useListOrder('inventoryOwners');
   const [sortGroups, setSortGroups] = useState(false);
+  const [sorting, setSorting] = useState(false);
+  // Your own item order inside each section, one saved order per way of grouping (on this device only).
+  const itemOrder = useListOrder(`inventoryItems.${group}`);
 
   const setFilter = (f: Filter) => {
     const next = new URLSearchParams(params);
@@ -79,6 +84,7 @@ export function InventoryPage() {
     for (const list of map.values()) {
       list.sort((a, b) => STATUS_RANK[a.f.status] - STATUS_RANK[b.f.status] || a.item.name.localeCompare(b.item.name));
     }
+    for (const [k, list] of map) map.set(k, applyOrder(list, itemOrder.order, (x) => x.item.id));
     const label = (k: string) =>
       group === 'category'
         ? categoryInfo(k).label
@@ -91,7 +97,7 @@ export function InventoryPage() {
       .sort((a, b) => order(a.key) - order(b.key) || a.label.localeCompare(b.label));
     // Locations / people follow the order set in "Sort groups" (categories already did above).
     return group === 'category' ? sorted : applyOrder(sorted, group === 'owner' ? ownerOrder.order : locOrder.order, (g) => g.key);
-  }, [visible, group, locations, members, catOrder.list, locOrder.order, ownerOrder.order]);
+  }, [visible, group, locations, members, catOrder.list, locOrder.order, ownerOrder.order, itemOrder.order]);
 
   return (
     <>
@@ -104,7 +110,7 @@ export function InventoryPage() {
             <Plus size={22} />
           </IconButton>
         }
-        sort={<ArrangeButton label="Sort groups" onClick={() => setSortGroups(true)} />}
+        sort={<SortToggle icon on={sorting} onChange={setSorting} disabled={forecasts.length < 2 && !sorting} />}
       />
       <HomeTabs />
       {sortGroups && (
@@ -183,7 +189,14 @@ export function InventoryPage() {
         </div>
         <ViewToggle value={view} onChange={setView} />
       </div>
-      <SwipeHint show={forecasts.length > 0 && view === 'list'} />
+      <SwipeHint show={forecasts.length > 0 && view === 'list' && !sorting} />
+
+      {sorting && groups.length > 0 && (
+        <div className="mt-3 flex items-center gap-2 px-1">
+          <p className="min-w-0 flex-1 text-sm text-ink-3">{view === 'small' || view === 'grid' ? 'Drag the tiles' : 'Drag the handles'} to order items in each group. Saved on this device and used in every view.</p>
+          <ArrangeButton label={group === 'category' ? 'Sort categories' : group === 'owner' ? 'Sort people' : 'Sort locations'} onClick={() => setSortGroups(true)} />
+        </div>
+      )}
 
       {groups.length === 0 ? (
         <Card className="mt-4">
@@ -195,7 +208,30 @@ export function InventoryPage() {
             <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">
               {g.label} · <span className="tabular-nums">{g.items.length}</span>
             </h2>
-            {view === 'small' ? (
+            {sorting && view === 'small' ? (
+              <ItemSmallGrid items={g.items} onReorder={(ids) => itemOrder.save(ids, forecasts.map((x) => x.item.id))} />
+            ) : sorting && view === 'grid' ? (
+              <ItemGrid items={g.items} onReorder={(ids) => itemOrder.save(ids, forecasts.map((x) => x.item.id))} />
+            ) : sorting ? (
+              <Card className="bg-muted/40">
+                <SortableList
+                  className="divide-y divide-line"
+                  itemClassName={SORT_ITEM}
+                  items={g.items}
+                  getId={(x) => x.item.id}
+                  getLabel={(x) => x.item.name}
+                  onReorder={(ids) => itemOrder.save(ids, forecasts.map((x) => x.item.id))}
+                  renderItem={(x, { handle }) => (
+                    <SortRow
+                      leading={<ItemThumb item={x.item} size={36} />}
+                      title={x.item.name}
+                      subtitle={x.item.brand || undefined}
+                      handle={handle}
+                    />
+                  )}
+                />
+              </Card>
+            ) : view === 'small' ? (
               <ItemSmallGrid items={g.items} />
             ) : view === 'grid' ? (
               <ItemGrid items={g.items} />

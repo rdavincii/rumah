@@ -7,6 +7,7 @@ import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import type { Item, Purchase } from '@/lib/types';
 import { ItemThumb, RowQuickButtons, StatusBadge } from './ItemCard';
 import { Card, cx } from './ui';
+import { SortableGrid } from './SortableGrid';
 import { itemFacts, lastPurchaseByItem } from './viewMode';
 
 // One "last purchase" map per purchases array, shared by every list on screen.
@@ -67,8 +68,22 @@ function TilePhoto({ item, iconSize = 40 }: { item: Item; iconSize?: number }) {
   );
 }
 
-function ItemTile({ item, f }: ItemWithForecast) {
+function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
   const open = useOpenItem();
+  if (sorting) {
+    return (
+      <div className="pointer-events-none relative overflow-hidden rounded-2xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
+        <TilePhoto item={item} />
+        <div className="px-2.5 pb-2.5 pt-2">
+          <p className="line-clamp-2 min-h-[2.5em] text-[14px] font-medium leading-[1.25] break-words">{item.name}</p>
+          <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{stockLabel(item)}</p>
+          <div className="mt-1.5 min-h-[20px]">
+            <StatusBadge f={f} />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="relative overflow-hidden rounded-2xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
       <div
@@ -98,8 +113,21 @@ function ItemTile({ item, f }: ItemWithForecast) {
   );
 }
 
-/** Photo tiles: 2 columns on a phone, 3 from 640px. */
-export function ItemGrid({ items, className }: { items: ItemWithForecast[]; className?: string }) {
+/** Photo tiles: 2 columns on a phone, 3 from 640px. Pass `onReorder` (sort mode) to drag the tiles in place. */
+export function ItemGrid({ items, className, onReorder }: { items: ItemWithForecast[]; className?: string; onReorder?: (ids: string[]) => void }) {
+  if (onReorder) {
+    return (
+      <SortableGrid
+        className={cx('grid grid-cols-2 gap-2.5 sm:grid-cols-3', className)}
+        itemClassName="rounded-2xl"
+        items={items}
+        getId={(x) => x.item.id}
+        getLabel={(x) => x.item.name}
+        onReorder={onReorder}
+        renderItem={(x) => <ItemTile {...x} sorting />}
+      />
+    );
+  }
   return (
     <div className={cx('grid grid-cols-2 gap-2.5 sm:grid-cols-3', className)}>
       {items.map((x) => (
@@ -110,17 +138,20 @@ export function ItemGrid({ items, className }: { items: ItemWithForecast[]; clas
 }
 
 /** Small tile: square photo and name only, with a tiny stock badge. Tap opens the item. */
-function SmallTile({ item, f }: ItemWithForecast) {
+function SmallTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
   const open = useOpenItem();
   const tone = f.status === 'out' ? 'bg-danger-soft text-danger' : f.status === 'low' ? 'bg-warn-soft text-warn' : 'bg-surface/85 text-ink backdrop-blur';
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={`${item.name}, ${stockLabel(item)}`}
-      className="relative min-w-0 cursor-pointer overflow-hidden rounded-xl bg-surface ring-1 ring-black/[0.04] transition-transform active:scale-[0.97] dark:ring-white/[0.06]"
-      onClick={() => open(item.id)}
-      onKeyDown={onActivate(() => open(item.id))}
+      role={sorting ? undefined : 'button'}
+      tabIndex={sorting ? undefined : 0}
+      aria-label={sorting ? undefined : `${item.name}, ${stockLabel(item)}`}
+      className={cx(
+        'relative min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
+        sorting ? 'pointer-events-none' : 'cursor-pointer transition-transform active:scale-[0.97]',
+      )}
+      onClick={sorting ? undefined : () => open(item.id)}
+      onKeyDown={sorting ? undefined : onActivate(() => open(item.id))}
     >
       <TilePhoto item={item} iconSize={28} />
       <span
@@ -134,8 +165,21 @@ function SmallTile({ item, f }: ItemWithForecast) {
   );
 }
 
-/** Small photo tiles: 3 columns on a phone, 4 from 640px. */
-export function ItemSmallGrid({ items, className }: { items: ItemWithForecast[]; className?: string }) {
+/** Small photo tiles: 3 columns on a phone, 4 from 640px. Pass `onReorder` (sort mode) to drag the tiles in place. */
+export function ItemSmallGrid({ items, className, onReorder }: { items: ItemWithForecast[]; className?: string; onReorder?: (ids: string[]) => void }) {
+  if (onReorder) {
+    return (
+      <SortableGrid
+        className={cx('grid grid-cols-3 gap-2 sm:grid-cols-4', className)}
+        itemClassName="rounded-xl"
+        items={items}
+        getId={(x) => x.item.id}
+        getLabel={(x) => x.item.name}
+        onReorder={onReorder}
+        renderItem={(x) => <SmallTile {...x} sorting />}
+      />
+    );
+  }
   return (
     <div className={cx('grid grid-cols-3 gap-2 sm:grid-cols-4', className)}>
       {items.map((x) => (

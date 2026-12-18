@@ -96,6 +96,36 @@ export function SpendingPage() {
     return months.map((k) => ({ key: k, label: monthLabel(k), total: (totals.get(k) ?? 0) / 100 }));
   }, [entries, months]);
 
+  // ---- Month bars split by category: the top 5 over these months, the rest as "Other" ----
+  const stack = useMemo(() => {
+    const inRange = new Set(months);
+    const byCat = new Map<string, { label: string; sen: number }>();
+    for (const e of entries) {
+      if (!inRange.has(e.day.slice(0, 7))) continue;
+      const c = byCat.get(e.catKey) ?? { label: e.catLabel, sen: 0 };
+      c.sen += e.sen;
+      byCat.set(e.catKey, c);
+    }
+    const ranked = [...byCat.entries()].sort((a, b) => b[1].sen - a[1].sen);
+    const top = ranked.slice(0, 5).map(([k, v]) => ({ key: k, label: v.label, color: styleOf(k).color }));
+    const hasOther = ranked.length > 5;
+    const cats = hasOther ? [...top, { key: '__other', label: 'Other', color: 'var(--ink-3)' }] : top;
+    const topKeys = new Set(top.map((c) => c.key));
+    const rows = months.map((k) => {
+      const row: Record<string, string | number | undefined> = { key: k, label: monthLabel(k) };
+      let sum = 0;
+      for (const e of entries) {
+        if (!e.day.startsWith(k)) continue;
+        const ck = topKeys.has(e.catKey) ? e.catKey : '__other';
+        row[ck] = (Number(row[ck]) || 0) + e.sen / 100;
+        sum += e.sen;
+      }
+      row.total = sum / 100;
+      return row;
+    });
+    return { cats, rows };
+  }, [entries, months, styleOf]);
+
   const inMonth = useMemo(() => entries.filter((e) => e.day.startsWith(selected)).sort((a, b) => b.ts - a.ts), [entries, selected]);
   const total = useMemo(() => sumSen(inMonth), [inMonth]);
   const prevKey = shiftMonth(selected, -1);
@@ -307,7 +337,7 @@ export function SpendingPage() {
         <div className="mt-4 h-40">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
-              data={monthly}
+              data={stack.rows}
               margin={{ top: 4, right: 0, bottom: 0, left: -18 }}
               onClick={(s) => {
                 // Tapping anywhere in a month's column just selects that month.
@@ -320,23 +350,36 @@ export function SpendingPage() {
               <CartesianGrid stroke="var(--line)" vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} />
               <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} width={48} />
-              <Tooltip cursor={{ fill: 'var(--muted)' }} formatter={(v) => [formatRM(Math.round(Number(v) * 100)), 'Total']} {...tooltipProps} />
-              <Bar
-                dataKey="total"
-                radius={[6, 6, 0, 0]}
-                isAnimationActive={false}
-                onClick={(_d, i) => {
-                  const key = monthly[i]?.key;
-                  if (key) setSelected(key);
+              <Tooltip
+                cursor={{ fill: 'var(--muted)' }}
+                formatter={(v, name) => [formatRM(Math.round(Number(v) * 100)), String(name)]}
+                labelFormatter={(label, payload) => {
+                  const t = Number((payload?.[0]?.payload as { total?: number } | undefined)?.total) || 0;
+                  return `${label} · ${formatRM(Math.round(t * 100))}`;
                 }}
-              >
-                {monthly.map((m) => (
-                  <Cell key={m.key} fill={m.key === selected ? 'var(--accent)' : 'var(--muted)'} />
-                ))}
-              </Bar>
+                itemSorter={(item) => -(Number(item.value) || 0)}
+                {...tooltipProps}
+              />
+              {stack.cats.map((c, ci) => (
+                <Bar key={c.key} dataKey={c.key} name={c.label} stackId="m" fill={c.color} isAnimationActive={false} radius={ci === stack.cats.length - 1 ? [5, 5, 0, 0] : 0}>
+                  {stack.rows.map((m) => (
+                    <Cell key={String(m.key)} fillOpacity={m.key === selected ? 1 : 0.4} />
+                  ))}
+                </Bar>
+              ))}
             </BarChart>
           </ResponsiveContainer>
         </div>
+        {stack.cats.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+            {stack.cats.map((c) => (
+              <span key={c.key} className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
+                <span className="size-2 rounded-full" style={{ background: c.color }} aria-hidden="true" />
+                {c.label}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="mt-2 flex items-center justify-between gap-2">
           <p className="min-w-0 text-[11px] text-ink-3">Tap a month to view it</p>
           <Button size="sm" variant="soft" onClick={() => openTx(selected)}>
@@ -594,9 +637,9 @@ export function SpendingPage() {
         </div>
       </Sheet>
 
-      {editing && <MoneyEntrySheet expense={editing} memberId={memberId} onClose={() => setEditing(null)} />}
+      {editing && <MoneyEntrySheet expense={editing} memberId={memberId} onClose={() => setEditing(null)} onBill={newBill} onScan={() => openReceipt()} />}
       {editPurchase && <PurchaseSheet purchase={editPurchase} onClose={() => setEditPurchase(null)} />}
-      {editIncome && <MoneyEntrySheet income={editIncome} memberId={memberId} onClose={() => setEditIncome(null)} />}
+      {editIncome && <MoneyEntrySheet income={editIncome} memberId={memberId} onClose={() => setEditIncome(null)} onBill={newBill} />}
       {editBill && <BillSheet initial={editBill} memberId={memberId} onClose={() => setEditBill(null)} />}
       {budgetsOpen && <BudgetsSheet memberId={memberId} onClose={() => setBudgetsOpen(false)} />}
     </>
