@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Card, EmptyState } from '@/features/me/ui/Card';
-import { Chip, Select, TextInput } from '@/features/me/ui/Field';
+import { Chip, DateField, Select, TextInput } from '@/features/me/ui/Field';
 import { useSettings } from '@/lib/me/data';
 import { useRows } from '@/lib/me/data';
 import { formatDate, type LocalDate } from '@/lib/me/dates';
@@ -61,8 +61,8 @@ export default function SearchPage() {
       </div>
       {!unlocked && <p className="flex items-center gap-1.5 px-1 text-xs text-ink-2"><Lock size={12} aria-hidden /> Your journal is locked, so it isn't searched. <Link to="/me/journal" className="text-accent font-medium">Unlock it</Link></p>}
       <div className="grid grid-cols-2 gap-3">
-        <TextInput label="From" type="date" value={from} onChange={e => setFrom(e.target.value)} />
-        <TextInput label="To" type="date" value={to} onChange={e => setTo(e.target.value)} />
+        <DateField label="From" value={from} onChange={setFrom} max={to || undefined} placeholder="Any date" />
+        <DateField label="To" value={to} onChange={setTo} min={from || undefined} placeholder="Any date" />
       </div>
       {categories.length > 0 && (
         <Select label="Plan category (limits results to plans)" value={category} onChange={e => setCategory(e.target.value)}>

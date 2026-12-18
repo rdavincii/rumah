@@ -3,7 +3,7 @@ import { ChevronDown, ClipboardCheck, Home as HomeIcon, Plus, Trash2, User } fro
 import { commit, useApp, useMe, useMembersMap } from '@/app/state';
 import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ChoreRow } from '@/components/ChoreRow';
-import { Avatar, Button, Card, Chip, Empty, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet } from '@/components/ui';
+import { Avatar, Button, Card, Chip, DateInput, Empty, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { choreStatus, frequencyLabel, sortChores } from '@/lib/chores';
 import { addDays, formatDate, isoDate } from '@/lib/dates';
@@ -493,7 +493,7 @@ function ChoreForm({ chore, onClose }: { chore?: Chore; onClose: () => void }) {
           </Select>
         </Field>
         <Field label="Next due">
-          <Input type="date" value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
+          <DateInput value={nextDue} onChange={setNextDue} clearable={false} aria-label="Next due" />
         </Field>
       </div>
       {tables.members.length > 1 && (

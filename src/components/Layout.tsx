@@ -3,6 +3,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle, BookLock, Camera, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, Receipt, ScanBarcode, Search, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
+  TrendingUp,
+  CalendarClock,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -139,7 +141,7 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
         <button type="button" onClick={() => setMoneyOpen(true)} aria-label="Add a spend or scan a receipt" className={FAB_CLS}>
           <Plus size={26} />
         </button>
-        <Sheet open={moneyOpen} onClose={() => setMoneyOpen(false)} title="Add spending">
+        <Sheet open={moneyOpen} onClose={() => setMoneyOpen(false)} title="Add to money">
           <div className="grid grid-cols-2 gap-2 pb-2">
             <ChoiceTile
               icon={Plus}
@@ -155,6 +157,22 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
               onClick={() => {
                 setMoneyOpen(false);
                 openReceipt();
+              }}
+            />
+            <ChoiceTile
+              icon={TrendingUp}
+              label="Add income"
+              onClick={() => {
+                setMoneyOpen(false);
+                navigate('/spending?add=income');
+              }}
+            />
+            <ChoiceTile
+              icon={CalendarClock}
+              label="Add bill"
+              onClick={() => {
+                setMoneyOpen(false);
+                navigate('/spending?add=bill');
               }}
             />
           </div>

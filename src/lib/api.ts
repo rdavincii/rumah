@@ -45,7 +45,7 @@ async function call<T>(
         action === 'uploadPhoto'
           ? `Photo upload took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`
           : action === 'parseReceipt' || action === 'identifyProduct' || action === 'ai'
-            ? `Gemini took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`
+            ? `The AI took longer than ${Math.round(timeoutMs! / 1000)} s. Try again, or type it in.`
             : `Google Sheets took longer than ${Math.round(timeoutMs! / 1000)} s. Try again.`,
         'network',
       );
@@ -69,8 +69,26 @@ async function call<T>(
   return data as T;
 }
 
+/** Setup hint shown when no AI key is configured on the Apps Script side. */
+export const AI_SETUP_HINT = 'Add GEMINI_API_KEY (or a free GROQ_API_KEY from console.groq.com) in Script Properties.';
+
+/** True when an AI error is temporary (timeout, model busy / overloaded / rate-limited), so retrying the same photo makes sense. */
+export function isRetryableAiError(message: string | undefined | null): boolean {
+  return /took longer|timed? ?out|busy|overload|high demand|unavailable|try again later|rate.?limit|quota|\b(429|500|502|503|504)\b|cannot reach/i.test(message ?? '');
+}
+
+/** Friendlier copy for AI scan errors (busy / timeout / missing key). */
+export function friendlyAiError(message: string | undefined | null, fallback = 'Could not read the photo.'): string {
+  const m = (message ?? '').trim();
+  if (!m) return fallback;
+  if (/GEMINI_API_KEY|GROQ_API_KEY|no (ai|api) key/i.test(m)) return `AI scanning isn’t set up. ${AI_SETUP_HINT}`;
+  if (/cannot reach/i.test(m)) return 'Can’t reach Google Sheets right now. Check your connection and try again.';
+  if (isRetryableAiError(m)) return 'The AI is busy right now. Give it a moment and try again with the same photo, or type it in.';
+  return m;
+}
+
 export const api = {
-  ping: (cfg: RemoteConfig) => call<{ ok: true; sheetName: string; hasGemini: boolean }>(cfg, 'ping'),
+  ping: (cfg: RemoteConfig) => call<{ ok: true; sheetName: string; hasGemini: boolean; hasGeminiKey?: boolean; hasGroq?: boolean }>(cfg, 'ping'),
   pull: (cfg: RemoteConfig, since?: number) => call<{ ok: true } & PullResult>(cfg, 'pull', { since }),
   push: (cfg: RemoteConfig, ops: Op[], since?: number) => call<{ ok: true } & PullResult>(cfg, 'push', { ops, since }),
   /**
@@ -88,7 +106,7 @@ export const api = {
       cfg,
       'identifyProduct',
       { image, mimeType },
-      60_000,
+      75_000,
     ),
   /** Save a photo to the "Rumah Photos" Drive folder; returns an image URL anyone with the link can view. */
   uploadPhoto: (cfg: RemoteConfig, image: string, mimeType: string, name: string) =>
@@ -108,7 +126,7 @@ export const api = {
 };
 
 /** Daily reminder settings stored in the Sheet. */
-export type NotifyKind = 'shopping' | 'chores' | 'expiring' | 'personal';
+export type NotifyKind = 'shopping' | 'chores' | 'expiring' | 'personal' | 'bills';
 
 export interface NotifySettings {
   enabled: boolean;

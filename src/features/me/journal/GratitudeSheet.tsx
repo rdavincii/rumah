@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
-import { TextArea, TextInput } from '@/features/me/ui/Field';
+import { DateField, TextArea, TextInput } from '@/features/me/ui/Field';
 import { GRATITUDE_FIELDS, deleteGratitude, gratitudeId, saveGratitude, type GratitudeField } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { formatDate, type LocalDate } from '@/lib/me/dates';
@@ -43,11 +43,11 @@ export function GratitudeSheet({ open, onClose, date, onDateChange }: { open: bo
       </div>}>
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); save(); }}>
         {onDateChange && (
-          <TextInput label="Date" type="date" value={date} max={today}
-            onChange={e => {
-              if (!e.target.value) return;
+          <DateField label="Date" value={date} max={today} clearable={false}
+            onChange={iso => {
+              if (!iso) return;
               if (Object.values(v).some(x => x.trim())) saveGratitude(ctx, date, v);   // keep what you typed before switching day
-              onDateChange(e.target.value);
+              onDateChange(iso);
             }} />
         )}
         <p className="text-sm text-ink-2">Fill in as much or as little as you like. One line is plenty.</p>

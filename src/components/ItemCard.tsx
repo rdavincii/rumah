@@ -163,7 +163,6 @@ export function deleteItemWithUndo(item: Item) {
 export function ItemRow({ item, f, location, owner }: ItemWithForecast & { location?: string; owner?: Member }) {
   const navigate = useNavigate();
   const me = useMe();
-  const q = useQuickActions();
   const duration = f.mode === 'duration';
   return (
     <SwipeRow
@@ -209,7 +208,20 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
             </span>
           </p>
         </div>
-        <div className="flex shrink-0 gap-1" onClick={(e) => e.stopPropagation()}>
+        <RowQuickButtons item={item} f={f} />
+      </div>
+    </SwipeRow>
+  );
+}
+
+/** Round icon quick actions (Used or Open/Finished one, plus Bought). Used by list, details and grid views. */
+export function RowQuickButtons({ item, f, small, className }: ItemWithForecast & { small?: boolean; className?: string }) {
+  const q = useQuickActions();
+  const duration = f.mode === 'duration';
+  const btn = small ? 'h-8 w-8' : 'h-9 w-9';
+  const icon = small ? 15 : 16;
+  return (
+        <div className={cx('flex shrink-0 gap-1', className)} onClick={(e) => e.stopPropagation()}>
           {duration ? (
             item.openedAt || item.qty <= 0 ? (
               <button
@@ -217,18 +229,18 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
                 aria-label={`Finished one ${item.name}`}
                 disabled={item.qty <= 0}
                 onClick={() => q.finishOne(item)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30"
+                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30')}
               >
-                <CheckCheck size={16} />
+                <CheckCheck size={icon} />
               </button>
             ) : (
               <button
                 type="button"
                 aria-label={`Open a new ${item.name}`}
                 onClick={() => q.open(item)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95"
+                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95')}
               >
-                <PackageOpen size={16} />
+                <PackageOpen size={icon} />
               </button>
             )
           ) : (
@@ -237,22 +249,20 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
               aria-label={`Used ${item.name}`}
               disabled={item.qty <= 0}
               onClick={() => q.used(item)}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30"
+              className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30')}
             >
-              <Minus size={16} />
+              <Minus size={icon} />
             </button>
           )}
           <button
             type="button"
             aria-label={`Bought ${item.name}`}
             onClick={() => q.bought(item)}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-accent active:scale-95"
+            className={cx(btn, 'flex items-center justify-center rounded-full bg-accent-soft text-accent active:scale-95')}
           >
-            <ShoppingCart size={16} />
+            <ShoppingCart size={icon} />
           </button>
         </div>
-      </div>
-    </SwipeRow>
   );
 }
 

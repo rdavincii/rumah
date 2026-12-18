@@ -4,30 +4,58 @@ import { useApp, useMe } from '@/app/state';
 import { buyItem } from '@/lib/actions';
 import { isoDate } from '@/lib/dates';
 import { rm, stockLabel } from '@/lib/format';
-import { Button, ComboSelect, DateInput, Field, Input, NumberInput, Sheet } from './ui';
+import { Button, ComboSelect, DateInput, Field, NumberInput, Sheet } from './ui';
 import { commitWithUndo } from './toast';
 
+/** Common Malaysian shops, offered after the ones the household already uses. */
+export const STORE_PRESETS = ['Lotus’s', 'AEON', 'Mydin', '99 Speedmart', 'Jaya Grocer', 'Giant', 'Econsave', 'Watsons', 'Guardian', 'Shopee', 'Lazada', 'GrabFood', 'Foodpanda'];
+
+/** Shops from purchases, receipts, expenses, bills, shopping list and items (most used first), then presets. */
 export function useKnownStores(): string[] {
   const { tables } = useApp();
   return useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of tables.purchases) if (p.store) counts.set(p.store, (counts.get(p.store) ?? 0) + 1);
-    for (const i of tables.items) if (i.defaultStore && !counts.has(i.defaultStore)) counts.set(i.defaultStore, 0);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s);
-  }, [tables.purchases, tables.items]);
+    const counts = new Map<string, { name: string; n: number }>();
+    const add = (s: string | undefined, w = 1) => {
+      const t = s?.trim();
+      if (!t || t === 'Anywhere') return;
+      const k = t.toLowerCase();
+      const cur = counts.get(k);
+      if (cur) cur.n += w;
+      else counts.set(k, { name: t, n: w });
+    };
+    for (const p of tables.purchases) add(p.store);
+    for (const r of tables.receipts) add(r.store);
+    for (const e of tables.expenses) add(e.merchant);
+    for (const b of tables.bills ?? []) add(b.merchant);
+    for (const s of tables.shopping) add(s.store, 0);
+    for (const i of tables.items) add(i.defaultStore, 0);
+    const used = [...counts.values()].sort((a, b) => b.n - a.n).map((x) => x.name);
+    const seen = new Set(used.map((s) => s.toLowerCase()));
+    return [...used, ...STORE_PRESETS.filter((s) => !seen.has(s.toLowerCase()))];
+  }, [tables.purchases, tables.receipts, tables.expenses, tables.bills, tables.shopping, tables.items]);
 }
 
-export function StoreInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function StoreInput({
+  value,
+  onChange,
+  emptyLabel = 'Not set',
+  'aria-label': ariaLabel = 'Store',
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  emptyLabel?: string;
+  'aria-label'?: string;
+}) {
   const stores = useKnownStores();
   return (
     <ComboSelect
       value={value}
       onChange={onChange}
       options={stores}
-      emptyLabel="Not set"
-      addLabel="+ Add store…"
+      emptyLabel={emptyLabel}
+      addLabel="+ Add shop…"
       placeholder="e.g. Lotus’s, Watsons…"
-      aria-label="Store"
+      aria-label={ariaLabel}
     />
   );
 }
@@ -86,7 +114,7 @@ export function BuySheet({ itemId, onClose }: { itemId: string; onClose: () => v
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date bought">
-          <Input type="date" aria-label="Date bought" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput value={date} onChange={setDate} clearable={false} max={isoDate()} aria-label="Date bought" />
         </Field>
         <Field label="Expiry date (optional)">
           <DateInput value={expiry} onChange={setExpiry} aria-label="Expiry date" />

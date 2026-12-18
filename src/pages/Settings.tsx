@@ -251,7 +251,7 @@ export function SettingsPage() {
               {queue.length > 0 && ` · ${queue.length} ${queue.length === 1 ? 'change' : 'changes'} waiting`}
             </p>
             <p className="mt-1 text-xs text-ink-3">
-              Receipt scanning: {config.hasGemini ? 'ready' : 'add GEMINI_API_KEY in Script Properties'}
+              <AiStatus />
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" onClick={() => void appStore.sync()}>
@@ -611,6 +611,7 @@ const KIND_OPTIONS: [NotifyKind, string][] = [
   ['chores', 'Chores due'],
   ['expiring', 'Expiring items'],
   ['personal', 'My habits, check-ins & to-dos'],
+  ['bills', 'Bills due'],
 ];
 
 /** Same id the Sheet uses for a device: base64url(SHA-256(endpoint)), first 16 chars. */
@@ -633,4 +634,40 @@ function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onCh
       <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white left-0.5 shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
     </button>
   );
+}
+/** Live AI status from the Sheet: Gemini, plus the free Groq backup that keeps scans working when Gemini is busy. */
+function AiStatus() {
+  const { config } = useApp();
+  const [s, setS] = useState<{ gemini: boolean; groq: boolean } | null>(null);
+  useEffect(() => {
+    if (config.mode !== 'sheets' || !config.url) return;
+    let live = true;
+    api
+      .ping({ url: config.url, passcode: config.passcode ?? '' })
+      .then((p) => {
+        if (!live) return;
+        const gemini = p.hasGeminiKey ?? p.hasGemini;
+        setS({ gemini, groq: !!p.hasGroq });
+        if (config.hasGemini !== p.hasGemini) appStore.setConfig({ hasGemini: p.hasGemini });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.mode, config.url]);
+  if (!s) return <>AI scanning: {config.hasGemini ? 'ready' : 'checking…'}</>;
+  if (s.gemini && s.groq) return <>AI scanning: Gemini, with free Groq backup when Gemini is busy</>;
+  if (s.groq) return <>AI scanning: free Groq (add GEMINI_API_KEY for a second option)</>;
+  if (s.gemini)
+    return (
+      <>
+        AI scanning: Gemini only. For a free backup when Gemini is busy, get a key at{' '}
+        <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="text-accent underline">
+          console.groq.com
+        </a>{' '}
+        and add it as GROQ_API_KEY in Script Properties.
+      </>
+    );
+  return <>AI scanning: off. Add GEMINI_API_KEY or a free GROQ_API_KEY in Script Properties.</>;
 }

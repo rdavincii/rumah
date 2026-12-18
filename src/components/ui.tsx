@@ -1,5 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { CalendarDays, X } from 'lucide-react';
+import { WheelDatePicker } from './WheelDatePicker';
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Thu, 18 Dec 2026" from YYYY-MM-DD, without time-zone surprises. */
+function formatDateLong(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${wd}, ${d} ${MONTH_NAMES[m - 1]} ${y}`;
+}
 import { initials } from '@/lib/format';
 import type { Member } from '@/lib/types';
 
@@ -168,6 +178,9 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
   );
 }
 
+/** Open sheets, oldest first. */
+const sheetStack: object[] = [];
+
 /** Bottom sheet on phones, centred dialog on wider screens. */
 export function Sheet({
   open,
@@ -182,17 +195,24 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const token = {};
+    sheetStack.push(token);
+    // Only the top-most sheet closes on Escape (sheets can open inside sheets).
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && sheetStack[sheetStack.length - 1] === token && closeRef.current();
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', onKey);
+      const i = sheetStack.indexOf(token);
+      if (i >= 0) sheetStack.splice(i, 1);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (
@@ -387,32 +407,59 @@ export function ComboSelect({
   );
 }
 
-/** Date field with an × to clear it (an accidental tap on a date box is otherwise hard to undo). */
+/**
+ * Date field that opens iPhone-style day / month / year wheels in a small pop-up, with an × to
+ * clear it (an accidental tap on a date is otherwise hard to undo). Value is YYYY-MM-DD or ''.
+ */
 export function DateInput({
   value,
   onChange,
   max,
   min,
+  placeholder = 'Choose date',
+  clearable = true,
+  className,
   'aria-label': ariaLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   max?: string;
   min?: string;
+  placeholder?: string;
+  /** false = a date is required (no × and no "Clear date"). */
+  clearable?: boolean;
+  className?: string;
   'aria-label'?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const label = value ? formatDateLong(value) : placeholder;
   return (
-    <div className="relative">
-      <input
-        type="date"
+    <div className={cx('relative', className)}>
+      <button
+        type="button"
+        aria-label={ariaLabel ? `${ariaLabel}: ${label}` : label}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className={cx(inputCls, 'flex items-center gap-2 text-left', value && clearable && 'pr-10', !value && 'text-ink-3')}
+      >
+        <CalendarDays size={17} className="shrink-0 text-ink-3" aria-hidden="true" />
+        <span className="truncate tabular-nums">{label}</span>
+      </button>
+      <WheelDatePicker
+        open={open}
         value={value}
-        max={max}
         min={min}
-        aria-label={ariaLabel}
-        onChange={(e) => onChange(e.target.value)}
-        className={cx(inputCls, value && 'pr-10', !value && 'text-ink-3')}
+        max={max}
+        clearable={clearable}
+        title={ariaLabel ?? 'Choose date'}
+        onClose={close}
+        onDone={(v) => {
+          setOpen(false);
+          if (v !== value) onChange(v);
+        }}
       />
-      {value && (
+      {value && clearable && (
         <button
           type="button"
           aria-label="Clear date"

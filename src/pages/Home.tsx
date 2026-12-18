@@ -6,6 +6,9 @@ import { useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { PageHeader } from '@/components/Layout';
 import { ItemCard, ItemThumb, StatusBadge } from '@/components/ItemCard';
+import { ItemDetailsList, ItemGrid } from '@/components/ItemViews';
+import { useViewMode, ViewToggle } from '@/components/ViewToggle';
+import { VIEW_KEYS } from '@/components/viewMode';
 import { ChoreRow } from '@/components/ChoreRow';
 import { Button, Card, Empty, IconButton, SectionTitle, Sheet, cx } from '@/components/ui';
 import { moveKey, normalizeLayout, TODAY_SECTIONS, useTodayLayout, type TodayKey, type TodayLayout } from '@/lib/todayLayout';
@@ -54,6 +57,9 @@ export function HomePage() {
   const firstName = me?.name.split(' ')[0] ?? 'there';
   const [layout, saveLayout] = useTodayLayout(me?.id ?? '');
   const [arranging, setArranging] = useState(false);
+  const [view, setView] = useViewMode(VIEW_KEYS.home);
+  const toggle = <ViewToggle value={view} onChange={setView} />;
+  const lowCount = view === 'grid' ? 4 : 3;
 
   const blocks: Record<TodayKey, ReactNode> = {
     stats: (
@@ -76,26 +82,40 @@ export function HomePage() {
         <div>
           <SectionTitle
             action={
-              attention.length > 3 && (
-                <button className="text-sm font-medium text-accent" onClick={() => navigate('/inventory?filter=low')}>
-                  See all <span className="tabular-nums">{attention.length}</span>
-                </button>
-              )
+              <div className="flex items-center gap-2">
+                {attention.length > lowCount && (
+                  <button className="text-sm font-medium text-accent" onClick={() => navigate('/inventory?filter=low')}>
+                    See all <span className="tabular-nums">{attention.length}</span>
+                  </button>
+                )}
+                {toggle}
+              </div>
             }
           >
             Running low
           </SectionTitle>
+          {view === 'grid' ? (
+            <ItemGrid items={attention.slice(0, lowCount)} />
+          ) : view === 'details' ? (
+            <ItemDetailsList items={attention.slice(0, lowCount)} />
+          ) : (
           <div className="space-y-2.5">
-            {attention.slice(0, 3).map((x) => (
+            {attention.slice(0, lowCount).map((x) => (
               <ItemCard key={x.item.id} {...x} />
             ))}
           </div>
+          )}
         </div>
       ) : null,
     expiring:
       expiring.length > 0 ? (
         <div>
-          <SectionTitle>Use soon</SectionTitle>
+          <SectionTitle action={attention.length === 0 || layout.hidden.includes('low') ? toggle : undefined}>Use soon</SectionTitle>
+          {view === 'grid' ? (
+            <ItemGrid items={expiring.slice(0, 4)} />
+          ) : view === 'details' ? (
+            <ItemDetailsList items={expiring.slice(0, 4)} />
+          ) : (
           <Card className="divide-y divide-line">
             {expiring.slice(0, 4).map(({ item, f }) => (
               <div
@@ -117,6 +137,7 @@ export function HomePage() {
               </div>
             ))}
           </Card>
+          )}
         </div>
       ) : null,
     chores:

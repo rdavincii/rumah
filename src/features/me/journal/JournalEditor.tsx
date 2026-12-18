@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
-import { TextArea, TextInput, Field } from '@/features/me/ui/Field';
+import { DateField, TextArea, TextInput, Field } from '@/features/me/ui/Field';
 import { MoodPicker } from '@/features/me/ui/Mood';
 import { useConfirm } from '@/features/me/ui/Confirm';
 import { deleteJournal, saveJournal } from '@/lib/me/actions';
@@ -96,7 +96,7 @@ export function JournalEditor({ open, onClose, entry, defaultDate }: { open: boo
       </div>}>
       <div className="space-y-4">
         {restored && <p role="status" className="text-sm bg-accent-soft text-accent rounded-xl px-3 py-2">Restored your unsaved draft.</p>}
-        <TextInput label="Date" type="date" value={d.date} onChange={e => e.target.value && change({ date: e.target.value })} max={today} />
+        <DateField label="Date" value={d.date} onChange={iso => { if (iso) change({ date: iso }); }} max={today} clearable={false} />
         <TextInput label="Title (optional)" value={d.title} onChange={e => change({ title: e.target.value })} maxLength={200} />
         <Field label="Mood (optional)"><MoodPicker value={d.mood} onChange={m => change({ mood: m })} label="Mood" /></Field>
         <TextArea label="What’s on your mind?" value={d.body} onChange={e => change({ body: e.target.value })} rows={10} maxLength={20000}

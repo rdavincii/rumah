@@ -26,6 +26,8 @@ var SHEETS = {
   foods: 'Foods',
   budgets: 'Budgets',
   foodProfiles: 'FoodProfiles',
+  bills: 'Bills',
+  incomes: 'Incomes',
   // Habits, journal, workouts (from Daymark). user_id = member id.
   profiles: 'Profiles',
   habits: 'Habits',
@@ -48,13 +50,16 @@ var HEADERS = {
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
     'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName', 'routineDays'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
-  purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId'],
+  purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
   shopping: ['id', 'itemId', 'text', 'qty', 'store', 'addedBy', 'checked', 'createdAt'],
   chores: ['id', 'name', 'area', 'frequencyDays', 'assigneeId', 'rotate', 'lastDone', 'nextDue', 'notes', 'archived'],
   choreLog: ['id', 'choreId', 'memberId', 'at'],
   expenses: ['id', 'ts', 'item', 'merchant', 'category', 'amountSen', 'currency', 'scope', 'memberId', 'notes', 'source',
-    'transcript', 'receiptId'],
+    'transcript', 'receiptId', 'paymentMethod'],
+  bills: ['id', 'name', 'amountSen', 'category', 'merchant', 'paymentMethod', 'frequency', 'nextDue', 'lastPaid', 'dueDay', 'active',
+    'scope', 'memberId', 'notes', 'createdAt'],
+  incomes: ['id', 'ts', 'source', 'amountSen', 'paymentMethod', 'scope', 'memberId', 'notes'],
   meals: ['id', 'memberId', 'ts', 'mealType', 'foodName', 'servingLabel', 'quantity', 'unit', 'portion', 'kcal', 'proteinG',
     'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript', 'components', 'photoUrl'],
   weights: ['id', 'memberId', 'ts', 'weightKg'],
@@ -86,7 +91,7 @@ var HEADERS = {
 /** Columns stored as numbers / booleans. Everything else is forced to plain text so
  *  Sheets never turns dates, ids or barcodes into Date objects or scientific notation. */
 var NUMERIC = ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'unitPrice', 'total',
-  'itemCount', 'frequencyDays', 'paoMonths', 'usesPerUnit',
+  'itemCount', 'frequencyDays', 'paoMonths', 'usesPerUnit', 'dueDay',
   // food & money
   'ts', 'amountSen', 'quantity', 'kcal', 'proteinG', 'carbsG', 'fatG', 'weightKg', 'kcalLow', 'kcalHigh', 'servingG', 'pieceG',
   'limitSen', 'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg', 'age', 'heightCm',
@@ -119,7 +124,10 @@ function doPost(e) {
         return json_({
           ok: true,
           sheetName: SpreadsheetApp.getActive().getName(),
-          hasGemini: !!prop_('GEMINI_API_KEY'),
+          // hasGemini = "AI scanning is available" (Gemini and/or the free Groq backup).
+          hasGemini: !!(prop_('GEMINI_API_KEY') || prop_('GROQ_API_KEY')),
+          hasGeminiKey: !!prop_('GEMINI_API_KEY'),
+          hasGroq: !!prop_('GROQ_API_KEY'),
         });
       case 'pull':
         return json_(Object.assign({ ok: true }, readChanges_(body.since)));
@@ -515,40 +523,66 @@ function thinkingFor_(model, level) {
 }
 
 /**
- * Calls Gemini with an image + prompt and returns the parsed JSON reply.
- * `level` is the thinking level ('minimal' for quick reads, 'low' for receipts).
+ * Calls the AI with an optional image + prompt and returns the parsed JSON reply.
+ * `level` is the Gemini thinking level ('minimal' for quick reads, 'low' for receipts).
  *
- * Resilient to Google-side problems: if a model is overloaded (503), rate
- * limited (429), erroring (500/504) or retired (404), it moves on to the next
- * best Flash model. Busy models are skipped for 10 minutes so later requests
- * go straight to one that works.
+ * Resilient and free: Gemini Flash models are tried first. If a model is
+ * overloaded (503), rate limited (429), erroring (500/504) or retired (404),
+ * the free Groq fallback (GROQ_API_KEY) is tried straight away, then the next
+ * Gemini model. Busy models are skipped for 10 minutes so later requests go
+ * straight to one that works.
  */
 function gemini_(prompt, imageBase64, mimeType, schema, level) {
   var key = prop_('GEMINI_API_KEY');
-  if (!key) throw new Error('GEMINI_API_KEY is not set in Script Properties.');
+  var groqKey = prop_('GROQ_API_KEY');
+  if (!key && !groqKey) throw new Error('No AI key yet. Add GEMINI_API_KEY or GROQ_API_KEY in Script Properties.');
+  if (!key) return groq_(prompt, imageBase64, mimeType, schema);
+
   var cache = CacheService.getScriptCache();
   var all = modelCandidates_(key);
   var fresh = all.filter(function (m) { return !cache.get('gemini_busy_' + m); });
   var candidates = (fresh.length ? fresh : all).slice(0, 4);
   var started = Date.now();
   var lastError = '';
+  var groqTried = false;
+  var groqResult = null;
+
+  var tryGroq = function () {
+    if (!groqKey || groqTried) return false;
+    groqTried = true;
+    try {
+      groqResult = groq_(prompt, imageBase64, mimeType, schema);
+      return true;
+    } catch (e) {
+      lastError = String((e && e.message) || e);
+      return false;
+    }
+  };
+
+  // Every Gemini model was busy a moment ago: go straight to Groq.
+  if (!fresh.length && tryGroq()) return groqResult;
 
   var call = function (m, withThinking) {
     var gen = { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema };
     if (withThinking) gen.thinkingConfig = thinkingFor_(m, level || 'low');
-    return UrlFetchApp.fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
-      {
-        method: 'post',
-        contentType: 'application/json',
-        headers: { 'x-goog-api-key': key },
-        payload: JSON.stringify({
-          contents: [{ parts: (imageBase64 ? [{ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } }] : []).concat([{ text: prompt }]) }],
-          generationConfig: gen,
-        }),
-        muteHttpExceptions: true,
-      },
-    );
+    try {
+      return UrlFetchApp.fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
+        {
+          method: 'post',
+          contentType: 'application/json',
+          headers: { 'x-goog-api-key': key },
+          payload: JSON.stringify({
+            contents: [{ parts: (imageBase64 ? [{ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } }] : []).concat([{ text: prompt }]) }],
+            generationConfig: gen,
+          }),
+          muteHttpExceptions: true,
+        },
+      );
+    } catch (e) {
+      // Network error or Apps Script fetch timeout: treat like a busy model.
+      return { getResponseCode: function () { return 504; }, getContentText: function () { return String((e && e.message) || e); } };
+    }
   };
 
   for (var i = 0; i < candidates.length; i++) {
@@ -563,22 +597,214 @@ function gemini_(prompt, imageBase64, mimeType, schema, level) {
       text = res.getContentText();
     }
     if (code === 200) {
-      var data = JSON.parse(text);
-      var parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-      // Skip any thought-summary parts; the answer is the last text part.
-      var part = parts.filter(function (p) { return p.text && !p.thought; }).pop();
-      if (!part || !part.text) throw new Error('Gemini returned no result. Try a clearer photo.');
-      cache.put('gemini_last_model', model, 21600);
-      return JSON.parse(part.text);
+      var parsed = null;
+      try {
+        var data = JSON.parse(text);
+        var parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+        // Skip any thought-summary parts; the answer is the last text part.
+        var part = parts.filter(function (p) { return p.text && !p.thought; }).pop();
+        if (part && part.text) parsed = JSON.parse(part.text);
+      } catch (e) { parsed = null; }
+      if (parsed) {
+        cache.put('gemini_last_model', model, 21600);
+        cache.put('ai_last_model', model, 21600);
+        return parsed;
+      }
+      lastError = 'Gemini returned no readable result (' + model + ').';
+      if (tryGroq()) return groqResult;
+      continue;
     }
     lastError = 'Gemini error ' + code + ' (' + model + '): ' + text.slice(0, 200);
     var busy = code === 429 || code === 500 || code === 503 || code === 504;
     var gone = code === 404 || (code === 400 && /not found|deprecat|retired|no longer|not supported/i.test(text));
     if (busy) cache.put('gemini_busy_' + model, '1', 600);
     else if (gone) cache.remove('gemini_models');
-    else throw new Error(lastError); // e.g. bad key or bad image: another model won't help
+    else {
+      // e.g. bad key or a photo Gemini refused: Groq may still manage.
+      if (tryGroq()) return groqResult;
+      throw new Error(lastError);
+    }
+    if (busy && tryGroq()) return groqResult;
   }
-  throw new Error('Gemini is busy right now. Please try again in a minute. (' + lastError + ')');
+  if (tryGroq()) return groqResult;
+  throw new Error('The AI is busy right now. Please try again in a minute.' +
+    (groqKey ? '' : ' Tip: add a free GROQ_API_KEY in Script Properties as a backup.') + ' (' + lastError + ')');
+}
+
+// ---------------------------------------------------------------- Groq (free backup AI)
+
+var GROQ_URL = 'https://api.groq.com/openai/v1';
+var GROQ_VISION_DEFAULTS = ['meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct'];
+var GROQ_TEXT_DEFAULTS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
+
+/** Groq models to try, best first. Vision models for photos, text models otherwise. Cached 6 hours. */
+function groqModels_(key, vision) {
+  var cache = CacheService.getScriptCache();
+  var ids = null;
+  try { ids = JSON.parse(cache.get('groq_models') || 'null'); } catch (e) {}
+  if (!ids) {
+    try {
+      var res = UrlFetchApp.fetch(GROQ_URL + '/models', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
+      if (res.getResponseCode() === 200) {
+        ids = (JSON.parse(res.getContentText()).data || [])
+          .filter(function (m) { return m && m.id && m.active !== false; })
+          .map(function (m) { return String(m.id); })
+          .filter(function (id) { return !/guard|whisper|tts|playai|orpheus|compound|safeguard/i.test(id); });
+        if (ids.length) cache.put('groq_models', JSON.stringify(ids), 21600);
+      }
+    } catch (e) {}
+  }
+  var list = [];
+  var add = function (m) { if (m && list.indexOf(m) < 0) list.push(m); };
+  var isVision = function (id) { return /llama-4|vision|[-/]vl|vl-|scout|maverick/i.test(id); };
+  if (vision) {
+    add(prop_('GROQ_MODEL'));
+    if (ids) {
+      GROQ_VISION_DEFAULTS.forEach(function (m) { if (ids.indexOf(m) >= 0) add(m); });
+      ids.filter(isVision).forEach(add);
+    } else {
+      GROQ_VISION_DEFAULTS.forEach(add);
+    }
+  } else {
+    add(prop_('GROQ_TEXT_MODEL'));
+    if (ids) {
+      GROQ_TEXT_DEFAULTS.forEach(function (m) { if (ids.indexOf(m) >= 0) add(m); });
+      ids.filter(isVision).forEach(add);
+    } else {
+      GROQ_TEXT_DEFAULTS.forEach(add);
+    }
+  }
+  return list;
+}
+
+/** Calls Groq's free OpenAI-compatible API and returns JSON shaped like `schema`. */
+function groq_(prompt, imageBase64, mimeType, schema) {
+  var key = prop_('GROQ_API_KEY');
+  if (!key) throw new Error('GROQ_API_KEY is not set in Script Properties.');
+  var cache = CacheService.getScriptCache();
+  var models = groqModels_(key, !!imageBase64);
+  var fresh = models.filter(function (m) { return !cache.get('groq_busy_' + m); });
+  var list = (fresh.length ? fresh : models).slice(0, 3);
+  var text = prompt + '\n\nReply with only one JSON object and nothing else. Use exactly this shape ' +
+    '(numbers as plain numbers without "RM", unknown text as ""):\n' + schemaHint_(schema);
+  var content = imageBase64
+    ? [{ type: 'text', text: text }, { type: 'image_url', image_url: { url: 'data:' + (mimeType || 'image/jpeg') + ';base64,' + imageBase64 } }]
+    : text;
+  var lastError = 'no Groq model available';
+  for (var i = 0; i < list.length; i++) {
+    var m = list[i];
+    var res;
+    try {
+      res = UrlFetchApp.fetch(GROQ_URL + '/chat/completions', {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + key },
+        payload: JSON.stringify({
+          model: m,
+          temperature: 0.1,
+          max_completion_tokens: 4096,
+          response_format: { type: 'json_object' },
+          messages: [{ role: 'user', content: content }],
+        }),
+        muteHttpExceptions: true,
+      });
+    } catch (e) {
+      lastError = 'Groq (' + m + '): ' + String((e && e.message) || e);
+      continue;
+    }
+    var code = res.getResponseCode();
+    var body = res.getContentText();
+    if (code === 200) {
+      try {
+        var msg = JSON.parse(body).choices[0].message.content || '';
+        var obj = JSON.parse(String(msg).replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim());
+        var out = coerceToSchema_(unwrapForSchema_(obj, schema), schema);
+        cache.put('ai_last_model', 'groq:' + m, 21600);
+        return out;
+      } catch (e) {
+        lastError = 'Groq (' + m + ') returned unreadable JSON';
+        continue;
+      }
+    }
+    lastError = 'Groq error ' + code + ' (' + m + '): ' + body.slice(0, 200);
+    if (code === 401 || code === 403) throw new Error('Groq key was rejected. Check GROQ_API_KEY. (' + lastError + ')');
+    if (code === 429 || code >= 500) cache.put('groq_busy_' + m, '1', 300);
+    else if (code === 404 || /decommission|not found|does not exist|model/i.test(body)) cache.remove('groq_models');
+  }
+  throw new Error(lastError);
+}
+
+/** Turns a Gemini responseSchema into a short JSON example for models without schema support. */
+function schemaHint_(s) {
+  if (!s) return '{}';
+  var t = String(s.type || '').toUpperCase();
+  if (s.enum) return s.enum.map(function (v) { return JSON.stringify(v); }).join(' | ');
+  if (t === 'OBJECT') {
+    var props = s.properties || {};
+    var req = s.required || [];
+    return '{' + Object.keys(props).map(function (k) {
+      return JSON.stringify(k) + ': ' + schemaHint_(props[k]) + (req.indexOf(k) < 0 ? ' (optional)' : '');
+    }).join(', ') + '}';
+  }
+  if (t === 'ARRAY') return '[' + schemaHint_(s.items) + ', ...]';
+  if (t === 'NUMBER') return 'number';
+  if (t === 'INTEGER') return 'integer';
+  if (t === 'BOOLEAN') return 'true or false';
+  return '"text"';
+}
+
+/** If the model wrapped the answer (e.g. {"receipt": {...}}), unwrap it. */
+function unwrapForSchema_(v, s) {
+  if (!s || String(s.type).toUpperCase() !== 'OBJECT' || !v || typeof v !== 'object' || Array.isArray(v)) return v;
+  var props = Object.keys(s.properties || {});
+  var hit = props.some(function (k) { return k in v; });
+  if (hit) return v;
+  var keys = Object.keys(v);
+  if (keys.length === 1 && v[keys[0]] && typeof v[keys[0]] === 'object' && !Array.isArray(v[keys[0]])) return v[keys[0]];
+  return v;
+}
+
+/** Makes loosely typed JSON match the schema (e.g. "RM 12.50" -> 12.5). */
+function coerceToSchema_(v, s) {
+  if (!s) return v;
+  var t = String(s.type || '').toUpperCase();
+  if (t === 'NUMBER' || t === 'INTEGER') {
+    if (typeof v === 'number') return v;
+    if (v === null || v === undefined || v === '') return v;
+    var n = parseFloat(String(v).replace(/,/g, '').replace(/[^\d.\-]/g, ''));
+    return isNaN(n) ? null : (t === 'INTEGER' ? Math.round(n) : n);
+  }
+  if (t === 'BOOLEAN') return v === true || v === 'true' || v === 1;
+  if (t === 'STRING') return v === null || v === undefined ? v : String(v);
+  if (t === 'ARRAY') {
+    if (!Array.isArray(v)) return v === null || v === undefined ? [] : [coerceToSchema_(v, s.items)];
+    return v.map(function (x) { return coerceToSchema_(x, s.items); });
+  }
+  if (t === 'OBJECT' && v && typeof v === 'object') {
+    var props = s.properties || {};
+    Object.keys(props).forEach(function (k) { if (k in v) v[k] = coerceToSchema_(v[k], props[k]); });
+    return v;
+  }
+  return v;
+}
+
+/** Run from the editor to check the free Groq backup works and which model it uses. */
+function checkGroq() {
+  var key = prop_('GROQ_API_KEY');
+  if (!key) return Logger.log('GROQ_API_KEY is not set. Get a free key at https://console.groq.com/keys and add it in Script Properties.');
+  CacheService.getScriptCache().remove('groq_models');
+  Logger.log('Vision models: ' + groqModels_(key, true).join(', '));
+  Logger.log('Text models: ' + groqModels_(key, false).join(', '));
+  var t = Date.now();
+  try {
+    var r = groq_('Name three common Malaysian groceries.', null, null, {
+      type: 'OBJECT', properties: { words: { type: 'STRING' } }, required: ['words'],
+    });
+    Logger.log('Test call OK in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s using ' +
+      CacheService.getScriptCache().get('ai_last_model') + ': ' + JSON.stringify(r));
+  } catch (e) {
+    Logger.log('Test call failed after ' + ((Date.now() - t) / 1000).toFixed(1) + ' s: ' + e.message);
+  }
 }
 
 /** All available Flash models that support generateContent, best first. */
@@ -753,7 +979,7 @@ function notifySettings_() {
 }
 
 /** What the daily reminder includes: things to buy (shopping), chores due, expiring items. */
-var NOTIFY_KINDS = ['shopping', 'chores', 'expiring', 'personal'];
+var NOTIFY_KINDS = ['shopping', 'chores', 'expiring', 'personal', 'bills'];
 
 function notifyKinds_() {
   var v = PropertiesService.getScriptProperties().getProperty('NOTIFY_KINDS');
@@ -932,15 +1158,27 @@ function sendReminders_(test, onlyEndpoint) {
     return c.name + who(c.assigneeId) + (String(c.nextDue).slice(0, 10) < today ? ' (overdue)' : '');
   });
 
+  // Recurring bills and subscriptions due within 3 days (or overdue).
+  var bills = !want('bills') ? [] : readTable_('bills').filter(function (b) {
+    var active = !(b.active === false || b.active === 'FALSE');
+    return active && b.nextDue && String(b.nextDue).slice(0, 10) <= in3;
+  }).map(function (b) {
+    var due = String(b.nextDue).slice(0, 10);
+    var amt = Number(b.amountSen) > 0 ? ' RM' + (Number(b.amountSen) / 100).toFixed(2) : '';
+    return b.name + amt + (due < today ? ' (overdue)' : ' due ' + short(due));
+  });
+
   var lines = [];
   if (buy.length) lines.push('Buy: ' + buy.join(', '));
   if (expiring.length) lines.push('Expiring: ' + expiring.join('; '));
   if (chores.length) lines.push('Chores: ' + chores.join(', '));
+  if (bills.length) lines.push('Bills: ' + bills.join(', '));
 
   var parts = [];
   if (buy.length) parts.push(buy.length + ' to buy');
   if (expiring.length) parts.push(expiring.length + ' expiring');
   if (chores.length) parts.push(chores.length + (chores.length === 1 ? ' chore' : ' chores'));
+  if (bills.length) parts.push(bills.length + (bills.length === 1 ? ' bill due' : ' bills due'));
 
   if (!lines.length) {
     if (!test) return { title: '', sent: 0, failed: 0 };
@@ -948,7 +1186,7 @@ function sendReminders_(test, onlyEndpoint) {
   }
   if (test && !rows.length) lines.push('(Open Rumah once so it can upload your forecast.)');
   var title = (test ? 'Test: ' : '') + (parts.length ? parts.join(', ') : 'All good');
-  var url = buy.length ? '#/shopping' : chores.length && !expiring.length ? '#/chores' : '#/';
+  var url = buy.length ? '#/shopping' : chores.length && !expiring.length ? '#/chores' : bills.length && !expiring.length ? '#/spending' : '#/';
   var result = pushToDevices_({ title: title, body: lines.join('\n'), url: url, tag: test ? 'rumah-test' : 'rumah-daily' }, onlyEndpoint);
   result.title = title;
   return result;

@@ -50,6 +50,7 @@ On first launch choose **Just this device** to try it with sample data, or **Con
    |---|---|
    | `PASSCODE` | a household passcode you choose (required) |
    | `GEMINI_API_KEY` | your key from <https://aistudio.google.com/apikey> (optional, only for receipt scanning) |
+   | `GROQ_API_KEY` | free key from <https://console.groq.com/keys> (optional backup: scans switch to Groq when Gemini is busy; run **`checkGroq`** to test) |
    4. In the editor, select the function **`setup`** and click **Run**. Approve the permissions. This creates all the tabs (household, food, money and personal ones) plus a hidden **Deleted** tab used for fast syncing.
 5. Optional: run **`selfTest`** to check that writes work.
 6. Click **Deploy, then New deployment, then the type gear, then Web app**:

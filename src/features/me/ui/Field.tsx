@@ -1,5 +1,6 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from '@/features/me/ui/cn';
+import { DateInput } from '@/components/ui';
 
 const CONTROL = 'w-full bg-surface text-ink border border-line rounded-xl px-3 min-h-11 placeholder:text-ink-2/80 focus-visible:outline-2 focus-visible:outline-accent aria-[invalid=true]:border-danger';
 
@@ -21,6 +22,17 @@ export const TextInput = forwardRef<HTMLInputElement, TextProps>(function TextIn
   if (!label) return input;
   return <Field label={label} hint={hint} error={error} htmlFor={iid}>{input}</Field>;
 });
+
+/** Labelled date field that opens the iPhone-style wheel picker (value YYYY-MM-DD or ''). */
+export function DateField({ label, hint, value, onChange, min, max, clearable = true, placeholder }: {
+  label: string; hint?: string; value: string; onChange: (v: string) => void; min?: string; max?: string; clearable?: boolean; placeholder?: string;
+}) {
+  return (
+    <Field label={label} hint={hint}>
+      <DateInput value={value} onChange={onChange} min={min} max={max} clearable={clearable} placeholder={placeholder} aria-label={label} />
+    </Field>
+  );
+}
 
 interface AreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> { label?: string; hint?: string; error?: string | null }
 export const TextArea = forwardRef<HTMLTextAreaElement, AreaProps>(function TextArea({ label, hint, error, className, id, rows = 3, ...rest }, ref) {

@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, Button, Field, Input, Segmented, Select, Sheet, cx } from '@/components/ui';
+import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, cx } from '@/components/ui';
+import { StoreInput } from '@/components/BuySheet';
+import { PaymentMethodInput } from '@/components/PaymentInput';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
 import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
 import { parseToSen, senToInput } from '@/lib/food/money';
@@ -49,6 +51,7 @@ export function ReviewSheet({
   const keepDefault = tables.foodProfiles.find((p) => p.id === memberId)?.keepMealPhotos !== false;
   const [drafts, setDrafts] = useState<Draft[]>(state.drafts.length ? state.drafts : [blankDraft(Date.now(), state.transcript ?? '')]);
   const [scope, setScope] = useState<SpendScope>('personal');
+  const [paidWith, setPaidWith] = useState('');
   const [keepPhoto, setKeepPhoto] = useState(keepDefault);
   const [error, setError] = useState<string | null>(null);
   const empty = state.drafts.length === 0;
@@ -63,7 +66,11 @@ export function ReviewSheet({
       .filter((d) => paid(d) || d.meal?.eaten)
       .map((d) => (d.photo && keepPhoto && d.meal?.eaten ? { ...d, mealId: newId() } : d));
     if (!useful.length) return setError('Nothing to save yet. Add a price or tick “I ate this”.');
-    const ops = draftsToOps(useful, { memberId, scope, source: state.source, transcript: state.transcript });
+    const baseOps = draftsToOps(useful, { memberId, scope, source: state.source, transcript: state.transcript });
+    const method = paidWith.trim();
+    const ops = method
+      ? baseOps.map((o) => (o.t === 'upsert' && o.table === 'expenses' ? { ...o, row: { ...o.row, paymentMethod: method } } : o))
+      : baseOps;
     const remember = foodsToRemember(useful, myFoods).flatMap((f) => saveFoodOps(f, memberId, foodRows));
     const meals = useful.filter((d) => d.meal?.eaten).length;
     const spends = useful.filter(paid).length;
@@ -95,6 +102,11 @@ export function ReviewSheet({
         <Group label="Spends go to">
           <Segmented aria-label="Spends go to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Household' }]} />
         </Group>
+      )}
+      {anySpend && (
+        <Field label="Paid with (optional)">
+          <PaymentMethodInput value={paidWith} onChange={setPaidWith} />
+        </Field>
       )}
       {anyPhoto && (
         <Toggle label="Save the photo with the meal" on={keepPhoto} onToggle={setKeepPhoto} />
@@ -195,7 +207,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Date">
-          <Input type="date" value={when.date} onChange={(e) => setWhen(e.target.value, when.time)} />
+          <DateInput value={when.date} clearable={false} aria-label="Date" onChange={(v) => setWhen(v, when.time)} />
         </Field>
         <Field label="Time">
           <Input type="time" value={when.time} onChange={(e) => setWhen(when.date, e.target.value)} />
@@ -232,7 +244,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
         {d.expense && d.expense.amountSen > 0 && (
           <div className="col-span-2">
             <Field label="Shop (optional)">
-              <Input name="merchant" autoComplete="off" value={d.expense.merchant ?? ''} placeholder="e.g. Mamak Ali…" onChange={(e) => onChange({ ...d, expense: { ...d.expense!, merchant: e.target.value } })} />
+              <StoreInput value={d.expense.merchant ?? ''} aria-label="Shop" onChange={(v) => onChange({ ...d, expense: { ...d.expense!, merchant: v } })} />
             </Field>
           </div>
         )}

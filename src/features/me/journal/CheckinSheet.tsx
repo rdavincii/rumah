@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
-import { Field, Segmented, TextArea, TextInput } from '@/features/me/ui/Field';
+import { DateField, Field, Segmented, TextArea, TextInput } from '@/features/me/ui/Field';
 import { MoodPicker } from '@/features/me/ui/Mood';
 import { checkinId, finishEvening, finishMorning, gratitudeId, saveCheckin, saveGratitude } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
@@ -63,8 +63,8 @@ export function CheckinSheet({ open, onClose, date, mode: initialMode, onDateCha
       <div className="space-y-5">
         <Segmented label="Routine" value={mode} onChange={setMode} options={[{ value: 'morning', label: 'Morning' }, { value: 'evening', label: 'Evening' }]} />
         {onDateChange && (
-          <TextInput label="Date" type="date" value={date} max={today}
-            onChange={e => { if (e.target.value) { persist(); onDateChange(e.target.value); } }} />
+          <DateField label="Date" value={date} max={today} clearable={false}
+            onChange={iso => { if (iso) { persist(); onDateChange(iso); } }} />
         )}
         <p className="text-sm text-ink-2">Skip anything you like. You can come back and edit this later.</p>
 

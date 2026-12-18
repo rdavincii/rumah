@@ -5,6 +5,9 @@ import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithFore
 import { useSheets } from '@/app/sheets';
 import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ItemRow } from '@/components/ItemCard';
+import { ItemDetailsList, ItemGrid } from '@/components/ItemViews';
+import { useViewMode, ViewToggle } from '@/components/ViewToggle';
+import { VIEW_KEYS } from '@/components/viewMode';
 import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
 import { CATEGORIES, categoryInfo } from '@/lib/categories';
 import { routineDays } from '@/lib/predict';
@@ -24,6 +27,7 @@ export function InventoryPage() {
   const filter: Filter = params.get('filter') ?? 'all';
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Group>('category');
+  const [view, setView] = useViewMode(VIEW_KEYS.inventory);
 
   const setFilter = (f: Filter) => {
     const next = new URLSearchParams(params);
@@ -144,19 +148,22 @@ export function InventoryPage() {
           )}
         </div>
       )}
-      <div className="mb-2">
-        <Segmented
-          aria-label="Group by"
-          value={group}
-          onChange={setGroup}
-          options={[
-            { value: 'category', label: 'Category' },
-            { value: 'location', label: 'Location' },
-            { value: 'owner', label: 'Who' },
-          ]}
-        />
+      <div className="mb-2 flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <Segmented
+            aria-label="Group by"
+            value={group}
+            onChange={setGroup}
+            options={[
+              { value: 'category', label: 'Category' },
+              { value: 'location', label: 'Location' },
+              { value: 'owner', label: 'Who' },
+            ]}
+          />
+        </div>
+        <ViewToggle value={view} onChange={setView} />
       </div>
-      <SwipeHint show={forecasts.length > 0} />
+      <SwipeHint show={forecasts.length > 0 && view === 'list'} />
 
       {groups.length === 0 ? (
         <Card className="mt-4">
@@ -168,6 +175,11 @@ export function InventoryPage() {
             <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">
               {g.label} · <span className="tabular-nums">{g.items.length}</span>
             </h2>
+            {view === 'grid' ? (
+              <ItemGrid items={g.items} />
+            ) : view === 'details' ? (
+              <ItemDetailsList items={g.items} hideLocation={group === 'location'} hideOwner={group === 'owner'} />
+            ) : (
             <Card className="divide-y divide-line overflow-hidden">
               {g.items.map((x) => (
                 <ItemRow
@@ -178,6 +190,7 @@ export function InventoryPage() {
                 />
               ))}
             </Card>
+            )}
           </section>
         ))
       )}

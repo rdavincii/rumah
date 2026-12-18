@@ -1,6 +1,7 @@
 // Core data model. Each table maps 1:1 to a tab in the Google Sheet
 // (see apps-script/Code.gs). All dates are ISO strings.
 import type { Budget, Expense, FoodProfile, FoodRow, Meal, WeightRow } from './food/types';
+import type { Bill, Income } from './money';
 import type {
   Achievement,
   DailyCheckin,
@@ -120,6 +121,8 @@ export interface Purchase {
   date: string;
   receiptId?: string;
   memberId?: string;
+  /** How it was paid, e.g. "Cash", "Debit card", "TNG eWallet". */
+  paymentMethod?: string;
 }
 
 export interface Receipt {
@@ -181,6 +184,9 @@ export interface Tables {
   foods: FoodRow[];
   budgets: Budget[];
   foodProfiles: FoodProfile[];
+  // Money extras
+  bills: Bill[];
+  incomes: Income[];
   // Habits, journal, workouts (from Daymark). user_id = member id.
   profiles: Profile[];
   habits: Habit[];
@@ -213,6 +219,8 @@ export const TABLE_NAMES: TableName[] = [
   'foods',
   'budgets',
   'foodProfiles',
+  'bills',
+  'incomes',
   'profiles',
   'habits',
   'habit_completions',
@@ -243,6 +251,8 @@ export const SHEET_NAMES: Record<TableName, string> = {
   foods: 'Foods',
   budgets: 'Budgets',
   foodProfiles: 'FoodProfiles',
+  bills: 'Bills',
+  incomes: 'Incomes',
   profiles: 'Profiles',
   habits: 'Habits',
   habit_completions: 'HabitCompletions',
@@ -269,6 +279,8 @@ export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
   weights: ['ts', 'weightKg'],
   foods: ['kcal', 'proteinG', 'carbsG', 'fatG', 'kcalLow', 'kcalHigh', 'servingG', 'pieceG'],
   budgets: ['limitSen'],
+  bills: ['amountSen', 'dueDay'],
+  incomes: ['ts', 'amountSen'],
   foodProfiles: ['kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg', 'age', 'heightCm'],
   profiles: ['version', 'week_start', 'weekly_goal_days'],
   habits: ['version', 'weekly_target', 'target_value', 'sort_order'],
@@ -292,6 +304,7 @@ export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
   profiles: ['gamification_enabled'],
   plans: ['all_day'],
   workout_routines: ['active'],
+  bills: ['active'],
 };
 
 /** Fields stored as JSON text in the Sheet (objects / arrays in the app). */
@@ -338,6 +351,8 @@ export function emptyTables(): Tables {
     foods: [],
     budgets: [],
     foodProfiles: [],
+    bills: [],
+    incomes: [],
     profiles: [],
     habits: [],
     habit_completions: [],

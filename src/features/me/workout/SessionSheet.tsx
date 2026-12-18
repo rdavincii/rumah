@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2, Wand2, X } from 'lucide-react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button, IconButton } from '@/features/me/ui/Button';
-import { TextArea, TextInput } from '@/features/me/ui/Field';
+import { DateField, TextArea, TextInput } from '@/features/me/ui/Field';
 import { Card } from '@/features/me/ui/Card';
 import { useConfirm } from '@/features/me/ui/Confirm';
 import { useRows } from '@/lib/me/data';
@@ -102,7 +102,7 @@ export function SessionSheet({ id, place, onClose }: { id: string | null; place:
             : <Button className="flex-1" onClick={finish}>Finish workout</Button>}
         </div>}>
         <div className="space-y-4">
-          <TextInput label="Date" type="date" value={row.local_date} max={today} onChange={e => e.target.value && moveWorkout(ctx, row.id, e.target.value)}
+          <DateField label="Date" value={row.local_date} max={today} clearable={false} onChange={iso => { if (iso) moveWorkout(ctx, row.id, iso); }}
             hint={row.local_date === today ? undefined : 'Back-dated. It counts on this day.'} />
           <TextInput label="Name" defaultValue={row.title} key={row.id} maxLength={80}
             onBlur={e => { if (e.target.value.trim() !== row.title) saveWorkoutLog(ctx, row.id, exercises, { title: e.target.value }); }} />

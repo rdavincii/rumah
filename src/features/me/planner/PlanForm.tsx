@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
-import { Chip, Field, Segmented, Select, TextArea, TextInput, Toggle } from '@/features/me/ui/Field';
+import { Chip, DateField, Field, Segmented, Select, TextArea, TextInput, Toggle } from '@/features/me/ui/Field';
 import { addPlan, deletePlan, updatePlan, validatePlan, type PlanInput } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { toast } from '@/lib/me/toast';
@@ -64,7 +64,7 @@ export function PlanForm({ open, onClose, plan, defaultDate, defaults }: {
         <Field label="Type">
           <div className="flex flex-wrap gap-2">{KINDS.map(k => <Chip key={k.value} selected={kind === k.value} onClick={() => setKind(k.value)}>{k.label}</Chip>)}</div>
         </Field>
-        <TextInput label="Date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
+        <DateField label="Date" value={date} onChange={iso => { if (iso) setDate(iso); }} clearable={false} />
         <Toggle checked={allDay} onChange={v => { setAllDay(v); if (v) { setStart(''); setEnd(''); } }} label="All day" />
         {!allDay && (
           <div className="grid grid-cols-2 gap-3">
@@ -85,7 +85,7 @@ export function PlanForm({ open, onClose, plan, defaultDate, defaults }: {
             {(Object.keys(RECURRENCE_LABEL) as Recurrence[]).map(r => <option key={r} value={r}>{RECURRENCE_LABEL[r]}</option>)}
           </Select>
         </div>
-        {repeat && <TextInput label="Stop repeating after (optional)" type="date" value={until ?? ''} onChange={e => setUntil(e.target.value)} hint="When you finish one, the next appears automatically." />}
+        {repeat && <DateField label="Stop repeating after (optional)" value={until ?? ''} onChange={setUntil} min={date || undefined} placeholder="Keeps repeating" hint="When you finish one, the next appears automatically." />}
         <TextArea label="Notes (optional)" value={notes ?? ''} onChange={e => setNotes(e.target.value)} rows={3} maxLength={5000} />
         {error && <p role="alert" className="text-sm text-danger bg-danger-soft rounded-xl px-3 py-2">{error}</p>}
       </form>

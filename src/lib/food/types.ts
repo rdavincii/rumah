@@ -48,6 +48,8 @@ export interface Expense {
   transcript?: string;
   /** Set when it came from a scanned receipt. */
   receiptId?: string;
+  /** How it was paid, e.g. "Cash", "Debit card", "TNG eWallet". */
+  paymentMethod?: string;
 }
 
 export interface Meal {

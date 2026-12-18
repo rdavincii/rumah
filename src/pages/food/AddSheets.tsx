@@ -1,12 +1,12 @@
 // Ways to add a meal besides typing: search, barcode and photo (AI).
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, Sparkles } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
 import { toast } from '@/components/toast';
 import { Button, Field, Input, Sheet } from '@/components/ui';
-import { api, type RemoteConfig } from '@/lib/api';
+import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError, type RemoteConfig } from '@/lib/api';
 import { scanFoodPhoto } from '@/lib/food/ai';
 import { scanToDraft } from '@/lib/food/combined';
 import type { FoodRef } from '@/lib/food/model';
@@ -127,31 +127,43 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
   const job = useJob(jobId);
   const busy = job?.status === 'running';
   const [err, setErr] = useState<string | null>(null);
+  const [retryable, setRetryable] = useState(false);
+  const last = useRef<{ data: string; mime: string; file: File } | null>(null);
   const camRef = useRef<HTMLInputElement>(null);
   const galRef = useRef<HTMLInputElement>(null);
+
+  function read(img: { data: string; mime: string; file: File }) {
+    if (!cfg) return;
+    setErr(null);
+    setRetryable(false);
+    last.current = img;
+    const { data, mime, file } = img;
+    const foods = myFoods;
+    setJobId(
+      startJob<ScanResult>({
+        label: 'Reading your photo',
+        work: () => scanPhoto(cfg, data, mime, file, foods),
+        doneLabel: (r) => (r.kind === 'receipt' ? 'Receipt ready' : r.kind === 'meal' ? `Meal ready: ${r.review.drafts[0]?.item ?? 'meal'}` : 'No food found in the photo'),
+        // Only used if this sheet was closed while the AI was reading.
+        review: (r) => {
+          if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed });
+          else if (r.kind === 'meal') {
+            setPendingReview(r.review);
+            if (location.hash.replace(/\/$/, '') !== '#/food') location.hash = '#/food';
+          }
+        },
+      }),
+    );
+  }
 
   async function run(file: File | undefined) {
     if (!file || !cfg) return;
     setErr(null);
+    setRetryable(false);
     try {
       // Small copy for the AI (fast upload); the original stays in memory for saving with the meal.
       const { data, mime } = await prepareImage(file, 1024, 0.8);
-      const foods = myFoods;
-      setJobId(
-        startJob<ScanResult>({
-          label: 'Reading your photo',
-          work: () => scanPhoto(cfg, data, mime, file, foods),
-          doneLabel: (r) => (r.kind === 'receipt' ? 'Receipt ready' : r.kind === 'meal' ? `Meal ready: ${r.review.drafts[0]?.item ?? 'meal'}` : 'No food found in the photo'),
-          // Only used if this sheet was closed while the AI was reading.
-          review: (r) => {
-            if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed });
-            else if (r.kind === 'meal') {
-              setPendingReview(r.review);
-              if (location.hash.replace(/\/$/, '') !== '#/food') location.hash = '#/food';
-            }
-          },
-        }),
-      );
+      read({ data, mime, file });
     } catch (e) {
       setErr((e as Error).message || 'Could not read the photo.');
     }
@@ -170,7 +182,8 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
         sheetsRef.current?.openReceipt({ parsed: r.parsed });
       } else setErr("I couldn't see any food or receipt in that photo. Try a closer shot, or type it instead.");
     } else if (job.status === 'error') {
-      setErr(job.error || 'Photo scan failed. Try again.');
+      setErr(friendlyAiError(job.error, 'Photo scan failed. Try again.'));
+      setRetryable(isRetryableAiError(job.error) && !!last.current);
       dismissJob(jobId);
       setJobId(null);
     }
@@ -182,7 +195,7 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
       {!cfg ? (
         <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Connect your household Sheet in Settings to use photo AI.</p>
       ) : config.hasGemini === false ? (
-        <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Photo AI needs a Gemini key added to your household Sheet’s script settings.</p>
+        <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
       ) : (
         <>
           <p className="mb-3 flex items-start gap-2 text-sm text-ink-2">
@@ -210,6 +223,11 @@ export function PhotoSheet({ onClose, onReview, myFoods }: Common) {
             </div>
           )}
           {err && <p role="alert" className="mt-3 text-sm text-warn">{err}</p>}
+          {err && retryable && !busy && last.current && (
+            <Button variant="soft" className="mt-2" onClick={() => last.current && read(last.current)}>
+              <RotateCcw size={16} /> Try again
+            </Button>
+          )}
           <button
             type="button"
             className="mt-4 min-h-11 w-full text-center text-xs text-ink-3"

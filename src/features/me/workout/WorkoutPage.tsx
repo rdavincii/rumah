@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Check, Dumbbell, Play } from 'lucide-react';
 import { Button } from '@/features/me/ui/Button';
 import { Card, EmptyState, Section } from '@/features/me/ui/Card';
-import { Segmented, TextInput } from '@/features/me/ui/Field';
+import { DateField, Segmented } from '@/features/me/ui/Field';
 import { startWorkout } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { cn } from '@/features/me/ui/cn';
@@ -128,7 +128,7 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
             </ul>
           )}
 
-          <TextInput label="Log this workout for" type="date" value={logDate} max={today} onChange={e => e.target.value && setLogDate(e.target.value)}
+          <DateField label="Log this workout for" value={logDate} max={today} clearable={false} onChange={iso => { if (iso) setLogDate(iso); }}
             hint={logDate === today ? 'Today. Pick an earlier day to log a workout you forgot.' : 'Back-dated: it counts on that day in your analysis and habits.'} />
 
           {next.kind === 'rest'

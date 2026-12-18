@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Loader2, Receipt as ReceiptIcon } from 'lucide-react';
+import { Camera, Loader2, Receipt as ReceiptIcon, RotateCcw } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
-import { api } from '@/lib/api';
+import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError } from '@/lib/api';
 import { isoDate } from '@/lib/dates';
 import { rm } from '@/lib/format';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
@@ -12,8 +12,9 @@ import { classifyReceiptLine, matchItem, planReceiptSave, type LineKind, type Pa
 import { EXPENSE_CATEGORIES, type SpendScope } from '@/lib/food/types';
 import { TZ, toRef } from '@/pages/food/useFood';
 import { Toggle } from '@/pages/food/ReviewSheet';
-import { Button, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
+import { Button, DateInput, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
 import { StoreInput } from './BuySheet';
+import { PaymentMethodInput } from './PaymentInput';
 import { toast } from './toast';
 
 export { prepareImage };
@@ -43,29 +44,39 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
   const busy = job?.status === 'running';
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [retryable, setRetryable] = useState(false);
+  const lastImg = useRef<{ data: string; mime: string } | null>(null);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [store, setStore] = useState('');
+  const [paidWith, setPaidWith] = useState('');
   const [date, setDate] = useState(isoDate());
   const [printedTotal, setPrintedTotal] = useState<number | undefined>();
 
   const activeItems = useMemo(() => tables.items.filter((i) => !i.archived).sort((a, b) => a.name.localeCompare(b.name)), [tables.items]);
   const canParse = config.mode === 'sheets' && !!config.url;
 
+  const read = (img: { data: string; mime: string }) => {
+    setError(null);
+    setRetryable(false);
+    lastImg.current = img;
+    const cfg = { url: config.url, passcode: config.passcode };
+    setJobId(
+      startJob<ParsedReceipt>({
+        label: 'Reading receipt',
+        work: async () => (await api.parseReceipt(cfg, img.data, img.mime)).receipt,
+        doneLabel: (r) => `Receipt ready: ${r.items?.length ?? 0} items${r.store ? ` from ${r.store}` : ''}`,
+        // Only used if this sheet was closed while the AI was reading.
+        review: (r) => sheetsRef.current?.openReceipt({ parsed: r }),
+      }),
+    );
+  };
+
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
+    setRetryable(false);
     try {
-      const img = await prepareImage(file);
-      const cfg = { url: config.url, passcode: config.passcode };
-      setJobId(
-        startJob<ParsedReceipt>({
-          label: 'Reading receipt',
-          work: async () => (await api.parseReceipt(cfg, img.data, img.mime)).receipt,
-          doneLabel: (r) => `Receipt ready: ${r.items?.length ?? 0} items${r.store ? ` from ${r.store}` : ''}`,
-          // Only used if this sheet was closed while Gemini was reading.
-          review: (r) => sheetsRef.current?.openReceipt({ parsed: r }),
-        }),
-      );
+      read(await prepareImage(file));
     } catch (e) {
       setError((e as Error).message || 'Could not read the photo.');
     }
@@ -79,7 +90,8 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
       dismissJob(jobId);
       setJobId(null);
     } else if (job.status === 'error') {
-      setError(job.error || 'Could not read the receipt.');
+      setError(friendlyAiError(job.error, 'Could not read the receipt.'));
+      setRetryable(isRetryableAiError(job.error) && !!lastImg.current);
       dismissJob(jobId);
       setJobId(null);
     }
@@ -142,6 +154,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
       shopping: st.shopping,
       foods,
       tz: TZ,
+      paymentMethod: paidWith || undefined,
     });
     commit(plan.ops);
     const spends = lines.filter((l) => l.kind === 'notStock').length;
@@ -184,8 +197,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
           </div>
           {!canParse ? (
             <p className="mx-auto max-w-xs text-sm text-ink-2">
-              Receipt reading runs through your Google Sheet’s Apps Script with Gemini. Connect a Sheet in Settings and
-              add <code>GEMINI_API_KEY</code> to the script properties first.
+              Receipt reading runs through your Google Sheet’s Apps Script. Connect a Sheet in Settings, then {AI_SETUP_HINT.charAt(0).toLowerCase() + AI_SETUP_HINT.slice(1)}
             </p>
           ) : (
             <>
@@ -194,7 +206,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
               </p>
               {config.hasGemini === false && (
                 <p className="mx-auto mt-2 max-w-xs text-xs text-warn">
-                  Apps Script reported no GEMINI_API_KEY. Add it in Script Properties.
+                  AI scanning is off. {AI_SETUP_HINT}
                 </p>
               )}
               <Button variant="primary" size="lg" className="mt-5 w-full" disabled={busy} onClick={() => fileRef.current?.click()}>
@@ -214,6 +226,11 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
             </>
           )}
           {error && <p className="mt-3 text-sm text-danger" role="alert">{error}</p>}
+          {error && retryable && !busy && lastImg.current && (
+            <Button variant="soft" size="md" className="mt-3" onClick={() => lastImg.current && read(lastImg.current)}>
+              <RotateCcw size={16} /> Try again
+            </Button>
+          )}
         </div>
       )}
 
@@ -224,9 +241,12 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
               <StoreInput value={store} onChange={setStore} />
             </Field>
             <Field label="Date">
-              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <DateInput value={date} onChange={setDate} clearable={false} max={isoDate()} aria-label="Receipt date" />
             </Field>
           </div>
+          <Field label="Paid with (optional)">
+            <PaymentMethodInput value={paidWith} onChange={setPaidWith} />
+          </Field>
           {printedTotal != null && Math.abs(printedTotal - total) > 0.05 && (
             <p className="mb-3 rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn tabular-nums" role="alert">
               The receipt total is {rm(printedTotal)} but the lines add up to {rm(total)}. Check the prices below.

@@ -147,6 +147,8 @@ export interface ReceiptSaveInput {
   foods?: FoodRef[];
   tz: string;
   now?: number;
+  /** How it was paid (Cash, card, e-wallet…), stored on every purchase and spend. */
+  paymentMethod?: string;
 }
 
 export interface ReceiptSavePlan {
@@ -202,6 +204,7 @@ function strip(row: object): { id: string } & Record<string, unknown> {
 export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
   const { lines, date, memberId, items, shopping, tz } = input;
   const store = input.store.trim();
+  const paymentMethod = input.paymentMethod?.trim() || undefined;
   const now = input.now ?? Date.now();
   const receiptId = newId();
   const total = round(lines.reduce((s, l) => s + l.qty * l.unitPrice, 0), 2);
@@ -231,6 +234,7 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
         currency: 'MYR',
         source: 'receipt',
         receiptId,
+        paymentMethod,
       };
       ops.push({ t: 'upsert', table: 'expenses', row: strip(e) });
       expenseSen += amountSen;
@@ -258,7 +262,7 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
       ops.push({
         t: 'upsert',
         table: 'purchases',
-        row: strip({ id: newId(), name: l.name, category: guessCategory(l.name), qty: l.qty, unitPrice: l.unitPrice, total: lineTotal, store, date, receiptId, memberId }),
+        row: strip({ id: newId(), name: l.name, category: guessCategory(l.name), qty: l.qty, unitPrice: l.unitPrice, total: lineTotal, store, date, receiptId, memberId, paymentMethod }),
       });
       continue;
     }
@@ -278,7 +282,12 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
       ops.push({ t: 'upsert', table: 'items', row: strip(item) });
       added++;
     }
-    ops.push(...buyItem(item, buy, ctx, shopping));
+    const bought = buyItem(item, buy, ctx, shopping);
+    ops.push(
+      ...(paymentMethod
+        ? bought.map((o) => (o.t === 'upsert' && o.table === 'purchases' ? { ...o, row: { ...o.row, paymentMethod } } : o))
+        : bought),
+    );
   }
   return { ops, receiptId, added, purchaseTotal, expenseSen, meals, total };
 }

@@ -3,7 +3,7 @@ import { Camera, Loader2, PenLine, Plus, Receipt, ScanBarcode } from 'lucide-rea
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '@/app/state';
 import { sheetsRef, useSheets } from '@/app/sheets';
-import { api } from '@/lib/api';
+import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError } from '@/lib/api';
 import { CATEGORIES } from '@/lib/categories';
 import { startJob } from '@/lib/jobs';
 import { lookupBarcode } from '@/lib/off';
@@ -70,17 +70,31 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
     try {
       const img = await prepareImage(file, 1024);
       const cfg = { url: config.url, passcode: config.passcode };
-      startJob({
-        label: 'Reading product photo',
-        work: async () => {
-          const { product: p } = await api.identifyProduct(cfg, img.data, img.mime);
-          const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
-          const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
-          return { name, brand: p.brand || undefined, category };
-        },
-        doneLabel: (d) => `Found: ${d.name || 'product'}`,
-        review: (d) => sheetsRef.current?.openItemForm({ draft: { ...d, barcode, photo: file } }),
-      });
+      const run = () =>
+        startJob<{ name: string; brand?: string; category: Category } | { failed: string }>({
+          label: 'Reading product photo',
+          work: async () => {
+            try {
+              const { product: p } = await api.identifyProduct(cfg, img.data, img.mime);
+              const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
+              const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
+              return { name, brand: p.brand || undefined, category };
+            } catch (e) {
+              const msg = (e as Error)?.message;
+              // Busy / timed out: finish as a "try again" entry that re-sends the same photo.
+              if (isRetryableAiError(msg)) return { failed: msg };
+              throw new Error(friendlyAiError(msg));
+            }
+          },
+          doneLabel: (d) => ('failed' in d ? 'The AI is busy. Tap to try again with the same photo' : `Found: ${d.name || 'product'}`),
+          review: (d) => {
+            if ('failed' in d) {
+              run();
+              toast('Trying the same photo again…');
+            } else sheetsRef.current?.openItemForm({ draft: { ...d, barcode, photo: file } });
+          },
+        });
+      run();
       toast('Reading the packaging in the background. Keep using Rumah.');
       onClose();
     } catch (e) {
@@ -137,7 +151,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
                   variant="primary"
                   disabled={!canIdentify}
                   onClick={() => photoRef.current?.click()}
-                  title={canIdentify ? undefined : 'Needs a connected Google Sheet with a Gemini key'}
+                  title={canIdentify ? undefined : 'Needs a connected Google Sheet with AI scanning set up'}
                 >
                   <Camera size={16} /> Photo of product
                 </Button>
@@ -152,7 +166,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
               </div>
               {!canIdentify && (
                 <p className="mt-2 text-xs text-ink-3">
-                  Reading the product from a photo needs a connected Google Sheet with a Gemini key.
+                  Reading the product from a photo needs a connected Google Sheet with AI scanning. {AI_SETUP_HINT}
                 </p>
               )}
               <button type="button" className="mt-1 w-full py-2.5 text-center text-xs text-ink-3" onClick={() => setUnknown(null)}>
@@ -242,7 +256,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
           </div>
           <p className="font-medium">Scan a shopping receipt</p>
           <p className="mx-auto mt-1 max-w-xs text-sm text-ink-3">
-            Take a photo and Gemini reads the items and prices. You check the matches before anything is saved.
+            Take a photo and the AI reads the items and prices. You check the matches before anything is saved.
           </p>
           <Button variant="primary" size="lg" className="mt-5 w-full" onClick={onReceipt}>
             Continue

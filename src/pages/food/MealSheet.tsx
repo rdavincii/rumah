@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Camera, Copy, Trash2, X } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Button, Field, Input, Segmented, Sheet } from '@/components/ui';
+import { Button, DateInput, Field, Input, Segmented, Sheet } from '@/components/ui';
 import { sumComponents } from '@/lib/food/combined';
 import { MEAL_TYPES, type MealComponent } from '@/lib/food/model';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
@@ -155,19 +155,19 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       <Group label="Meal">
         <Segmented aria-label="Meal" value={m.mealType} onChange={(v) => setM({ ...m, mealType: v })} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
       </Group>
-      <div className={parts ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
+      <div className="grid grid-cols-2 gap-2">
         <Field label="Date">
-          <Input type="date" value={when.date} onChange={(e) => { const ts = fromFormFields(e.target.value, when.time, TZ); if (ts) setM({ ...m, ts }); }} />
+          <DateInput value={when.date} clearable={false} aria-label="Date" onChange={(v) => { const ts = fromFormFields(v, when.time, TZ); if (ts) setM({ ...m, ts }); }} />
         </Field>
         <Field label="Time">
           <Input type="time" value={when.time} onChange={(e) => { const ts = fromFormFields(when.date, e.target.value, TZ); if (ts) setM({ ...m, ts }); }} />
         </Field>
-        {!parts && (
-          <Field label={`Amount (${m.unit && m.unit !== 'serving' ? m.unit : 'servings'})`}>
-            <Input inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
-          </Field>
-        )}
       </div>
+      {!parts && (
+        <Field label={`Amount (${m.unit && m.unit !== 'serving' ? m.unit : 'servings'})`}>
+          <Input inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
+        </Field>
+      )}
       {parts ? (
         <ComponentsEditor parts={parts} onChange={setParts} myFoods={myFoods} />
       ) : (
