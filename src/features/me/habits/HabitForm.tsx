@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
-import { Chip, Field, Segmented, TextArea, TextInput, Toggle } from '@/features/me/ui/Field';
+import { Chip, Field, Segmented, TextArea, TextInput, TimeField, Toggle } from '@/features/me/ui/Field';
 import { HABIT_ICON_NAMES, Icon } from '@/features/me/ui/Icon';
 import { cn } from '@/features/me/ui/cn';
 import { createHabit, updateHabit, validateHabit, type HabitInput } from '@/lib/me/actions';
@@ -125,7 +125,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           )}
         </div>
 
-        <TextInput label="Reminder time (optional)" type="time" value={reminder} onChange={e => setReminder(e.target.value)}
+        <TimeField label="Reminder time (optional)" value={reminder} onChange={setReminder} clearable placeholder="No reminder"
           hint="Used for in-app reminders while Rumah is open. Turn reminders on in Me settings." />
         {error && <p role="alert" className="text-sm text-danger bg-danger-soft rounded-xl px-3 py-2">{error}</p>}
       </form>

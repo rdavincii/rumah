@@ -15,12 +15,12 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const TOP = 14, H = 110;   // inner height of the glass in SVG units
 
 /** A glass that fills with moving water. The level eases to the new height; waves and bubbles stop under reduced motion. */
-export function Glass({ fraction, label, className = 'w-24' }: { fraction: number; label: string; className?: string }) {
+export function Glass({ fraction, label, className = 'w-24', tight }: { fraction: number; label: string; className?: string; /** Crop the empty margin round the glass, for small cards. */ tight?: boolean }) {
   const f = Math.max(0, Math.min(1, fraction));
   const lift = (1 - f) * H + (f === 0 ? 14 : 0);   // empty means no sliver of wave showing
   const fillBox = { transformBox: 'fill-box' } as const;
   return (
-    <svg viewBox="0 0 100 140" className={`${className} shrink-0`} role="img" aria-label={label}>
+    <svg viewBox={tight ? '16 8 68 126' : '0 0 100 140'} className={`${className} shrink-0`} role="img" aria-label={label}>
       <defs>
         <clipPath id="dm-glass"><path d="M20 12 H80 L73 122 Q72 130 64 130 H36 Q28 130 27 122 Z" /></clipPath>
         <linearGradient id="dm-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7dd3fc" /><stop offset="1" stopColor="#0284c7" /></linearGradient>
@@ -75,14 +75,14 @@ export function TodayWater({ data: given, compact }: { data?: HabitData; compact
   if (compact) return (
     <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
       <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
-      <div className="flex items-center gap-2 min-h-0">
-        <Glass className="w-10" fraction={value / target} label={`${value} of ${target} ${unit} of water today`} />
-        <p className="text-sm text-ink-2 tabular-nums leading-tight"><span className="block tracking-tight text-xl font-semibold text-ink">{value}</span>/ {target} {unit}{reached ? <span className="block text-xs text-accent">Goal reached</span> : null}</p>
-      </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-0 flex-1 items-center justify-between">
         <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={16} /></IconButton>
+        <Glass tight className="h-20 w-auto" fraction={value / target} label={`${value} of ${target} ${unit} of water today`} />
         <IconButton label={`Add ${step} ${unit}`} variant="soft" onClick={() => set(value + step)}><Plus size={16} /></IconButton>
       </div>
+      <p className={`truncate text-center text-xs tabular-nums ${reached ? 'text-accent' : 'text-ink-2'}`}>
+        <span className={reached ? undefined : 'font-medium text-ink'}>{value}</span> / {target} {unit}{reached ? ', goal reached' : ''}
+      </p>
     </Card>
   );
 

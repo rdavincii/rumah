@@ -1,6 +1,6 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from '@/features/me/ui/cn';
-import { DateInput } from '@/components/ui';
+import { DateInput, TimeInput } from '@/components/ui';
 
 const CONTROL = 'w-full bg-surface text-ink border border-line rounded-xl px-3 min-h-11 placeholder:text-ink-2/80 focus-visible:outline-2 focus-visible:outline-accent aria-[invalid=true]:border-danger';
 
@@ -30,6 +30,17 @@ export function DateField({ label, hint, value, onChange, min, max, clearable = 
   return (
     <Field label={label} hint={hint}>
       <DateInput value={value} onChange={onChange} min={min} max={max} clearable={clearable} placeholder={placeholder} aria-label={label} />
+    </Field>
+  );
+}
+
+/** Labelled time field that opens the phone's own time picker (value HH:mm or ''). */
+export function TimeField({ label, hint, value, onChange, disabled, clearable = false, placeholder }: {
+  label: string; hint?: string; value: string; onChange: (v: string) => void; disabled?: boolean; clearable?: boolean; placeholder?: string;
+}) {
+  return (
+    <Field label={label} hint={hint}>
+      <TimeInput value={value} onChange={onChange} disabled={disabled} clearable={clearable} placeholder={placeholder} aria-label={label} />
     </Field>
   );
 }

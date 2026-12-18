@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Camera, Copy, Trash2, X } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Button, DateInput, Field, Input, Segmented, Sheet } from '@/components/ui';
+import { Button, DateInput, Field, Input, Segmented, Sheet, TimeInput } from '@/components/ui';
 import { sumComponents } from '@/lib/food/combined';
 import { MEAL_TYPES, type MealComponent } from '@/lib/food/model';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
@@ -160,7 +160,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
           <DateInput value={when.date} clearable={false} aria-label="Date" onChange={(v) => { const ts = fromFormFields(v, when.time, TZ); if (ts) setM({ ...m, ts }); }} />
         </Field>
         <Field label="Time">
-          <Input type="time" value={when.time} onChange={(e) => { const ts = fromFormFields(when.date, e.target.value, TZ); if (ts) setM({ ...m, ts }); }} />
+          <TimeInput aria-label="Time" value={when.time} onChange={(v) => { const ts = fromFormFields(when.date, v, TZ); if (ts) setM({ ...m, ts }); }} />
         </Field>
       </div>
       {!parts && (

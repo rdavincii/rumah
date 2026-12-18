@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { CalendarDays, X } from 'lucide-react';
+import { CalendarDays, Clock, X } from 'lucide-react';
 import { isoDate } from '@/lib/dates';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -190,6 +190,7 @@ export function Sheet({
   children,
   footer,
   header,
+  tall,
 }: {
   open: boolean;
   onClose: () => void;
@@ -198,6 +199,8 @@ export function Sheet({
   footer?: ReactNode;
   /** Replaces the title row (e.g. Cancel / title / Save). `title` is still the dialog's label. */
   header?: ReactNode;
+  /** Fixed full height, so the top doesn't move when the content changes (e.g. switching tabs). */
+  tall?: boolean;
 }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -222,17 +225,24 @@ export function Sheet({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="animate-sheet relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[22px] bg-surface shadow-xl sm:rounded-[22px]">
-        <div className="mx-auto mt-2 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/40 sm:hidden" aria-hidden="true" />
+      <div
+        className={cx(
+          'animate-sheet relative flex w-full max-w-lg flex-col rounded-t-[20px] bg-surface shadow-[0_-4px_24px_rgba(0,0,0,0.12)] sm:rounded-[20px]',
+          tall ? 'h-[92dvh]' : 'max-h-[92dvh]',
+        )}
+      >
+        <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-ink-3/40 sm:hidden" aria-hidden="true" />
         {header ?? (
           <div className="flex items-center justify-between px-5 pb-2 pt-2">
             <h3 className="text-[17px] font-semibold">{title}</h3>
             <IconButton label="Close" onClick={onClose} className="-mr-1 h-8! w-8! bg-muted text-ink-3">
-              <X size={18} strokeWidth={2.5} />
+              <X size={16} strokeWidth={2} />
             </IconButton>
           </div>
         )}
-        <div className="overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
+        <div className={cx('overflow-y-auto overscroll-contain px-5 pb-4', tall && 'flex-1')}>
+          {children}
+        </div>
         {footer && <div className="pb-safe border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </div>
@@ -436,11 +446,131 @@ export function openNativePicker(e: { currentTarget: HTMLInputElement }) {
   }
 }
 
+/** "10:29 AM" from "HH:mm". */
+export function time12(time: string): string {
+  const [h = NaN, m = NaN] = time.split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return time;
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+export type PickerMode = 'date' | 'time' | 'datetime';
+const PICKER_RE: Record<PickerMode, RegExp> = {
+  date: /^\d{4}-\d{2}-\d{2}$/,
+  time: /^\d{2}:\d{2}$/,
+  datetime: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
+};
+
+/** Readable text for a native picker value: "Today", "6:58 PM" or "Today, 6:58 PM". */
+export function pickerLabel(mode: PickerMode, value: string, today = isoDate()): string {
+  if (!value) return '';
+  const dayText = (d: string) => (d === today ? 'Today' : friendlyDate(d));
+  if (mode === 'date') return dayText(value.slice(0, 10));
+  if (mode === 'time') return time12(value.slice(0, 5));
+  const [d = '', t = ''] = value.split('T');
+  return t ? `${dayText(d)}, ${time12(t.slice(0, 5))}` : dayText(d);
+}
+
 /**
- * Date field that uses the phone's own date picker: a real `<input type="date">` covers the field
- * transparently, with a friendly label underneath, and an × to clear it (an accidental tap on a
- * date is otherwise hard to undo). Value is YYYY-MM-DD or ''.
+ * Clean up what the native picker sends: seconds dropped, values outside min / max pulled back in,
+ * and '' or junk turned into null (keep the old value) unless clearing is allowed.
  */
+export function normalizePick(mode: PickerMode, raw: string, opts: { min?: string; max?: string; clearable?: boolean } = {}): string | null {
+  const v = mode === 'date' ? raw.slice(0, 10) : mode === 'time' ? raw.slice(0, 5) : raw.slice(0, 16);
+  if (!v) return opts.clearable ? '' : null;
+  if (!PICKER_RE[mode].test(v)) return null;
+  if (opts.min && v < opts.min) return opts.min;
+  if (opts.max && v > opts.max) return opts.max;
+  return v;
+}
+
+/**
+ * The phone's own date / time picker. A real `<input type="date" | "time" | "datetime-local">` lies
+ * transparently over a readable label, so a tap opens Safari's wheel picker. `variant="field"` is a
+ * full-width form field, `variant="pill"` a compact pill for a settings-style row.
+ * Values: date YYYY-MM-DD, time HH:mm, datetime YYYY-MM-DDTHH:mm (min / max in the same format).
+ */
+export function DateTimeInput({
+  mode,
+  value,
+  onChange,
+  min,
+  max,
+  placeholder,
+  clearable = false,
+  disabled,
+  variant = 'field',
+  className,
+  'aria-label': ariaLabel,
+}: {
+  mode: PickerMode;
+  value: string;
+  onChange: (v: string) => void;
+  min?: string;
+  max?: string;
+  placeholder?: string;
+  /** true = shows an × and accepts the picker's "Clear". */
+  clearable?: boolean;
+  disabled?: boolean;
+  variant?: 'field' | 'pill';
+  className?: string;
+  'aria-label'?: string;
+}) {
+  const label = pickerLabel(mode, value) || placeholder || (mode === 'time' ? 'Choose time' : 'Choose date');
+  const Icon = mode === 'time' ? Clock : CalendarDays;
+  const showClear = clearable && !!value && !disabled;
+  const pill = variant === 'pill';
+  return (
+    <div className={cx('relative', pill ? 'inline-flex shrink-0' : 'block', disabled && 'opacity-50', className)}>
+      <div
+        aria-hidden="true"
+        className={cx(
+          'pointer-events-none flex items-center',
+          pill ? 'h-8 gap-2 rounded-lg bg-bg px-3 text-base text-ink' : cx(inputCls, 'gap-2'),
+          showClear && (pill ? 'pr-9' : 'pr-11'),
+          !value && 'text-ink-3',
+        )}
+      >
+        {!pill && <Icon size={16} className="shrink-0 text-ink-3" />}
+        <span className="truncate tabular-nums">{label}</span>
+      </div>
+      <input
+        type={mode === 'datetime' ? 'datetime-local' : mode}
+        value={value}
+        min={min}
+        max={max}
+        disabled={disabled}
+        required={!clearable}
+        aria-label={ariaLabel ? `${ariaLabel}: ${label}` : label}
+        onClick={openNativePicker}
+        onChange={(e) => {
+          const v = normalizePick(mode, e.target.value, { min, max, clearable });
+          if (v != null && v !== value) onChange(v);
+        }}
+        // 16px keeps iOS from zooming when the picker opens.
+        className={cx('absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0', pill ? 'rounded-lg' : 'rounded-xl')}
+      />
+      {showClear && (
+        <button
+          type="button"
+          aria-label={mode === 'time' ? 'Clear time' : 'Clear date'}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onChange('');
+          }}
+          className={cx(
+            'absolute top-1/2 z-10 flex -translate-y-1/2 items-center justify-center rounded-full text-ink-2',
+            pill ? 'right-1 h-6 w-6 bg-muted' : 'right-2 h-7 w-7 bg-muted',
+          )}
+        >
+          <X size={pill ? 12 : 14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Date field with the phone's own date picker. Value is YYYY-MM-DD or ''. */
 export function DateInput({
   value,
   onChange,
@@ -461,47 +591,28 @@ export function DateInput({
   className?: string;
   'aria-label'?: string;
 }) {
-  const label = value ? friendlyDate(value) : placeholder;
-  return (
-    <div className={cx('relative', className)}>
-      <div
-        aria-hidden="true"
-        className={cx(inputCls, 'pointer-events-none flex items-center gap-2', value && clearable && 'pr-10', !value && 'text-ink-3')}
-      >
-        <CalendarDays size={17} className="shrink-0 text-ink-3" />
-        <span className="truncate tabular-nums">{label}</span>
-      </div>
-      <input
-        type="date"
-        value={value}
-        min={min}
-        max={max}
-        required={!clearable}
-        aria-label={ariaLabel ? `${ariaLabel}: ${label}` : label}
-        onClick={openNativePicker}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (!v && !clearable) return;
-          if (v !== value) onChange(v);
-        }}
-        className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-xl opacity-0"
-      />
-      {value && clearable && (
-        <button
-          type="button"
-          aria-label="Clear date"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onChange('');
-          }}
-          className="absolute right-1.5 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-ink-2"
-        >
-          <X size={15} />
-        </button>
-      )}
-    </div>
-  );
+  return <DateTimeInput mode="date" value={value} onChange={onChange} min={min} max={max} placeholder={placeholder} clearable={clearable} className={className} aria-label={ariaLabel} />;
+}
+
+/** Time field with the phone's own time picker. Value is HH:mm or ''. */
+export function TimeInput({
+  value,
+  onChange,
+  placeholder = 'Choose time',
+  clearable = false,
+  disabled,
+  className,
+  'aria-label': ariaLabel,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  clearable?: boolean;
+  disabled?: boolean;
+  className?: string;
+  'aria-label'?: string;
+}) {
+  return <DateTimeInput mode="time" value={value} onChange={onChange} placeholder={placeholder} clearable={clearable} disabled={disabled} className={className} aria-label={ariaLabel} />;
 }
 
 export function Segmented<T extends string>({

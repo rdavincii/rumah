@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Check, Moon, Sun } from 'lucide-react';
+import { Check, Moon, NotebookPen, Sun } from 'lucide-react';
 import { Card } from '@/features/me/ui/Card';
 import { cn } from '@/features/me/ui/cn';
 import { useSettings } from '@/lib/me/data';
@@ -40,7 +40,7 @@ export function TodayCheckin({ compact }: { compact?: boolean } = {}) {
         <Link
           to={`/me/journal?checkin=${mode}`}
           className={cn(
-            'press flex min-h-11 items-center gap-2 rounded-xl border px-2.5 text-sm font-medium',
+            'press flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium',
             done ? 'border-accent/30 bg-accent-soft text-accent' : highlight ? 'border-accent/50 text-ink' : 'border-line text-ink',
           )}
         >
@@ -55,11 +55,11 @@ export function TodayCheckin({ compact }: { compact?: boolean } = {}) {
     };
     return (
       <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
-        <div className="min-w-0">
-          <p className="font-semibold text-[15px]">Check-in</p>
-          <p className="text-xs text-ink-2 truncate">{morning && evening ? 'All done today' : isEvening ? 'How did today go?' : 'Set your focus'}</p>
-        </div>
-        <div className="flex flex-col gap-1.5">
+        <p className="font-semibold flex items-center gap-1.5 text-[15px]">
+          <NotebookPen size={16} className="text-accent" aria-hidden /> Check-in
+          <span className="sr-only">{morning && evening ? ', all done today' : ''}</span>
+        </p>
+        <div className="flex flex-col gap-2">
           {row('morning', morning, !morning && !isEvening)}
           {row('evening', evening, !evening && isEvening)}
         </div>

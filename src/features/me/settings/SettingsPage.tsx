@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight, Dumbbell, Sparkles } from 'lucide-react';
 import { Card, Section } from '@/features/me/ui/Card';
-import { Select, TextInput, Toggle } from '@/features/me/ui/Field';
+import { Select, TextInput, TimeField, Toggle } from '@/features/me/ui/Field';
+import { TimeInput } from '@/components/ui';
 import { MeHeader } from '@/features/me/ui/MeHeader';
 import { useSettings } from '@/lib/me/data';
 import { deviceTimeZone } from '@/lib/me/dates';
@@ -68,14 +69,14 @@ export default function SettingsPage() {
           {(Object.keys(REMINDER_LABEL) as ReminderKind[]).map(k => (
             <div key={k} className="space-y-2">
               <Toggle label={REMINDER_LABEL[k]} checked={reminders[k].enabled} onChange={v => void toggleReminder(k, v)} />
-              {reminders[k].enabled && <TextInput aria-label={`${REMINDER_LABEL[k]} time`} type="time" value={reminders[k].time} onChange={e => e.target.value && setReminder(k, { time: e.target.value })} />}
+              {reminders[k].enabled && <TimeInput aria-label={`${REMINDER_LABEL[k]} time`} value={reminders[k].time} onChange={v => setReminder(k, { time: v })} />}
             </div>
           ))}
           <div className="space-y-2 pt-1 border-t border-line">
             <Toggle label="Quiet hours" description="No reminders in this window." checked={reminders.quiet.enabled} onChange={v => update({ reminders: { ...profile.reminders, quiet: { ...reminders.quiet, enabled: v } } })} />
             {reminders.quiet.enabled && <div className="grid grid-cols-2 gap-3">
-              <TextInput label="From" type="time" value={reminders.quiet.start} onChange={e => e.target.value && update({ reminders: { ...profile.reminders, quiet: { ...reminders.quiet, start: e.target.value } } })} />
-              <TextInput label="Until" type="time" value={reminders.quiet.end} onChange={e => e.target.value && update({ reminders: { ...profile.reminders, quiet: { ...reminders.quiet, end: e.target.value } } })} />
+              <TimeField label="From" value={reminders.quiet.start} onChange={v => update({ reminders: { ...profile.reminders, quiet: { ...reminders.quiet, start: v } } })} />
+              <TimeField label="Until" value={reminders.quiet.end} onChange={v => update({ reminders: { ...profile.reminders, quiet: { ...reminders.quiet, end: v } } })} />
             </div>}
           </div>
           {perm === 'denied' && <p className="text-xs text-ink-2">Notifications are blocked for this app in your phone settings. In-app reminders still work.</p>}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
-import { Chip, DateField, Field, Segmented, Select, TextArea, TextInput, Toggle } from '@/features/me/ui/Field';
+import { Chip, DateField, Field, Segmented, Select, TextArea, TextInput, TimeField, Toggle } from '@/features/me/ui/Field';
 import { addPlan, deletePlan, updatePlan, validatePlan, type PlanInput } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { toast } from '@/lib/me/toast';
@@ -68,8 +68,8 @@ export function PlanForm({ open, onClose, plan, defaultDate, defaults }: {
         <Toggle checked={allDay} onChange={v => { setAllDay(v); if (v) { setStart(''); setEnd(''); } }} label="All day" />
         {!allDay && (
           <div className="grid grid-cols-2 gap-3">
-            <TextInput label="Starts (optional)" type="time" value={start} onChange={e => setStart(e.target.value)} />
-            <TextInput label="Ends (optional)" type="time" value={end} onChange={e => setEnd(e.target.value)} disabled={!start} />
+            <TimeField label="Starts (optional)" value={start} onChange={setStart} clearable placeholder="Any time" />
+            <TimeField label="Ends (optional)" value={end} onChange={setEnd} clearable disabled={!start} placeholder="No end" />
           </div>
         )}
         <Field label="Priority">

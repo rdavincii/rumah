@@ -19,7 +19,7 @@ import ProgressPage from '@/features/me/progress/ProgressPage';
 import BadgesPage from '@/features/me/progress/BadgesPage';
 import SearchPage from '@/features/me/search/SearchPage';
 import SettingsPage from '@/features/me/settings/SettingsPage';
-import { TodayCheckin, TodayGame, TodayHabits, TodaySkincare, TodayWater, TodayWorkout } from '@/features/me/today';
+import { TodayCheckin, TodayGame, TodayHabits, TodaySkincareWeek, TodayWater, TodayWorkout } from '@/features/me/today';
 
 export function MeRoutes() {
   return (
@@ -55,7 +55,7 @@ const ME_SECTION_LABELS: Record<MeSection, string> = {
   game: 'Level & quests',
   checkin: 'Check-in and water (side by side)',
   workout: 'Workout',
-  skincare: 'Skincare',
+  skincare: 'Skincare week',
   more: 'More',
 };
 
@@ -99,7 +99,7 @@ function MeHome() {
         </div>
       </Slot>
       <Slot layout={layout} k="workout"><TodayWorkout /></Slot>
-      <Slot layout={layout} k="skincare"><TodaySkincare /></Slot>
+      <Slot layout={layout} k="skincare"><TodaySkincareWeek /></Slot>
 
       <Slot layout={layout} k="more">
         <section className="space-y-2">

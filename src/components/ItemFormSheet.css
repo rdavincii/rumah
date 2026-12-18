@@ -1,0 +1,77 @@
+/* Item form: grouped rows like iOS Settings. Controls sit flush inside rows, no boxes, no accent borders.
+   Unlayered on purpose so it wins over the shared input utilities from ui.tsx. */
+
+.ifs-ctl input:not([type='date']):not([type='file']),
+.ifs-ctl select {
+  height: 44px;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  padding: 0;
+  box-shadow: none;
+  font-size: 16px;
+  color: var(--ink);
+  text-align: right;
+  caret-color: var(--accent);
+}
+.ifs-ctl select {
+  color: var(--ink-2);
+  text-align-last: right;
+  padding-right: 22px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right center;
+  background-size: 16px 16px;
+}
+.ifs-ctl input::placeholder {
+  color: var(--ink-3);
+}
+.ifs-ctl input:focus,
+.ifs-ctl select:focus,
+.ifs-ctl input:focus-visible,
+.ifs-ctl select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+/* ComboSelect's "type a new one" box has a Done button on the right. */
+.ifs-ctl .relative > input:not([type='date']) {
+  padding-right: 60px;
+}
+/* Segmented controls and weekday toggles: a neutral track, the chosen one lifts a step. No accent. */
+.ifs-seg > div,
+.ifs-days {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.ifs-seg [aria-checked='true'],
+.ifs-days [aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.dark .ifs-seg [aria-checked='true'],
+.dark .ifs-days [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  box-shadow: none;
+}
+
+/* "1 loaf has 14 slices": the portion word sits right after the number. */
+.ifs-ctl .ifs-portion select {
+  text-align-last: left;
+  text-align: left;
+  padding-left: 4px;
+}
+.ifs-ctl .ifs-portion input {
+  text-align: left;
+}
+
+/* Hairline between rows, inset from the leading edge like iOS. */
+.ifs-group > .ifs-row + .ifs-row > .ifs-line {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.ifs-row:focus-within {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}

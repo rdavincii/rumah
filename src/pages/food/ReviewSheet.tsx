@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, cx } from '@/components/ui';
+import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, cx } from '@/components/ui';
 import { StoreInput } from '@/components/BuySheet';
 import { PaymentMethodInput } from '@/components/PaymentInput';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
@@ -210,7 +210,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
           <DateInput value={when.date} clearable={false} aria-label="Date" onChange={(v) => setWhen(v, when.time)} />
         </Field>
         <Field label="Time">
-          <Input type="time" value={when.time} onChange={(e) => setWhen(when.date, e.target.value)} />
+          <TimeInput aria-label="Time" value={when.time} onChange={(v) => setWhen(when.date, v)} />
         </Field>
       </div>
 

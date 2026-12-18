@@ -5,6 +5,7 @@ export { TodayGame } from './TodayGame';
 export { TodayWater } from './TodayWater';
 export { TodayWorkout } from './TodayWorkout';
 export { TodaySkincare } from './TodaySkincare';
+export { TodaySkincareWeek } from './TodaySkincareWeek';
 export { TodayCheckin } from './TodayCheckin';
 export { QuickAddAll } from './QuickAddAll';
 export { TodayMeSummary } from './TodayMeSummary';
