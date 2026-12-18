@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ClipboardCheck, Hourglass, Settings as SettingsIcon, Sparkles } from 'lucide-react';
+import { ArrowDown, ClipboardCheck, Hourglass, Sparkles } from 'lucide-react';
 import { Bar, BarChart, Cell, ResponsiveContainer, XAxis } from 'recharts';
 import { useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -10,7 +10,7 @@ import { ItemDetailsList, ItemGrid, ItemSmallGrid } from '@/components/ItemViews
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
 import { ChoreRow } from '@/components/ChoreRow';
-import { Button, Card, Empty, IconButton, SectionTitle } from '@/components/ui';
+import { Button, Card, Empty, SectionTitle } from '@/components/ui';
 import { ArrangeButton, ArrangeSheet } from '@/components/Arrange';
 import { normalizeLayout, TODAY_SECTIONS, useTodayLayout, type TodayKey } from '@/lib/todayLayout';
 import { toggleHidden } from '@/lib/order';
@@ -208,14 +208,8 @@ export function HomePage() {
             {firstName}
           </>
         }
-        actions={
-          <>
-            <ArrangeButton label="Arrange Today" onClick={() => setArranging(true)} />
-            <IconButton label="Settings" onClick={() => navigate('/settings')}>
-              <SettingsIcon size={20} />
-            </IconButton>
-          </>
-        }
+        main
+        sort={<ArrangeButton label="Arrange Today" onClick={() => setArranging(true)} />}
       />
 
       {tables.items.length === 0 && (

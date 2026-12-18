@@ -4,6 +4,25 @@ import tailwindcss from '@tailwindcss/vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
+import { execSync } from 'node:child_process';
+
+/**
+ * App version shown in Settings, updated by every code change:
+ * 1.<number of commits> (<short commit>), plus the build date.
+ */
+function appVersion() {
+  const git = (cmd: string) => {
+    try {
+      return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+      return '';
+    }
+  };
+  const count = git('rev-list --count HEAD');
+  const sha = (process.env.GITHUB_SHA ?? git('rev-parse HEAD')).slice(0, 7);
+  const built = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${count ? `1.${count}` : (process.env.npm_package_version ?? '1.0')}${sha ? ` (${sha})` : ''} · ${built}`;
+}
 
 // `--mode lan` (npm run dev:lan) serves over HTTPS with a self-signed
 // certificate so phones on the same Wi-Fi can use the camera (browsers only
@@ -11,7 +30,7 @@ import { fileURLToPath, URL } from 'node:url';
 export default defineConfig(({ mode }) => ({
   // GitHub Pages serves from /<repo>/; the deploy workflow sets BASE_PATH.
   base: process.env.BASE_PATH ?? '/',
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.1.0') },
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

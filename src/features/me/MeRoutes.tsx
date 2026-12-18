@@ -5,7 +5,7 @@ import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 import { applyOrder, toggleHidden, useListOrder, useSectionLayout } from '@/lib/order';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import { BookLock, ChartLine, ChevronRight, Dumbbell, ListChecks, Medal, Search, Settings, Sparkles } from 'lucide-react';
+import { BookLock, ChartLine, ChevronRight, Dumbbell, ListChecks, Medal, Search, Settings, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Card } from '@/features/me/ui/Card';
 import { MeHeader } from '@/features/me/ui/MeHeader';
 import { useMemberId, useSettings } from '@/lib/me/data';
@@ -82,13 +82,12 @@ function MeHome() {
         title="Me"
         back={null}
         actions={
-          <>
-            <ArrangeButton onClick={() => setArrange(true)} />
-            <Link to="/me/settings" aria-label="Me settings" className="press grid size-10 place-items-center rounded-full text-ink-2 hover:bg-muted">
-              <Settings size={20} aria-hidden />
-            </Link>
-          </>
+          <Link to="/me/settings" aria-label="Me settings" title="Me settings" className="press grid size-10 place-items-center rounded-full text-ink-2 hover:bg-muted">
+            <SlidersHorizontal size={20} aria-hidden />
+          </Link>
         }
+        sort={<ArrangeButton onClick={() => setArrange(true)} />}
+        main
       />
 
       <Slot layout={layout} k="habits"><TodayHabits /></Slot>

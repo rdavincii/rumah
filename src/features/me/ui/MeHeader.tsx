@@ -4,8 +4,8 @@ import { ChevronLeft } from 'lucide-react';
 import { PageHeader } from '@/components/Layout';
 
 /** Rumah page header with a small "back to Me" link above it. */
-export function MeHeader({ title, subtitle, actions, back = '/me', backLabel = 'Me' }: {
-  title: string; subtitle?: string; actions?: ReactNode; back?: string | null; backLabel?: string;
+export function MeHeader({ title, subtitle, actions, sort, main, back = '/me', backLabel = 'Me' }: {
+  title: string; subtitle?: string; actions?: ReactNode; sort?: ReactNode; main?: boolean; back?: string | null; backLabel?: string;
 }) {
   return (
     <div>
@@ -14,7 +14,7 @@ export function MeHeader({ title, subtitle, actions, back = '/me', backLabel = '
           <ChevronLeft size={18} aria-hidden /> {backLabel}
         </Link>
       )}
-      <PageHeader title={title} subtitle={subtitle} actions={actions} />
+      <PageHeader title={title} subtitle={subtitle} actions={actions} sort={sort} main={main} />
     </div>
   );
 }

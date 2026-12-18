@@ -2,7 +2,7 @@
 // Household = purchases + household expenses. Mine = my personal expenses. Both = all of that.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarClock, ChevronRight, CreditCard, Download, List, PiggyBank, Plus, Receipt, ReceiptText, Trash, TrendingUp, Wallet } from 'lucide-react';
+import { CalendarClock, ChevronRight, CreditCard, Download, List, PiggyBank, Receipt, ReceiptText, Trash, TrendingUp, Wallet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -248,17 +248,13 @@ export function SpendingPage() {
       <PageHeader
         title="Money"
         subtitle={monthLabel(selected, true)}
+        main
         actions={
-          <>
-            <ArrangeButton onClick={() => setArrange(true)} />
-            <IconButton label="Download CSV" onClick={exportCSV} disabled={!inMonth.length && !monthIncomeSen}>
-              <Download size={20} />
-            </IconButton>
-            <IconButton label="Add spending, income or a bill" onClick={() => setAddOpen(true)}>
-              <Plus size={22} />
-            </IconButton>
-          </>
+          <IconButton label="Download CSV" onClick={exportCSV} disabled={!inMonth.length && !monthIncomeSen}>
+            <Download size={20} />
+          </IconButton>
         }
+        sort={<ArrangeButton onClick={() => setArrange(true)} />}
       />
 
       <div className="mb-3">

@@ -25,7 +25,7 @@ export function JobTray() {
 
 function JobPill({ job }: { job: Job }) {
   const secs = Math.round(((job.finishedAt ?? Date.now()) - job.startedAt) / 1000);
-  const canReview = job.status === 'done' && !!job.review;
+  const canReview = (job.status === 'done' && !!job.review) || (job.status === 'error' && !!job.fallback);
   return (
     <div className="animate-sheet pointer-events-auto flex min-h-12 items-center gap-2.5 rounded-2xl border border-line bg-surface px-3 py-2 text-sm shadow-lg shadow-black/10">
       {job.status === 'running' && <Loader2 size={18} className="shrink-0 animate-spin text-accent" />}

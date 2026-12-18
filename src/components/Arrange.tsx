@@ -115,7 +115,26 @@ export function ArrangeButton({ onClick, label = 'Arrange sections' }: { onClick
 }
 
 /** "Sort" / "Done" toggle for lists that can be reordered in place. */
-export function SortToggle({ on, onChange, className }: { on: boolean; onChange: (on: boolean) => void; className?: string }) {
+export function SortToggle({ on, onChange, className, icon, disabled }: { on: boolean; onChange: (on: boolean) => void; className?: string; icon?: boolean; disabled?: boolean }) {
+  // Round icon version for page headers (sits where the Arrange button is on other tabs).
+  if (icon)
+    return (
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-label={on ? 'Done sorting' : 'Sort'}
+        title={on ? 'Done' : 'Sort'}
+        disabled={disabled}
+        onClick={() => onChange(!on)}
+        className={cx(
+          'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-35',
+          on ? 'bg-accent text-accent-ink' : 'text-ink-2 hover:bg-muted',
+          className,
+        )}
+      >
+        {on ? <Check size={20} strokeWidth={2.6} /> : <ArrowUpDown size={20} />}
+      </button>
+    );
   return (
     <button
       type="button"

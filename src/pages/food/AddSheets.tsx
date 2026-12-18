@@ -1,6 +1,6 @@
 // Ways to add a meal besides typing: search, barcode and photo (AI).
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { Camera, ImagePlus, Loader2, PencilLine, RotateCcw, Sparkles } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
@@ -143,15 +143,14 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
       startJob<ScanResult>({
         label: 'Reading your photo',
         work: () => scanPhoto(cfg, data, mime, file, foods),
-        doneLabel: (r) => (r.kind === 'receipt' ? 'Receipt ready' : r.kind === 'meal' ? `Meal ready: ${r.review.drafts[0]?.item ?? 'meal'}` : 'No food found in the photo'),
+        doneLabel: (r) => (r.kind === 'receipt' ? 'Receipt ready' : r.kind === 'meal' ? `Meal ready: ${r.review.drafts[0]?.item ?? 'meal'}` : 'No food found. Tap Review to fill it in'),
         // Only used if this sheet was closed while the AI was reading.
         review: (r) => {
           if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed });
-          else if (r.kind === 'meal') {
-            setPendingReview(r.review);
-            if (location.hash.replace(/\/$/, '') !== '#/food') location.hash = '#/food';
-          }
+          else openOnFood(r.kind === 'meal' ? r.review : manualReview(file));
         },
+        // The AI failed: "Review" opens the meal form to fill in by hand, with the photo kept.
+        fallback: () => openOnFood(manualReview(file)),
       }),
     );
   }
@@ -232,10 +231,17 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
             </div>
           )}
           {err && <p role="alert" className="mt-3 text-sm text-warn">{err}</p>}
-          {err && retryable && !busy && last.current && (
-            <Button variant="soft" className="mt-2" onClick={() => last.current && read(last.current)}>
-              <RotateCcw size={16} /> Try again
-            </Button>
+          {err && !busy && last.current && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {retryable && (
+                <Button variant="soft" onClick={() => last.current && read(last.current)}>
+                  <RotateCcw size={16} /> Try again
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => last.current && onReview(manualReview(last.current.file))}>
+                <PencilLine size={16} /> Fill in myself
+              </Button>
+            </div>
           )}
           <button
             type="button"
@@ -254,6 +260,17 @@ type ScanResult =
   | { kind: 'meal'; review: ReviewState }
   | { kind: 'receipt'; parsed: ParsedReceipt }
   | { kind: 'none' };
+
+/** An empty meal to fill in by hand, keeping the photo that was taken (for when the AI can't read it). */
+function manualReview(photo: File): ReviewState {
+  return { drafts: [{ ...blankDraft(Date.now()), photo }], source: 'image', transcript: 'Photo (filled in by hand)' };
+}
+
+/** Show a review on the Food page (used when the photo sheet was closed while the AI was reading). */
+function openOnFood(r: ReviewState) {
+  setPendingReview(r);
+  if (location.hash.replace(/\/$/, '') !== '#/food') location.hash = '#/food';
+}
 
 /** One AI call decides meal vs receipt; a receipt then gets the full receipt reader. */
 async function scanPhoto(cfg: RemoteConfig, data: string, mime: string, file: Blob, myFoods: FoodRef[]): Promise<ScanResult> {

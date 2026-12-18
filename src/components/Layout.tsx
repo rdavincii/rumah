@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, Receipt, ScanBarcode, Search, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, Receipt, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
   TrendingUp,
   CalendarClock,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { Avatar, Sheet, cx } from './ui';
+import { Avatar, IconButton, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
 import { FoodFab } from './FoodFab';
@@ -345,39 +345,75 @@ export function HomeTabs() {
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+/**
+ * Large page title with buttons on the right.
+ *
+ * Tab pages pass `main`: their right side is always, in this order,
+ * [page extras] [sort] [settings] [profile], so the last three never move between tabs.
+ */
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  sort,
+  main,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  sort?: ReactNode;
+  main?: boolean;
+}) {
+  const navigate = useNavigate();
   return (
     <header className="mb-4 flex items-start justify-between gap-3 pt-3">
       <div className="min-w-0">
         <h1 className="text-[34px] font-bold leading-[1.1] tracking-[-0.02em]">{title}</h1>
         {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-0.5">
         <SyncIndicator />
         {actions}
-        <MemberSwitch />
+        {main ? (
+          <>
+            {sort ?? <span aria-hidden className="w-10" />}
+            <IconButton label="Settings" onClick={() => navigate('/settings')}>
+              <Settings size={20} />
+            </IconButton>
+            <MemberSwitch always />
+          </>
+        ) : (
+          <>
+            {sort}
+            <MemberSwitch />
+          </>
+        )}
       </div>
     </header>
   );
 }
 
-/** "Who's using?" Shows the current person; tap to switch on a shared phone. */
-export function MemberSwitch() {
+/**
+ * Profile button: the current person. Tap to switch person on a shared phone.
+ * `always`: show it even with one person (tab pages keep the same buttons everywhere).
+ */
+export function MemberSwitch({ always }: { always?: boolean }) {
   const { tables } = useApp();
   const me = useMe();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  if (tables.members.length < 2 || !me) return null;
+  if (!always && (tables.members.length < 2 || !me)) return null;
   return (
     <>
       <button
         type="button"
-        aria-label={`Using as ${me.name}. Switch person`}
+        aria-label={me ? `Profile: ${me.name}` : 'Profile'}
         onClick={() => setOpen(true)}
-        className="ml-0.5 rounded-full p-1 transition active:scale-95"
+        className="ml-0.5 grid size-10 place-items-center rounded-full transition active:scale-95"
       >
-        <Avatar member={me} size={32} />
+        {me ? <Avatar member={me} size={32} /> : <User size={20} className="text-ink-2" />}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Who's using Rumah?">
+      <Sheet open={open} onClose={() => setOpen(false)} title={tables.members.length > 1 ? "Who's using Rumah?" : 'Profile'}>
         <p className="-mt-1 mb-3 text-sm text-ink-3">Food, habits, journal and personal spending are saved for this person.</p>
         <div className="space-y-1.5 pb-2">
           {tables.members.map((m) => (
@@ -387,18 +423,28 @@ export function MemberSwitch() {
               onClick={() => {
                 appStore.setConfig({ memberId: m.id });
                 setOpen(false);
-                if (m.id !== me.id) toast(`Now using as ${m.name}`);
+                if (m.id !== me?.id) toast(`Now using as ${m.name}`);
               }}
               className={cx(
                 'flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition',
-                m.id === me.id ? 'border-accent bg-accent-soft' : 'border-line bg-surface',
+                m.id === me?.id ? 'border-accent bg-accent-soft' : 'border-line bg-surface',
               )}
             >
               <Avatar member={m} size={36} />
               <span className="flex-1 font-medium">{m.name}</span>
-              {m.id === me.id && <Check size={18} className="text-accent" />}
+              {m.id === me?.id && <Check size={18} className="text-accent" />}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              navigate('/settings');
+            }}
+            className="flex w-full items-center justify-center rounded-2xl px-3 py-2.5 text-[15px] font-medium text-accent"
+          >
+            Manage people in Settings
+          </button>
         </div>
       </Sheet>
     </>

@@ -124,7 +124,8 @@ export function ShoppingPage() {
       <PageHeader
         title="Shopping"
         subtitle={rows.length ? `${rows.length} item${rows.length === 1 ? '' : 's'}${estimate > 0 ? ` · about ${rm(estimate)}` : ''}` : undefined}
-        actions={rows.length > 1 ? <SortToggle on={sorting} onChange={setSorting} /> : undefined}
+        main
+        sort={<SortToggle icon on={sorting} onChange={setSorting} disabled={rows.length < 2 && !sorting} />}
       />
       <HomeTabs />
       {sorting && rows.length > 1 ? (

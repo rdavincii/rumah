@@ -159,14 +159,13 @@ export function ChoresPage() {
       <PageHeader
         title="To-do"
         subtitle={dueToday === 0 ? 'Nothing due today' : `${dueToday} due today`}
+        main
         actions={
-          <>
-            {view !== 'history' && <SortToggle on={sorting} onChange={setSorting} />}
-            <IconButton label="Add to-do" onClick={() => setAdding('menu')} className="bg-accent text-accent-ink hover:bg-accent">
-              <Plus size={20} />
-            </IconButton>
-          </>
+          <IconButton label="Add to-do" onClick={() => setAdding('menu')}>
+            <Plus size={22} />
+          </IconButton>
         }
+        sort={<SortToggle icon on={sorting} onChange={setSorting} disabled={view === 'history'} />}
       />
       <HomeTabs />
       {sorting && view !== 'history' ? (

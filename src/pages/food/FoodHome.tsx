@@ -1,7 +1,7 @@
 // Food home: today's calories, meals by type, quick log (type / voice), add by search, barcode or photo.
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, Camera, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, ScanBarcode, Search, SendHorizontal, Settings2, UtensilsCrossed } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, ScanBarcode, Search, SendHorizontal, SlidersHorizontal, UtensilsCrossed } from 'lucide-react';
 import { PageHeader } from '@/components/Layout';
 import { Badge, Button, Card, Chip, Empty, IconButton, ProgressBar, SectionTitle, cx } from '@/components/ui';
 import { MEAL_TYPES } from '@/lib/food/model';
@@ -132,20 +132,18 @@ export function FoodHome() {
       <PageHeader
         title="Food"
         subtitle={me?.name ? `${me.name}'s meals` : undefined}
+        main
         actions={
           <>
-            <IconButton label="Scan a meal or receipt" onClick={() => setAdder('photo')}>
-              <Camera size={20} />
-            </IconButton>
             <IconButton label="Recipes and my foods" onClick={() => nav('/food/library')}>
               <BookOpen size={20} />
             </IconButton>
-            <ArrangeButton onClick={() => setArrange(true)} />
             <IconButton label="Food settings" onClick={() => nav('/food/settings')}>
-              <Settings2 size={20} />
+              <SlidersHorizontal size={20} />
             </IconButton>
           </>
         }
+        sort={<ArrangeButton onClick={() => setArrange(true)} />}
       />
 
       {/* Day navigation */}
@@ -240,15 +238,13 @@ export function FoodHome() {
         <p className="mt-2 text-xs text-ink-3">
           Type, or hold the mic and say what you ate or bought, in English or Malay. Prices become spends.
         </p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
+        {/* Photo scan lives on the round camera button, so it isn't repeated here. */}
+        <div className="mt-3 grid grid-cols-2 gap-2">
           <Button variant="soft" onClick={() => setAdder('search')}>
             <Search size={16} /> Search
           </Button>
           <Button variant="soft" onClick={() => setAdder('barcode')}>
             <ScanBarcode size={16} /> Barcode
-          </Button>
-          <Button variant="soft" onClick={() => setAdder('photo')}>
-            <Camera size={16} /> Scan
           </Button>
         </div>
         {favourites.length > 0 && (

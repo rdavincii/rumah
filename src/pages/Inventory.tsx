@@ -98,14 +98,13 @@ export function InventoryPage() {
       <PageHeader
         title="Inventory"
         subtitle={`${forecasts.length} item${forecasts.length === 1 ? '' : 's'} tracked`}
+        main
         actions={
-          <>
-            <ArrangeButton label="Sort groups" onClick={() => setSortGroups(true)} />
-            <IconButton label="Add item" onClick={() => openItemForm()} className="bg-accent text-accent-ink hover:bg-accent">
-              <Plus size={20} />
-            </IconButton>
-          </>
+          <IconButton label="Add item" onClick={() => openItemForm()}>
+            <Plus size={22} />
+          </IconButton>
         }
+        sort={<ArrangeButton label="Sort groups" onClick={() => setSortGroups(true)} />}
       />
       <HomeTabs />
       {sortGroups && (
