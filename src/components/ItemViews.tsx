@@ -2,7 +2,7 @@ import { useMemo, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
 import { categoryInfo } from '@/lib/categories';
-import { stockLabel } from '@/lib/format';
+import { fmtQty, stockLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import type { Item, Purchase } from '@/lib/types';
 import { ItemThumb, RowQuickButtons, StatusBadge } from './ItemCard';
@@ -40,9 +40,9 @@ function onActivate(fn: () => void) {
 }
 
 /** Square photo filling its box, or the category icon on a tinted background. */
-function TilePhoto({ item }: { item: Item }) {
+function TilePhoto({ item, iconSize = 40 }: { item: Item; iconSize?: number }) {
   const pending = usePendingPhoto(item.id);
-  const src = pending ?? photoUrl(item.imageUrl, 400);
+  const src = pending ?? photoUrl(item.imageUrl, iconSize < 40 ? 240 : 400);
   const cat = categoryInfo(item.category);
   if (src) {
     return (
@@ -62,7 +62,7 @@ function TilePhoto({ item }: { item: Item }) {
       className="flex aspect-square w-full items-center justify-center bg-muted"
       style={{ backgroundColor: `color-mix(in srgb, ${cat.color} 16%, var(--muted))`, color: cat.color }}
     >
-      <Icon size={40} strokeWidth={1.5} />
+      <Icon size={iconSize} strokeWidth={1.5} />
     </span>
   );
 }
@@ -104,6 +104,42 @@ export function ItemGrid({ items, className }: { items: ItemWithForecast[]; clas
     <div className={cx('grid grid-cols-2 gap-2.5 sm:grid-cols-3', className)}>
       {items.map((x) => (
         <ItemTile key={x.item.id} {...x} />
+      ))}
+    </div>
+  );
+}
+
+/** Small tile: square photo and name only, with a tiny stock badge. Tap opens the item. */
+function SmallTile({ item, f }: ItemWithForecast) {
+  const open = useOpenItem();
+  const tone = f.status === 'out' ? 'bg-danger-soft text-danger' : f.status === 'low' ? 'bg-warn-soft text-warn' : 'bg-surface/85 text-ink backdrop-blur';
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`${item.name}, ${stockLabel(item)}`}
+      className="relative min-w-0 cursor-pointer overflow-hidden rounded-xl bg-surface ring-1 ring-black/[0.04] transition-transform active:scale-[0.97] dark:ring-white/[0.06]"
+      onClick={() => open(item.id)}
+      onKeyDown={onActivate(() => open(item.id))}
+    >
+      <TilePhoto item={item} iconSize={28} />
+      <span
+        aria-hidden="true"
+        className={cx('absolute right-1 top-1 min-w-[20px] rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums shadow-sm', tone)}
+      >
+        {fmtQty(item.qty)}
+      </span>
+      <p className="truncate px-2 py-1.5 text-[13px] font-medium leading-tight">{item.name}</p>
+    </div>
+  );
+}
+
+/** Small photo tiles: 3 columns on a phone, 4 from 640px. */
+export function ItemSmallGrid({ items, className }: { items: ItemWithForecast[]; className?: string }) {
+  return (
+    <div className={cx('grid grid-cols-3 gap-2 sm:grid-cols-4', className)}>
+      {items.map((x) => (
+        <SmallTile key={x.item.id} {...x} />
       ))}
     </div>
   );

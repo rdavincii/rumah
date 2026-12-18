@@ -169,8 +169,14 @@ export async function scanFoodPhoto(cfg: RemoteConfig, base64: string, mimeType 
   const res = await api.ai<unknown>(cfg, {
     prompt:
       'Look at this photo. kind = "receipt" if it is a printed shop receipt or bill listing several items, "meal" if it shows food or drink to be eaten, otherwise "none". ' +
-      'For a meal: mealName = one short name for the whole plate as a Malaysian would say it (e.g. "Nasi lemak with fried chicken"); ' +
-      'items = each distinct food or drink on it (e.g. rice, sambal, egg, chicken, teh tarik) with servings eaten and the kcal, proteinG, carbsG and fatG for that amount, realistic for Malaysian portions. ' +
+      'For a meal, treat everything in the photo as ONE meal. mealName = one short name for the whole meal as a Malaysian would say it (e.g. "Nasi lemak ayam goreng with teh tarik", "Roti canai x2 with dhal"). ' +
+      'items = each distinct food or drink as its own line (e.g. "Nasi lemak rice with sambal", "Fried chicken drumstick", "Hard-boiled egg", "Teh tarik"); servings = how many of that item (pieces, plates, glasses; fractions are fine); ' +
+      'kcal, proteinG, carbsG and fatG = totals for the WHOLE amount shown, not per 100 g. ' +
+      'Know Malaysian, mamak and hawker food: nasi lemak, nasi kandar, nasi campur / economy rice (estimate each dish on the plate), nasi goreng, roti canai, roti telur, thosai, murtabak, mee goreng mamak, maggi goreng, char kuey teow, laksa, mee rebus, satay, ' +
+      'kuih (karipap, kuih lapis, onde-onde, seri muka, pisang goreng), teh tarik, kopi O, Milo ais, sirap bandung. ' +
+      'Judge portions from the plate (a standard plate is about 25 cm), bowl, cutlery and hands; a plate of rice is usually 200 to 300 g cooked. Count frying oil, santan (coconut milk), sambal and gravy; ' +
+      'assume teh tarik, kopi and Milo are sweetened with condensed milk or sugar unless they look plain. Keep kcal consistent with the macros (4 kcal per g of protein and carbs, 9 per g of fat). ' +
+      'If unsure about an item, give your best realistic estimate rather than leaving it out. ' +
       'priceRM only if a price is clearly visible in the photo (menu, tag, bill), else omit; merchant only if a shop name is visible. For a receipt or none, items can be empty.',
     schema: SCAN_SCHEMA,
     image: base64,

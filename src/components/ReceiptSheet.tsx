@@ -76,7 +76,8 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
     setError(null);
     setRetryable(false);
     try {
-      read(await prepareImage(file));
+      // Receipts are long and narrow: a little more resolution keeps small print readable (still capped at ~400 KB).
+      read(await prepareImage(file, 1400, 0.75));
     } catch (e) {
       setError((e as Error).message || 'Could not read the photo.');
     }

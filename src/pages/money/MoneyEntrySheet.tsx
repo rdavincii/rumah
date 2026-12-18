@@ -20,8 +20,7 @@ import {
 import { useApp } from '@/app/state';
 import { useKnownStores } from '@/components/BuySheet';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Button, Sheet, cx } from '@/components/ui';
-import { WheelDatePicker } from '@/components/WheelDatePicker';
+import { Button, Sheet, cx, openNativePicker } from '@/components/ui';
 import { formatRM, senToInput } from '@/lib/food/money';
 import { deleteExpenseOps } from '@/lib/food/ops';
 import { dayKey, fromFormFields, toFormFields } from '@/lib/food/time';
@@ -111,7 +110,6 @@ export function MoneyEntrySheet({
   const [merchant, setMerchant] = useState(expense?.merchant ?? '');
   const [scope, setScope] = useState<SpendScope>(init.scope ?? 'personal');
   const [picker, setPicker] = useState(false);
-  const [datePicker, setDatePicker] = useState(false);
   const [locating, setLocating] = useState(false);
   const [asking, setAsking] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -375,9 +373,24 @@ export function MoneyEntrySheet({
       <div className="divide-y divide-line rounded-2xl bg-muted">
         <div className={rowCls}>
           <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-          <button type="button" onClick={() => setDatePicker(true)} className="h-11 min-w-0 flex-1 text-left text-base text-ink" aria-label={`Date, ${dayLabel(date, today)}`}>
-            {dayLabel(date, today)}
-          </button>
+          <div className="relative h-11 min-w-0 flex-1">
+            <span className="pointer-events-none flex h-11 items-center text-base text-ink" aria-hidden="true">
+              {dayLabel(date, today)}
+            </span>
+            <input
+              type="date"
+              value={date}
+              max={today}
+              required
+              aria-label={`Date, ${dayLabel(date, today)}`}
+              onClick={openNativePicker}
+              onChange={(e) => {
+                const iso = e.target.value;
+                if (iso) setDate(iso > today ? today : iso);
+              }}
+              className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+            />
+          </div>
           <button type="button" onClick={() => setDate((d) => stepDay(d, -1, today))} aria-label="Previous day" className={roundBtn}>
             <ChevronLeft size={18} />
           </button>
@@ -495,18 +508,6 @@ export function MoneyEntrySheet({
           if (from.toLowerCase() === category.toLowerCase()) setCategory(to);
         }}
         onClose={() => setPicker(false)}
-      />
-      <WheelDatePicker
-        open={datePicker}
-        value={date}
-        max={today}
-        title="Date"
-        clearable={false}
-        onClose={() => setDatePicker(false)}
-        onDone={(iso) => {
-          if (iso) setDate(iso > today ? today : iso);
-          setDatePicker(false);
-        }}
       />
     </Sheet>
   );

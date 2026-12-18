@@ -124,9 +124,11 @@ function doPost(e) {
         return json_({
           ok: true,
           sheetName: SpreadsheetApp.getActive().getName(),
-          // hasGemini = "AI scanning is available" (Gemini and/or the free Groq backup).
-          hasGemini: !!(prop_('GEMINI_API_KEY') || prop_('GROQ_API_KEY')),
+          // hasGemini = "AI scanning is available" (Gemini / Gemma and/or a free backup).
+          hasGemini: !!(prop_('GEMINI_API_KEY') || prop_('GITHUB_MODELS_TOKEN') || prop_('GROQ_API_KEY')),
           hasGeminiKey: !!prop_('GEMINI_API_KEY'),
+          hasGemma: !!prop_('GEMINI_API_KEY'),
+          hasGithub: !!prop_('GITHUB_MODELS_TOKEN'),
           hasGroq: !!prop_('GROQ_API_KEY'),
         });
       case 'pull':
@@ -524,119 +526,276 @@ function thinkingFor_(model, level) {
   return modelVersion_(model) >= 3 ? { thinkingLevel: level } : { thinkingBudget: 0 };
 }
 
+/** Total time one AI request may use: inside the app's timeout and Apps Script's limits. */
+var AI_BUDGET_MS = 50000;
+var GOOGLE_AI_URL = 'https://generativelanguage.googleapis.com/v1beta';
+
+function elapsed_(req) {
+  return Date.now() - req.started;
+}
+
 /**
- * Calls the AI with an optional image + prompt and returns the parsed JSON reply.
- * `level` is the Gemini thinking level ('minimal' for quick reads, 'low' for receipts).
+ * Calls the AI with an optional image + prompt and returns JSON shaped like `schema`.
+ * `level` is the Gemini thinking level ('minimal' for quick reads, 'low' for receipts and meals).
  *
- * Resilient and free: Gemini Flash models are tried first. If a model is
- * overloaded (503), rate limited (429), erroring (500/504) or retired (404),
- * the free Groq fallback (GROQ_API_KEY) is tried straight away, then the next
- * Gemini model. Busy models are skipped for 10 minutes so later requests go
- * straight to one that works.
+ * Free and resilient. Tried in this order until one answers:
+ *   1. Gemini Flash (GEMINI_API_KEY), with a response schema.
+ *   2. Gemma on the same key (much larger free daily quota; JSON is asked for in the prompt).
+ *   3. GitHub Models (GITHUB_MODELS_TOKEN), e.g. openai/gpt-4.1-mini.
+ *   4. Groq (GROQ_API_KEY). Photos go in two steps: a vision model says what is in the photo,
+ *      then a strong text model writes the answer (better foods and calories).
+ * Busy models are skipped for a few minutes, and slower fallbacks are skipped when time is short,
+ * so the whole request stays under about 50 s.
  */
 function gemini_(prompt, imageBase64, mimeType, schema, level) {
   var key = prop_('GEMINI_API_KEY');
+  var ghToken = prop_('GITHUB_MODELS_TOKEN');
   var groqKey = prop_('GROQ_API_KEY');
-  if (!key && !groqKey) throw new Error('No AI key yet. Add GEMINI_API_KEY or GROQ_API_KEY in Script Properties.');
-  if (!key) return groq_(prompt, imageBase64, mimeType, schema);
+  if (!key && !ghToken && !groqKey) {
+    throw new Error('No AI key yet. Add GEMINI_API_KEY (or a free GITHUB_MODELS_TOKEN / GROQ_API_KEY) in Script Properties.');
+  }
+  var req = {
+    prompt: prompt,
+    image: imageBase64 || null,
+    mime: mimeType || 'image/jpeg',
+    schema: schema,
+    level: level || 'low',
+    started: Date.now(),
+  };
+  // `before`: only start this provider if less than this much time has been used (0 = always).
+  var steps = [
+    { name: 'Gemini', on: !!key, before: 0, run: function () { return geminiFlash_(key, req, !!(ghToken || groqKey)); } },
+    { name: 'Gemma', on: !!key, before: 28000, run: function () { return gemma_(key, req); } },
+    { name: 'GitHub Models', on: !!ghToken, before: 36000, run: function () { return githubModels_(ghToken, req); } },
+    { name: 'Groq', on: !!groqKey, before: 44000, run: function () { return groqReq_(groqKey, req); } },
+  ];
+  var errors = [];
+  for (var i = 0; i < steps.length; i++) {
+    var s = steps[i];
+    if (!s.on) continue;
+    if (s.before && elapsed_(req) > s.before) {
+      errors.push(s.name + ': skipped, out of time');
+      continue;
+    }
+    try {
+      return s.run();
+    } catch (e) {
+      errors.push(String((e && e.message) || e).slice(0, 240));
+    }
+  }
+  var tip = groqKey ? '' : ' Tip: add a free GROQ_API_KEY (or GITHUB_MODELS_TOKEN) in Script Properties as a backup.';
+  throw new Error('The AI is busy right now. Please try again in a minute.' + tip + ' (' + errors.join(' | ') + ')');
+}
 
+/** One generateContent call on the Gemini API (Gemini or Gemma). Never throws; returns { code, text }. */
+function googleGenerate_(key, model, req, gen, text) {
+  var parts = (req.image ? [{ inline_data: { mime_type: req.mime, data: req.image } }] : []).concat([{ text: text || req.prompt }]);
+  try {
+    var res = UrlFetchApp.fetch(GOOGLE_AI_URL + '/models/' + encodeURIComponent(model) + ':generateContent', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': key },
+      payload: JSON.stringify({ contents: [{ parts: parts }], generationConfig: gen }),
+      muteHttpExceptions: true,
+    });
+    return { code: res.getResponseCode(), text: res.getContentText() };
+  } catch (e) {
+    // Network error or Apps Script fetch timeout: treat like a busy model.
+    return { code: 504, text: String((e && e.message) || e) };
+  }
+}
+
+/** The answer text of a generateContent reply (skipping thought-summary parts). */
+function googleText_(body) {
+  try {
+    var data = JSON.parse(body);
+    var parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    var part = parts.filter(function (p) { return p.text && !p.thought; }).pop();
+    return part ? part.text : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function isBusyCode_(code) {
+  return code === 429 || code === 500 || code === 502 || code === 503 || code === 504;
+}
+
+function isGoneReply_(code, text) {
+  return code === 404 || (code === 400 && /not found|deprecat|retired|no longer|decommission|not supported for generateContent/i.test(text));
+}
+
+/** Gemini Flash with a response schema. Tries at most 2 models, quickly. */
+function geminiFlash_(key, req, hasBackup) {
   var cache = CacheService.getScriptCache();
   var all = modelCandidates_(key);
-  var fresh = all.filter(function (m) { return !cache.get('gemini_busy_' + m); });
-  var candidates = (fresh.length ? fresh : all).slice(0, 4);
-  var started = Date.now();
-  var lastError = '';
-  var groqTried = false;
-  var groqResult = null;
-
-  var tryGroq = function () {
-    if (!groqKey || groqTried) return false;
-    groqTried = true;
-    try {
-      groqResult = groq_(prompt, imageBase64, mimeType, schema);
-      return true;
-    } catch (e) {
-      lastError = String((e && e.message) || e);
-      return false;
+  var fresh = req.ignoreBusy ? all : all.filter(function (m) { return !cache.get('gemini_busy_' + m); });
+  // Every Flash model was busy a moment ago: let the backups answer straight away.
+  var list = fresh.length ? fresh.slice(0, 2) : hasBackup ? [] : all.slice(0, 2);
+  if (!list.length) throw new Error('Gemini: all Flash models were busy a moment ago.');
+  var lastError = 'Gemini: no model available';
+  for (var i = 0; i < list.length; i++) {
+    if (i > 0 && elapsed_(req) > 15000) break; // leave time for the backups
+    var model = list[i];
+    var gen = { temperature: 0.1, responseMimeType: 'application/json', responseSchema: req.schema, thinkingConfig: thinkingFor_(model, req.level) };
+    var r = googleGenerate_(key, model, req, gen);
+    if (r.code === 400 && /thinking/i.test(r.text)) {
+      delete gen.thinkingConfig; // this model doesn't accept the setting; use its default
+      r = googleGenerate_(key, model, req, gen);
     }
-  };
-
-  // Every Gemini model was busy a moment ago: go straight to Groq.
-  if (!fresh.length && tryGroq()) return groqResult;
-
-  var call = function (m, withThinking) {
-    var gen = { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema };
-    if (withThinking) gen.thinkingConfig = thinkingFor_(m, level || 'low');
-    try {
-      return UrlFetchApp.fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
-        {
-          method: 'post',
-          contentType: 'application/json',
-          headers: { 'x-goog-api-key': key },
-          payload: JSON.stringify({
-            contents: [{ parts: (imageBase64 ? [{ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } }] : []).concat([{ text: prompt }]) }],
-            generationConfig: gen,
-          }),
-          muteHttpExceptions: true,
-        },
-      );
-    } catch (e) {
-      // Network error or Apps Script fetch timeout: treat like a busy model.
-      return { getResponseCode: function () { return 504; }, getContentText: function () { return String((e && e.message) || e); } };
-    }
-  };
-
-  for (var i = 0; i < candidates.length; i++) {
-    if (i > 0 && Date.now() - started > 45000) break; // stay well inside the app's time limit
-    var model = candidates[i];
-    var res = call(model, true);
-    var code = res.getResponseCode();
-    var text = res.getContentText();
-    if (code === 400 && /thinking/i.test(text)) {
-      res = call(model, false); // this model doesn't accept the setting; use its default
-      code = res.getResponseCode();
-      text = res.getContentText();
-    }
-    if (code === 200) {
-      var parsed = null;
-      try {
-        var data = JSON.parse(text);
-        var parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-        // Skip any thought-summary parts; the answer is the last text part.
-        var part = parts.filter(function (p) { return p.text && !p.thought; }).pop();
-        if (part && part.text) parsed = JSON.parse(part.text);
-      } catch (e) { parsed = null; }
-      if (parsed) {
+    if (r.code === 200) {
+      var parsed = parseLoose_(googleText_(r.text));
+      if (parsed && typeof parsed === 'object') {
         cache.put('gemini_last_model', model, 21600);
         cache.put('ai_last_model', model, 21600);
         return parsed;
       }
       lastError = 'Gemini returned no readable result (' + model + ').';
-      if (tryGroq()) return groqResult;
       continue;
     }
-    lastError = 'Gemini error ' + code + ' (' + model + '): ' + text.slice(0, 200);
-    var busy = code === 429 || code === 500 || code === 503 || code === 504;
-    var gone = code === 404 || (code === 400 && /not found|deprecat|retired|no longer|not supported/i.test(text));
-    if (busy) cache.put('gemini_busy_' + model, '1', 600);
-    else if (gone) cache.remove('gemini_models');
-    else {
-      // e.g. bad key or a photo Gemini refused: Groq may still manage.
-      if (tryGroq()) return groqResult;
-      throw new Error(lastError);
-    }
-    if (busy && tryGroq()) return groqResult;
+    lastError = 'Gemini error ' + r.code + ' (' + model + '): ' + r.text.slice(0, 200);
+    if (isBusyCode_(r.code)) cache.put('gemini_busy_' + model, '1', 600);
+    else if (isGoneReply_(r.code, r.text)) cache.remove('gemini_models');
+    else break; // e.g. bad key or a photo it refused: let the next provider try
   }
-  if (tryGroq()) return groqResult;
-  throw new Error('The AI is busy right now. Please try again in a minute.' +
-    (groqKey ? '' : ' Tip: add a free GROQ_API_KEY in Script Properties as a backup.') + ' (' + lastError + ')');
+  throw new Error(lastError);
+}
+
+// ---------------------------------------------------------------- Gemma (same free key)
+
+var GEMMA_DEFAULTS = ['gemma-3-27b-it', 'gemma-3-12b-it'];
+
+/**
+ * Gemma models on the Gemini API key, best first (newest version, then largest). For photos only
+ * vision-capable ones (Gemma 3n and 1B are text-only). The list is cached for 6 hours.
+ */
+function gemmaModels_(key, vision) {
+  var cache = CacheService.getScriptCache();
+  var list = null;
+  try { list = JSON.parse(cache.get('gemma_models') || 'null'); } catch (e) {}
+  if (!list) {
+    list = [];
+    try {
+      var res = UrlFetchApp.fetch(GOOGLE_AI_URL + '/models?pageSize=200', { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
+      if (res.getResponseCode() === 200) {
+        list = (JSON.parse(res.getContentText()).models || [])
+          .map(function (m) { return { id: String(m.name).replace('models/', ''), methods: m.supportedGenerationMethods || [] }; })
+          .filter(function (m) { return /^gemma-/.test(m.id) && /-it\b/.test(m.id) && m.methods.indexOf('generateContent') >= 0; })
+          .map(function (m) {
+            var v = parseFloat((m.id.match(/^gemma-(\d+(?:\.\d+)?)/) || [])[1]) || 0;
+            var size = parseFloat((m.id.replace(/^gemma-[\d.]+n?/, '').match(/(\d+(?:\.\d+)?)b/) || [])[1]) || 0;
+            var textOnly = /^gemma-[\d.]+n-/.test(m.id) || /-1b-/.test(m.id);
+            return { id: m.id, score: v * 1000 + size, vision: !textOnly };
+          })
+          .sort(function (a, b) { return b.score - a.score; });
+        if (list.length) cache.put('gemma_models', JSON.stringify(list), 21600);
+      }
+    } catch (e) {}
+  }
+  var ids = list.filter(function (m) { return !vision || m.vision; }).map(function (m) { return m.id; });
+  return ids.length ? ids : GEMMA_DEFAULTS.slice();
+}
+
+/** Gemma: no schema / system / thinking settings, so JSON is asked for in the prompt and parsed leniently. */
+function gemma_(key, req) {
+  var cache = CacheService.getScriptCache();
+  var all = gemmaModels_(key, !!req.image);
+  var fresh = req.ignoreBusy ? all : all.filter(function (m) { return !cache.get('gemini_busy_' + m); });
+  if (!fresh.length) throw new Error('Gemma: busy a moment ago.');
+  var text = req.prompt + jsonInstruction_(req.schema);
+  var lastError = 'Gemma: no model available';
+  var list = fresh.slice(0, 2);
+  for (var i = 0; i < list.length; i++) {
+    if (i > 0 && elapsed_(req) > 24000) break;
+    var model = list[i];
+    var r = googleGenerate_(key, model, req, { temperature: 0.1, maxOutputTokens: 4096 }, text);
+    if (r.code === 200) {
+      var obj = parseLoose_(googleText_(r.text));
+      if (obj && typeof obj === 'object') {
+        cache.put('ai_last_model', model, 21600);
+        return coerceToSchema_(unwrapForSchema_(obj, req.schema), req.schema);
+      }
+      lastError = 'Gemma returned no readable JSON (' + model + ').';
+      continue;
+    }
+    lastError = 'Gemma error ' + r.code + ' (' + model + '): ' + r.text.slice(0, 200);
+    if (isBusyCode_(r.code)) cache.put('gemini_busy_' + model, '1', 600);
+    else if (isGoneReply_(r.code, r.text)) cache.remove('gemma_models');
+    else break;
+  }
+  throw new Error(lastError);
+}
+
+// ---------------------------------------------------------------- GitHub Models (free backup AI)
+
+var GITHUB_MODELS_URL = 'https://models.github.ai/inference/chat/completions';
+
+/** GitHub Models (OpenAI format). Needs GITHUB_MODELS_TOKEN: a fine-grained PAT with Models: read. */
+function githubModels_(token, req) {
+  var cache = CacheService.getScriptCache();
+  var models = [];
+  [prop_('GITHUB_MODEL'), 'openai/gpt-4.1-mini', 'openai/gpt-4o-mini'].forEach(function (m) {
+    if (m && models.indexOf(m) < 0) models.push(m);
+  });
+  var fresh = req.ignoreBusy ? models : models.filter(function (m) { return !cache.get('gh_busy_' + m); });
+  if (!fresh.length) throw new Error('GitHub Models: rate limited a moment ago.');
+  var text = req.prompt + jsonInstruction_(req.schema);
+  var content = req.image
+    ? [{ type: 'text', text: text }, { type: 'image_url', image_url: { url: 'data:' + req.mime + ';base64,' + req.image } }]
+    : text;
+  var lastError = 'GitHub Models: no model available';
+  var list = fresh.slice(0, 2);
+  for (var i = 0; i < list.length; i++) {
+    if (i > 0 && elapsed_(req) > 40000) break;
+    var m = list[i];
+    var res;
+    try {
+      res = UrlFetchApp.fetch(GITHUB_MODELS_URL, {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        payload: JSON.stringify({
+          model: m,
+          temperature: 0.1,
+          max_tokens: 2048,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: 'You are a careful assistant that replies with one JSON object only.' },
+            { role: 'user', content: content },
+          ],
+        }),
+        muteHttpExceptions: true,
+      });
+    } catch (e) {
+      lastError = 'GitHub Models (' + m + '): ' + String((e && e.message) || e);
+      continue;
+    }
+    var code = res.getResponseCode();
+    var body = res.getContentText();
+    if (code === 200) {
+      var obj = null;
+      try { obj = parseLoose_(JSON.parse(body).choices[0].message.content || ''); } catch (e) { obj = null; }
+      if (obj && typeof obj === 'object') {
+        cache.put('ai_last_model', 'github:' + m, 21600);
+        return coerceToSchema_(unwrapForSchema_(obj, req.schema), req.schema);
+      }
+      lastError = 'GitHub Models (' + m + ') returned unreadable JSON';
+      continue;
+    }
+    lastError = 'GitHub Models error ' + code + ' (' + m + '): ' + body.slice(0, 200);
+    if (code === 401) {
+      throw new Error('GitHub Models token was rejected (401). Check GITHUB_MODELS_TOKEN: a fine-grained token with Models: read.');
+    }
+    if (code === 429) cache.put('gh_busy_' + m, '1', 600);
+    else if (code >= 500) cache.put('gh_busy_' + m, '1', 300);
+  }
+  throw new Error(lastError);
 }
 
 // ---------------------------------------------------------------- Groq (free backup AI)
 
 var GROQ_URL = 'https://api.groq.com/openai/v1';
-var GROQ_VISION_DEFAULTS = ['meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct'];
+var GROQ_VISION_DEFAULTS = ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'];
 var GROQ_TEXT_DEFAULTS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
 
 /** Groq models to try, best first. Vision models for photos, text models otherwise. Cached 6 hours. */
@@ -659,6 +818,7 @@ function groqModels_(key, vision) {
   var list = [];
   var add = function (m) { if (m && list.indexOf(m) < 0) list.push(m); };
   var isVision = function (id) { return /llama-4|vision|[-/]vl|vl-|scout|maverick/i.test(id); };
+  // Defaults that Groq no longer lists (decommissioned) are dropped once the list is known.
   if (vision) {
     add(prop_('GROQ_MODEL'));
     if (ids) {
@@ -679,35 +839,33 @@ function groqModels_(key, vision) {
   return list;
 }
 
-/** Calls Groq's free OpenAI-compatible API and returns JSON shaped like `schema`. */
-function groq_(prompt, imageBase64, mimeType, schema) {
-  var key = prop_('GROQ_API_KEY');
-  if (!key) throw new Error('GROQ_API_KEY is not set in Script Properties.');
+/**
+ * One Groq chat completion in JSON mode, trying up to `maxTries` models. Returns { obj, model }.
+ * Busy models are skipped for 5 minutes.
+ */
+function groqChat_(key, models, messages, started, maxTries) {
   var cache = CacheService.getScriptCache();
-  var models = groqModels_(key, !!imageBase64);
   var fresh = models.filter(function (m) { return !cache.get('groq_busy_' + m); });
-  var list = (fresh.length ? fresh : models).slice(0, 3);
-  var text = prompt + '\n\nReply with only one JSON object and nothing else. Use exactly this shape ' +
-    '(numbers as plain numbers without "RM", unknown text as ""):\n' + schemaHint_(schema);
-  var content = imageBase64
-    ? [{ type: 'text', text: text }, { type: 'image_url', image_url: { url: 'data:' + (mimeType || 'image/jpeg') + ';base64,' + imageBase64 } }]
-    : text;
-  var lastError = 'no Groq model available';
+  var list = (fresh.length ? fresh : models).slice(0, maxTries || 3);
+  var lastError = 'Groq: no model available';
   for (var i = 0; i < list.length; i++) {
+    if (i > 0 && Date.now() - started > 47000) break;
     var m = list[i];
+    var payload = {
+      model: m,
+      temperature: 0.1,
+      max_completion_tokens: 4096,
+      response_format: { type: 'json_object' },
+      messages: messages,
+    };
+    if (/gpt-oss/.test(m)) payload.reasoning_effort = 'low';
     var res;
     try {
       res = UrlFetchApp.fetch(GROQ_URL + '/chat/completions', {
         method: 'post',
         contentType: 'application/json',
         headers: { Authorization: 'Bearer ' + key },
-        payload: JSON.stringify({
-          model: m,
-          temperature: 0.1,
-          max_completion_tokens: 4096,
-          response_format: { type: 'json_object' },
-          messages: [{ role: 'user', content: content }],
-        }),
+        payload: JSON.stringify(payload),
         muteHttpExceptions: true,
       });
     } catch (e) {
@@ -716,24 +874,170 @@ function groq_(prompt, imageBase64, mimeType, schema) {
     }
     var code = res.getResponseCode();
     var body = res.getContentText();
+    var obj = null;
     if (code === 200) {
-      try {
-        var msg = JSON.parse(body).choices[0].message.content || '';
-        var obj = JSON.parse(String(msg).replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim());
-        var out = coerceToSchema_(unwrapForSchema_(obj, schema), schema);
-        cache.put('ai_last_model', 'groq:' + m, 21600);
-        return out;
-      } catch (e) {
-        lastError = 'Groq (' + m + ') returned unreadable JSON';
-        continue;
-      }
+      try { obj = parseLoose_(JSON.parse(body).choices[0].message.content || ''); } catch (e) { obj = null; }
+      if (obj && typeof obj === 'object') return { obj: obj, model: m };
+      lastError = 'Groq (' + m + ') returned unreadable JSON';
+      continue;
+    }
+    if (code === 400 && /json_validate_failed/.test(body)) {
+      // JSON mode rejected the reply, but it is often usable once the fences are stripped.
+      try { obj = parseLoose_(JSON.parse(body).error.failed_generation || ''); } catch (e) { obj = null; }
+      if (obj && typeof obj === 'object') return { obj: obj, model: m };
     }
     lastError = 'Groq error ' + code + ' (' + m + '): ' + body.slice(0, 200);
     if (code === 401 || code === 403) throw new Error('Groq key was rejected. Check GROQ_API_KEY. (' + lastError + ')');
     if (code === 429 || code >= 500) cache.put('groq_busy_' + m, '1', 300);
-    else if (code === 404 || /decommission|not found|does not exist|model/i.test(body)) cache.remove('groq_models');
+    else if (code === 404 || /decommission|not found|does not exist/i.test(body)) cache.remove('groq_models');
   }
   throw new Error(lastError);
+}
+
+/** Calls Groq's free OpenAI-compatible API and returns JSON shaped like `schema`. */
+function groq_(prompt, imageBase64, mimeType, schema) {
+  var key = prop_('GROQ_API_KEY');
+  if (!key) throw new Error('GROQ_API_KEY is not set in Script Properties.');
+  return groqReq_(key, {
+    prompt: prompt, image: imageBase64 || null, mime: mimeType || 'image/jpeg', schema: schema, started: Date.now(),
+  });
+}
+
+function groqReq_(key, req) {
+  var cache = CacheService.getScriptCache();
+  var shape = function (obj) { return coerceToSchema_(unwrapForSchema_(obj, req.schema), req.schema); };
+  if (!req.image) {
+    var t = groqChat_(key, groqModels_(key, false), [{ role: 'user', content: req.prompt + jsonInstruction_(req.schema) }], req.started, 3);
+    cache.put('ai_last_model', 'groq:' + t.model, 21600);
+    return shape(t.obj);
+  }
+  try {
+    return groqTwoStep_(key, req);
+  } catch (e) {
+    if (/rejected/.test(String(e && e.message)) || elapsed_(req) > 44000) throw e;
+    // Two-step failed (e.g. text models busy): one direct vision answer.
+    var dataUrl = 'data:' + req.mime + ';base64,' + req.image;
+    var v = groqChat_(key, groqModels_(key, true), [{
+      role: 'user',
+      content: [{ type: 'text', text: req.prompt + jsonInstruction_(req.schema) }, { type: 'image_url', image_url: { url: dataUrl } }],
+    }], req.started, 1);
+    cache.put('ai_last_model', 'groq:' + v.model, 21600);
+    return shape(v.obj);
+  }
+}
+
+/**
+ * Photos on Groq in two steps, because its vision models are weak at nutrition and numbers:
+ * A) a vision model only describes what it sees (foods, portions, visible text);
+ * B) a strong text model does the actual task from that description.
+ */
+function groqTwoStep_(key, req) {
+  var look =
+    'You are the eyes for another assistant that cannot see this photo. Its task is:\n"""\n' +
+    String(req.prompt).slice(0, 3000) + '\n"""\n\n' +
+    'Do NOT do the task yourself. Describe exactly what is visible so the task can be done from your words alone. ' +
+    'Reply with one JSON object: {"kind": "meal" | "receipt" | "product" | "document" | "other", "summary": "one sentence", ' +
+    '"items": [{"name": "specific name (the Malaysian name if it is a local dish, e.g. nasi lemak, roti canai, teh tarik)", ' +
+    '"amount": "count and portion size, e.g. 1 plate about 250 g rice, 2 pieces, 1 glass about 300 ml", ' +
+    '"details": "cooking style, sauce, gravy, oil, sugar or milk cues, colour"}], ' +
+    '"visibleText": "every readable word and number, line by line (for a receipt: every line with its price)"}. ' +
+    'Judge portion sizes from the plate, bowl, cutlery and hands. List side items separately (sambal, egg, peanuts, anchovies, cucumber, gravy). ' +
+    'Do not invent things you cannot see.';
+  var dataUrl = 'data:' + req.mime + ';base64,' + req.image;
+  var a = groqChat_(key, groqModels_(key, true), [{
+    role: 'user',
+    content: [{ type: 'text', text: look }, { type: 'image_url', image_url: { url: dataUrl } }],
+  }], req.started, 2);
+  if (elapsed_(req) > 47000) throw new Error('Groq ran out of time after looking at the photo.');
+  var write = req.prompt +
+    '\n\nYou cannot see the photo, but a vision model looked at it carefully and reported this (JSON):\n' +
+    JSON.stringify(a.obj).slice(0, 8000) +
+    '\n\nDo the task above from this report. Estimate any calories and nutrition yourself from the foods and portion sizes described, ' +
+    'using realistic Malaysian values; copy names, text and prices from the report exactly.' +
+    jsonInstruction_(req.schema);
+  var visionIds = groqModels_(key, true);
+  var textModels = groqModels_(key, false).filter(function (m) { return visionIds.indexOf(m) < 0; });
+  var b = groqChat_(key, textModels.length ? textModels : groqModels_(key, false), [{ role: 'user', content: write }], req.started, 2);
+  CacheService.getScriptCache().put('ai_last_model', 'groq:' + a.model + ' > ' + b.model, 21600);
+  return coerceToSchema_(unwrapForSchema_(b.obj, req.schema), req.schema);
+}
+
+/** Prompt suffix asking for schema-shaped JSON, for models without schema support. */
+function jsonInstruction_(schema) {
+  return '\n\nReply with only one JSON object and nothing else (no markdown, no explanation). Use exactly this shape ' +
+    '(numbers as plain numbers without "RM" or units, unknown text as ""):\n' + schemaHint_(schema);
+}
+
+/** Lenient JSON: strips ``` fences and, failing that, takes the first complete {...} block. */
+function parseLoose_(text) {
+  if (text === null || text === undefined) return null;
+  var s = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+  if (!s) return null;
+  try { return JSON.parse(s); } catch (e) {}
+  var start = s.indexOf('{');
+  while (start >= 0) {
+    var depth = 0;
+    var inStr = false;
+    var esc = false;
+    for (var i = start; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        try { return JSON.parse(s.slice(start, i + 1)); } catch (e) { break; }
+      }
+    }
+    start = s.indexOf('{', start + 1);
+  }
+  return null;
+}
+
+/** Run from the editor: tries every AI provider with a tiny prompt and logs which ones work and how fast. */
+function checkAi() {
+  var cache = CacheService.getScriptCache();
+  ['gemini_models', 'gemma_models', 'groq_models'].forEach(function (k) { cache.remove(k); });
+  var key = prop_('GEMINI_API_KEY');
+  var gh = prop_('GITHUB_MODELS_TOKEN');
+  var groqKey = prop_('GROQ_API_KEY');
+  var schema = { type: 'OBJECT', properties: { words: { type: 'STRING' } }, required: ['words'] };
+  var prompt = 'Name three common Malaysian groceries.';
+  var mk = function () {
+    return { prompt: prompt, image: null, mime: 'image/jpeg', schema: schema, level: 'minimal', started: Date.now(), ignoreBusy: true };
+  };
+  var tests = [
+    ['Gemini Flash', key, 'add GEMINI_API_KEY from https://aistudio.google.com/apikey', function () {
+      Logger.log('  Flash models: ' + modelCandidates_(key).slice(0, 4).join(', '));
+      return geminiFlash_(key, mk(), false);
+    }],
+    ['Gemma', key, 'uses GEMINI_API_KEY', function () {
+      Logger.log('  Gemma vision models: ' + gemmaModels_(key, true).join(', '));
+      return gemma_(key, mk());
+    }],
+    ['GitHub Models', gh, 'add GITHUB_MODELS_TOKEN (fine-grained PAT, Models: read) from https://github.com/settings/personal-access-tokens', function () {
+      return githubModels_(gh, mk());
+    }],
+    ['Groq', groqKey, 'add a free GROQ_API_KEY from https://console.groq.com/keys', function () {
+      Logger.log('  Groq vision: ' + groqModels_(groqKey, true).join(', ') + ' | text: ' + groqModels_(groqKey, false).join(', '));
+      return groqReq_(groqKey, mk());
+    }],
+  ];
+  tests.forEach(function (t) {
+    if (!t[1]) return Logger.log(t[0] + ': not set up (' + t[2] + ').');
+    var started = Date.now();
+    cache.remove('ai_last_model');
+    try {
+      var r = t[3]();
+      Logger.log(t[0] + ': OK in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s using ' + cache.get('ai_last_model') + ': ' + JSON.stringify(r));
+    } catch (e) {
+      Logger.log(t[0] + ': FAILED after ' + ((Date.now() - started) / 1000).toFixed(1) + ' s: ' + ((e && e.message) || e));
+    }
+  });
 }
 
 /** Turns a Gemini responseSchema into a short JSON example for models without schema support. */
@@ -983,7 +1287,7 @@ function checkGemini() {
       type: 'OBJECT', properties: { words: { type: 'STRING' } }, required: ['words'],
     }, 'minimal');
     Logger.log('Test call OK in ' + ((Date.now() - t) / 1000).toFixed(1) + ' s using ' +
-      cache.get('gemini_last_model') + ': ' + JSON.stringify(r));
+      cache.get('ai_last_model') + ': ' + JSON.stringify(r) + ' (run checkAi to test every provider)');
   } catch (e) {
     Logger.log('Test call failed after ' + ((Date.now() - t) / 1000).toFixed(1) + ' s: ' + e.message);
   }

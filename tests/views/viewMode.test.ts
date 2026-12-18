@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { itemFacts, lastPurchaseByItem, parseViewMode, VIEW_KEYS } from '@/components/viewMode';
+import { itemFacts, lastPurchaseByItem, parseViewMode, VIEW_KEYS, VIEW_MODES } from '@/components/viewMode';
 import type { Forecast } from '@/lib/predict';
 import type { Item, Purchase } from '@/lib/types';
 
@@ -49,6 +49,8 @@ const purchase = (over: Partial<Purchase>): Purchase => ({
 describe('view mode', () => {
   it('parses saved values and falls back to list', () => {
     expect(parseViewMode('grid')).toBe('grid');
+    expect(parseViewMode('small')).toBe('small');
+    expect(VIEW_MODES).toEqual(['small', 'grid', 'list', 'details']);
     expect(parseViewMode('details')).toBe('details');
     expect(parseViewMode('list')).toBe('list');
     expect(parseViewMode(null)).toBe('list');

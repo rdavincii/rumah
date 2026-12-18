@@ -647,10 +647,10 @@ function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onCh
     </button>
   );
 }
-/** Live AI status from the Sheet: Gemini, plus the free Groq backup that keeps scans working when Gemini is busy. */
+/** Live AI status from the Sheet: Gemini (+ Gemma on the same key), plus the free GitHub Models and Groq backups. */
 function AiStatus() {
   const { config } = useApp();
-  const [s, setS] = useState<{ gemini: boolean; groq: boolean } | null>(null);
+  const [s, setS] = useState<{ gemini: boolean; github: boolean; groq: boolean } | null>(null);
   useEffect(() => {
     if (config.mode !== 'sheets' || !config.url) return;
     let live = true;
@@ -659,7 +659,7 @@ function AiStatus() {
       .then((p) => {
         if (!live) return;
         const gemini = p.hasGeminiKey ?? p.hasGemini;
-        setS({ gemini, groq: !!p.hasGroq });
+        setS({ gemini, github: !!p.hasGithub, groq: !!p.hasGroq });
         if (config.hasGemini !== p.hasGemini) appStore.setConfig({ hasGemini: p.hasGemini });
       })
       .catch(() => {});
@@ -669,17 +669,28 @@ function AiStatus() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.mode, config.url]);
   if (!s) return <>AI scanning: {config.hasGemini ? 'ready' : 'checking…'}</>;
-  if (s.gemini && s.groq) return <>AI scanning: Gemini, with free Groq backup when Gemini is busy</>;
-  if (s.groq) return <>AI scanning: free Groq (add GEMINI_API_KEY for a second option)</>;
-  if (s.gemini)
-    return (
-      <>
-        AI scanning: Gemini only. For a free backup when Gemini is busy, get a key at{' '}
-        <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="text-accent underline">
-          console.groq.com
-        </a>{' '}
-        and add it as GROQ_API_KEY in Script Properties.
-      </>
-    );
-  return <>AI scanning: off. Add GEMINI_API_KEY or a free GROQ_API_KEY in Script Properties.</>;
+  const link = (href: string, text: string) => (
+    <a href={href} target="_blank" rel="noreferrer" className="text-accent underline">
+      {text}
+    </a>
+  );
+  const used = [s.gemini && 'Gemini + Gemma', s.github && 'GitHub Models', s.groq && 'Groq'].filter(Boolean) as string[];
+  if (!used.length) return <>AI scanning: off. Add GEMINI_API_KEY, or a free GITHUB_MODELS_TOKEN / GROQ_API_KEY, in Script Properties.</>;
+  return (
+    <>
+      AI scanning: {used.join(', then ')}.
+      {!s.github && (
+        <>
+          {' '}For a free backup, create a fine-grained token with Models: read at{' '}
+          {link('https://github.com/settings/personal-access-tokens', 'github.com')} and add it as GITHUB_MODELS_TOKEN.
+        </>
+      )}
+      {!s.groq && (
+        <>
+          {' '}Free Groq key (also used for voice): {link('https://console.groq.com/keys', 'console.groq.com')}, as GROQ_API_KEY.
+        </>
+      )}
+      {!s.gemini && <> Add GEMINI_API_KEY for the fastest scans.</>}
+    </>
+  );
 }

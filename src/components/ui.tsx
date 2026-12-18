@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { CalendarDays, X } from 'lucide-react';
-import { WheelDatePicker } from './WheelDatePicker';
+import { isoDate } from '@/lib/dates';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "Thu, 18 Dec 2026" from YYYY-MM-DD, without time-zone surprises. */
@@ -412,9 +412,33 @@ export function ComboSelect({
   );
 }
 
+/** "Today" / "Yesterday" / "Tomorrow", else "Thu, 18 Dec 2026". */
+export function friendlyDate(iso: string): string {
+  const today = isoDate();
+  if (iso === today) return 'Today';
+  const shift = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return isoDate(d);
+  };
+  if (iso === shift(-1)) return 'Yesterday';
+  if (iso === shift(1)) return 'Tomorrow';
+  return formatDateLong(iso);
+}
+
+/** Open the native picker on desktop browsers too (iOS opens it on tap by itself). */
+export function openNativePicker(e: { currentTarget: HTMLInputElement }) {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    /* not allowed here; the tap still focuses the input */
+  }
+}
+
 /**
- * Date field that opens iPhone-style day / month / year wheels in a small pop-up, with an × to
- * clear it (an accidental tap on a date is otherwise hard to undo). Value is YYYY-MM-DD or ''.
+ * Date field that uses the phone's own date picker: a real `<input type="date">` covers the field
+ * transparently, with a friendly label underneath, and an × to clear it (an accidental tap on a
+ * date is otherwise hard to undo). Value is YYYY-MM-DD or ''.
  */
 export function DateInput({
   value,
@@ -436,33 +460,30 @@ export function DateInput({
   className?: string;
   'aria-label'?: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const label = value ? formatDateLong(value) : placeholder;
+  const label = value ? friendlyDate(value) : placeholder;
   return (
     <div className={cx('relative', className)}>
-      <button
-        type="button"
-        aria-label={ariaLabel ? `${ariaLabel}: ${label}` : label}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className={cx(inputCls, 'flex items-center gap-2 text-left', value && clearable && 'pr-10', !value && 'text-ink-3')}
+      <div
+        aria-hidden="true"
+        className={cx(inputCls, 'pointer-events-none flex items-center gap-2', value && clearable && 'pr-10', !value && 'text-ink-3')}
       >
-        <CalendarDays size={17} className="shrink-0 text-ink-3" aria-hidden="true" />
+        <CalendarDays size={17} className="shrink-0 text-ink-3" />
         <span className="truncate tabular-nums">{label}</span>
-      </button>
-      <WheelDatePicker
-        open={open}
+      </div>
+      <input
+        type="date"
         value={value}
         min={min}
         max={max}
-        clearable={clearable}
-        title={ariaLabel ?? 'Choose date'}
-        onClose={close}
-        onDone={(v) => {
-          setOpen(false);
+        required={!clearable}
+        aria-label={ariaLabel ? `${ariaLabel}: ${label}` : label}
+        onClick={openNativePicker}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (!v && !clearable) return;
           if (v !== value) onChange(v);
         }}
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-xl opacity-0"
       />
       {value && clearable && (
         <button
@@ -470,9 +491,10 @@ export function DateInput({
           aria-label="Clear date"
           onClick={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             onChange('');
           }}
-          className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-ink-2"
+          className="absolute right-1.5 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-ink-2"
         >
           <X size={15} />
         </button>

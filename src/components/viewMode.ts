@@ -1,11 +1,11 @@
-// Pure helpers for the Grid / List / Details item views (tested in tests/views).
+// Pure helpers for the Small grid / Grid / List / Details item views (tested in tests/views).
 import { formatDate } from '@/lib/dates';
 import { rm, stockLabel } from '@/lib/format';
 import { daysLeftLabel, routineLabel, type Forecast } from '@/lib/predict';
 import type { Item, Purchase } from '@/lib/types';
 
-export type ViewMode = 'grid' | 'list' | 'details';
-export const VIEW_MODES: readonly ViewMode[] = ['grid', 'list', 'details'];
+export type ViewMode = 'small' | 'grid' | 'list' | 'details';
+export const VIEW_MODES: readonly ViewMode[] = ['small', 'grid', 'list', 'details'];
 export const VIEW_KEYS = { inventory: 'rumah.view.inventory', home: 'rumah.view.home' } as const;
 export const DEFAULT_VIEW: ViewMode = 'list';
 

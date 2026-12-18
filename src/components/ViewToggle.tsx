@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { LayoutGrid, List, TableProperties } from 'lucide-react';
+import { Grid3x3, LayoutGrid, List, TableProperties } from 'lucide-react';
 import { cx } from './ui';
 import { parseViewMode, type ViewMode } from './viewMode';
 
@@ -27,12 +27,13 @@ export function useViewMode(key: string): [ViewMode, (v: ViewMode) => void] {
 }
 
 const OPTIONS = [
+  { value: 'small', label: 'Small grid view', icon: Grid3x3 },
   { value: 'grid', label: 'Grid view', icon: LayoutGrid },
   { value: 'list', label: 'List view', icon: List },
   { value: 'details', label: 'Details view', icon: TableProperties },
 ] as const;
 
-/** Compact icon segmented control: Grid / List / Details. */
+/** Compact icon segmented control: Small grid / Grid / List / Details. */
 export function ViewToggle({ value, onChange, className }: { value: ViewMode; onChange: (v: ViewMode) => void; className?: string }) {
   return (
     <div className={cx('inline-flex shrink-0 rounded-xl bg-muted p-1', className)} role="group" aria-label="View as">
@@ -47,7 +48,7 @@ export function ViewToggle({ value, onChange, className }: { value: ViewMode; on
             aria-pressed={active}
             onClick={() => onChange(v)}
             className={cx(
-              'flex h-8 w-9 items-center justify-center rounded-lg transition-[background-color,color,box-shadow] active:scale-95',
+              'flex h-8 w-8 items-center justify-center rounded-lg transition-[background-color,color,box-shadow] active:scale-95',
               active ? 'bg-surface text-accent shadow-sm' : 'text-ink-3',
             )}
           >

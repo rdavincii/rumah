@@ -121,14 +121,12 @@ export function ShoppingPage() {
 
   return (
     <>
-      <div className="pt-3">
-        <HomeTabs />
-      </div>
       <PageHeader
         title="Shopping"
         subtitle={rows.length ? `${rows.length} item${rows.length === 1 ? '' : 's'}${estimate > 0 ? ` · about ${rm(estimate)}` : ''}` : undefined}
         actions={rows.length > 1 ? <SortToggle on={sorting} onChange={setSorting} /> : undefined}
       />
+      <HomeTabs />
       {sorting && rows.length > 1 ? (
         <ShoppingSort byStore={byStore} onStores={(ids) => storeOrder.save(ids)} onItems={(ids) => itemOrder.save(ids)} />
       ) : (

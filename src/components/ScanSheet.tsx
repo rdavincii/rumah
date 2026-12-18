@@ -68,7 +68,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
     const barcode = unknown;
     setMessage(null);
     try {
-      const img = await prepareImage(file, 1024);
+      const img = await prepareImage(file, 1024, 0.75);
       const cfg = { url: config.url, passcode: config.passcode };
       const run = () =>
         startJob<{ name: string; brand?: string; category: Category } | { failed: string }>({

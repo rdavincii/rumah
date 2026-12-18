@@ -5,7 +5,7 @@ import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithFore
 import { useSheets } from '@/app/sheets';
 import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ItemRow } from '@/components/ItemCard';
-import { ItemDetailsList, ItemGrid } from '@/components/ItemViews';
+import { ItemDetailsList, ItemGrid, ItemSmallGrid } from '@/components/ItemViews';
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
 import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
@@ -95,9 +95,6 @@ export function InventoryPage() {
 
   return (
     <>
-      <div className="pt-3">
-        <HomeTabs />
-      </div>
       <PageHeader
         title="Inventory"
         subtitle={`${forecasts.length} item${forecasts.length === 1 ? '' : 's'} tracked`}
@@ -110,6 +107,7 @@ export function InventoryPage() {
           </>
         }
       />
+      <HomeTabs />
       {sortGroups && (
         <ArrangeSheet
           title={group === 'category' ? 'Sort categories' : group === 'owner' ? 'Sort people' : 'Sort locations'}
@@ -198,7 +196,9 @@ export function InventoryPage() {
             <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">
               {g.label} · <span className="tabular-nums">{g.items.length}</span>
             </h2>
-            {view === 'grid' ? (
+            {view === 'small' ? (
+              <ItemSmallGrid items={g.items} />
+            ) : view === 'grid' ? (
               <ItemGrid items={g.items} />
             ) : view === 'details' ? (
               <ItemDetailsList items={g.items} hideLocation={group === 'location'} hideOwner={group === 'owner'} />

@@ -23,7 +23,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextProps>(function TextIn
   return <Field label={label} hint={hint} error={error} htmlFor={iid}>{input}</Field>;
 });
 
-/** Labelled date field that opens the iPhone-style wheel picker (value YYYY-MM-DD or ''). */
+/** Labelled date field that opens the phone's own date picker (value YYYY-MM-DD or ''). */
 export function DateField({ label, hint, value, onChange, min, max, clearable = true, placeholder }: {
   label: string; hint?: string; value: string; onChange: (v: string) => void; min?: string; max?: string; clearable?: boolean; placeholder?: string;
 }) {

@@ -11,12 +11,14 @@ import type { TableName } from './types';
 /**
  * Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix.
  * `square` centre-crops to 1:1 so photos fill their tiles with no bars at the sides.
+ * `maxBytes` caps the JPEG size: quality, then size, is lowered until it fits (AI scans: ~400 KB).
  */
 export async function prepareImage(
   file: Blob,
-  maxSide = 1600,
-  quality = 0.82,
+  maxSide = 1280,
+  quality = 0.78,
   square = false,
+  maxBytes = 400_000,
 ): Promise<{ data: string; mime: string }> {
   const bitmap = await createImageBitmap(file);
   const side = Math.min(bitmap.width, bitmap.height);
@@ -33,8 +35,22 @@ export async function prepareImage(
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
-  const url = canvas.toDataURL('image/jpeg', quality);
-  return { data: url.split(',')[1]!, mime: 'image/jpeg' };
+  let out: HTMLCanvasElement = canvas;
+  let q = quality;
+  let data = out.toDataURL('image/jpeg', q).split(',')[1]!;
+  // base64 is 4/3 of the bytes. Try lower quality first, then shrink, a few times at most.
+  for (let i = 0; i < 6 && (data.length * 3) / 4 > maxBytes; i++) {
+    if (q > 0.56) q = Math.max(0.55, q - 0.1);
+    else {
+      const smaller = document.createElement('canvas');
+      smaller.width = Math.max(1, Math.round(out.width * 0.8));
+      smaller.height = Math.max(1, Math.round(out.height * 0.8));
+      smaller.getContext('2d')!.drawImage(out, 0, 0, smaller.width, smaller.height);
+      out = smaller;
+    }
+    data = out.toDataURL('image/jpeg', q).split(',')[1]!;
+  }
+  return { data, mime: 'image/jpeg' };
 }
 
 /**

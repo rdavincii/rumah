@@ -49,8 +49,10 @@ On first launch choose **Just this device** to try it with sample data, or **Con
    | Property | Value |
    |---|---|
    | `PASSCODE` | a household passcode you choose (required) |
-   | `GEMINI_API_KEY` | your key from <https://aistudio.google.com/apikey> (optional, only for receipt scanning) |
-   | `GROQ_API_KEY` | free key from <https://console.groq.com/keys> (optional backup: scans switch to Groq when Gemini is busy; run **`checkGroq`** to test) |
+   | `GEMINI_API_KEY` | your key from <https://aistudio.google.com/apikey> (optional; AI scans of receipts, products and meals. Also unlocks Gemma on the same key as an automatic backup) |
+   | `GITHUB_MODELS_TOKEN` | optional free backup: a GitHub fine-grained personal access token with **Models: read** from <https://github.com/settings/personal-access-tokens> (used when Gemini and Gemma are busy) |
+   | `GITHUB_MODEL` | optional GitHub Models model id (default `openai/gpt-4.1-mini`, then `openai/gpt-4o-mini`) |
+   | `GROQ_API_KEY` | free key from <https://console.groq.com/keys> (optional last backup and voice input; photos are read in two steps for better foods and calories; run **`checkAi`** to test every provider) |
    4. In the editor, select the function **`setup`** and click **Run**. Approve the permissions. This creates all the tabs (household, food, money and personal ones) plus a hidden **Deleted** tab used for fast syncing.
 5. Optional: run **`selfTest`** to check that writes work.
 6. Click **Deploy, then New deployment, then the type gear, then Web app**:

@@ -156,9 +156,6 @@ export function ChoresPage() {
 
   return (
     <>
-      <div className="pt-3">
-        <HomeTabs />
-      </div>
       <PageHeader
         title="To-do"
         subtitle={dueToday === 0 ? 'Nothing due today' : `${dueToday} due today`}
@@ -171,6 +168,7 @@ export function ChoresPage() {
           </>
         }
       />
+      <HomeTabs />
       {sorting && view !== 'history' ? (
         <div className="space-y-5">
           <p className="px-1 text-sm text-ink-3">Drag the handles to set your own order. Due dates still group the list; this order is used inside each group and saved on this device.</p>

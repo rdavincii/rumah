@@ -1,6 +1,6 @@
 // Money tab: household grocery spending (receipts / Bought) plus everyone's logged expenses, income and bills.
 // Household = purchases + household expenses. Mine = my personal expenses. Both = all of that.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarClock, ChevronRight, CreditCard, Download, List, PiggyBank, Plus, Receipt, ReceiptText, Trash, TrendingUp, Wallet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -52,7 +52,6 @@ export function SpendingPage() {
   const months = useMemo(() => [5, 4, 3, 2, 1, 0].map((i) => shiftMonth(thisMonth, -i)), [thisMonth]);
   const [view, setView] = useState<View>('both');
   const [selected, setSelected] = useState(thisMonth);
-  const barClicked = useRef(false);
   const [breakdown, setBreakdown] = useState<Breakdown>('category');
   const [editing, setEditing] = useState<Partial<Expense> | null>(null);
   const [editPurchase, setEditPurchase] = useState<Purchase | null>(null);
@@ -314,16 +313,10 @@ export function SpendingPage() {
               data={monthly}
               margin={{ top: 4, right: 0, bottom: 0, left: -18 }}
               onClick={(s) => {
-                if (barClicked.current) {
-                  barClicked.current = false;
-                  return;
-                }
+                // Tapping anywhere in a month's column just selects that month.
                 const idx = Number((s as unknown as { activeTooltipIndex?: number | string | null } | null)?.activeTooltipIndex);
                 const key = Number.isInteger(idx) ? monthly[idx]?.key : undefined;
-                if (key) {
-                  setSelected(key);
-                  openTx(key);
-                }
+                if (key) setSelected(key);
               }}
               className="cursor-pointer"
             >
@@ -337,10 +330,7 @@ export function SpendingPage() {
                 isAnimationActive={false}
                 onClick={(_d, i) => {
                   const key = monthly[i]?.key;
-                  if (!key) return;
-                  barClicked.current = true;
-                  setSelected(key);
-                  openTx(key);
+                  if (key) setSelected(key);
                 }}
               >
                 {monthly.map((m) => (
@@ -351,7 +341,7 @@ export function SpendingPage() {
           </ResponsiveContainer>
         </div>
         <div className="mt-2 flex items-center justify-between gap-2">
-          <p className="min-w-0 text-[11px] text-ink-3">Tap a month to see its transactions</p>
+          <p className="min-w-0 text-[11px] text-ink-3">Tap a month to view it</p>
           <Button size="sm" variant="soft" onClick={() => openTx(selected)}>
             <List size={15} /> Transactions
           </Button>

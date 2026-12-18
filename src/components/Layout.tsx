@@ -312,7 +312,7 @@ function CountBadge({ n, className }: { n: number; className?: string }) {
   );
 }
 
-/** Inventory / Shopping / To-do switcher shown at the top of the Home tab's pages. */
+/** Inventory / Shopping / To-do switcher shown just below the Home tab pages' title. */
 export function HomeTabs() {
   const shoppingCount = useShoppingCount();
   const tabs = [
@@ -321,7 +321,7 @@ export function HomeTabs() {
     { to: '/chores', label: 'To-do' },
   ];
   return (
-    <div className="mb-1 flex rounded-xl bg-muted p-1 pt-1">
+    <div className="-mt-1 mb-4 flex rounded-xl bg-muted p-1">
       {tabs.map((t) => (
         <NavLink
           key={t.to}

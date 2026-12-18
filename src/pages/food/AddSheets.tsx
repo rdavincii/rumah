@@ -162,7 +162,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
     setRetryable(false);
     try {
       // Small copy for the AI (fast upload); the original stays in memory for saving with the meal.
-      const { data, mime } = await prepareImage(file, 1024, 0.8);
+      const { data, mime } = await prepareImage(file, 1024, 0.75);
       read({ data, mime, file });
     } catch (e) {
       setErr((e as Error).message || 'Could not read the photo.');
