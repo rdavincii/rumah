@@ -208,9 +208,9 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
 const sheetStack: object[] = [];
 
 /** Sheet close duration; matches --duration-sheet in index.css. */
-const SHEET_MS = 360;
+export const SHEET_MS = 360;
 /** No animation in test DOMs (no matchMedia), so closed sheets leave the tree at once. */
-function motionOff() {
+export function motionOff() {
   return typeof window === 'undefined' || typeof window.matchMedia !== 'function' || /jsdom/i.test(navigator.userAgent);
 }
 
@@ -218,7 +218,7 @@ function motionOff() {
  * Most callers unmount a sheet the moment it closes (`{open && <XSheet />}`), which would cut it off
  * mid-screen. On that unmount, a lifeless copy of the sheet is left in its place and slides down.
  */
-function playSheetExit(root: HTMLElement, fromY: number) {
+export function playSheetExit(root: HTMLElement, fromY: number) {
   const ghost = root.cloneNode(true) as HTMLElement;
   ghost.removeAttribute('role');
   ghost.setAttribute('aria-hidden', 'true');
@@ -336,53 +336,7 @@ export function Sheet({
     };
   }, [open]);
 
-  // Drag to dismiss. Position is written straight to the panel's style: no React render per move.
-  const drag = useRef<{ id: number; y: number; dy: number; lastY: number; lastT: number; v: number; on: boolean } | null>(null);
-  const onDragStart = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
-    drag.current = { id: e.pointerId, y: e.clientY, dy: 0, lastY: e.clientY, lastT: e.timeStamp, v: 0, on: false };
-  };
-  const onDragMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    const panel = panelRef.current;
-    if (!d || d.id !== e.pointerId || !panel) return;
-    const raw = e.clientY - d.y;
-    if (!d.on) {
-      if (Math.abs(raw) < 6) return;
-      d.on = true;
-      panel.dataset.dragging = '';
-      try {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-      } catch {
-        /* pointer already gone */
-      }
-    }
-    // 1:1 downwards; upwards only a little rubber band.
-    d.dy = raw > 0 ? raw : raw / 6;
-    const dt = Math.max(1, e.timeStamp - d.lastT);
-    d.v = 0.7 * ((e.clientY - d.lastY) / dt) + 0.3 * d.v;
-    d.lastY = e.clientY;
-    d.lastT = e.timeStamp;
-    panel.style.transform = `translateY(${d.dy}px)`;
-  };
-  const onDragEnd = () => {
-    const d = drag.current;
-    const panel = panelRef.current;
-    drag.current = null;
-    if (!d?.on || !panel) return;
-    delete panel.dataset.dragging;
-    if (d.dy > panel.offsetHeight * 0.3 || (d.v > 0.5 && d.dy > 24)) {
-      releasedAt.current = d.dy;
-      // Carry on down from the finger; cleared again when the sheet next opens.
-      panel.style.transform = 'translateY(100%)';
-      closeRef.current();
-    } else {
-      panel.style.transform = '';
-      panel.dataset.settle = '';
-      window.setTimeout(() => panel && delete panel.dataset.settle, 300);
-    }
-  };
+  const dragHandlers = useSheetDrag(panelRef, closeRef, releasedAt);
 
   if (!mounted) return null;
   const c = last.current;
@@ -404,7 +358,7 @@ export function Sheet({
           tall ? 'h-[92dvh]' : 'max-h-[92dvh]',
         )}
       >
-        <div className="shrink-0 touch-none" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
+        <div className="shrink-0 touch-none" {...dragHandlers}>
           <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
           {c.header ?? (
             // iOS sheet nav bar: Cancel on the left for forms (the footer holds Save), Done on the right otherwise.
@@ -434,6 +388,65 @@ export function Sheet({
       </div>
     </div>
   );
+}
+
+/**
+ * Drag a sheet down by its grabber / nav bar to dismiss it. Position is written straight to the
+ * panel's style (no React render per move). Past 30% of the height or a quick flick it closes,
+ * carrying on down from the finger; otherwise it springs back. Spread the result on the drag area.
+ */
+export function useSheetDrag(
+  panelRef: React.RefObject<HTMLElement | null>,
+  closeRef: React.RefObject<() => void>,
+  releasedAt: React.RefObject<number>,
+) {
+  const drag = useRef<{ id: number; y: number; dy: number; lastY: number; lastT: number; v: number; on: boolean } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    drag.current = { id: e.pointerId, y: e.clientY, dy: 0, lastY: e.clientY, lastT: e.timeStamp, v: 0, on: false };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const panel = panelRef.current;
+    if (!d || d.id !== e.pointerId || !panel) return;
+    const raw = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(raw) < 6) return;
+      d.on = true;
+      panel.dataset.dragging = '';
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* pointer already gone */
+      }
+    }
+    // 1:1 downwards; upwards only a little rubber band.
+    d.dy = raw > 0 ? raw : raw / 6;
+    const dt = Math.max(1, e.timeStamp - d.lastT);
+    d.v = 0.7 * ((e.clientY - d.lastY) / dt) + 0.3 * d.v;
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+    panel.style.transform = `translateY(${d.dy}px)`;
+  };
+  const onPointerUp = () => {
+    const d = drag.current;
+    const panel = panelRef.current;
+    drag.current = null;
+    if (!d?.on || !panel) return;
+    delete panel.dataset.dragging;
+    if (d.dy > panel.offsetHeight * 0.3 || (d.v > 0.5 && d.dy > 24)) {
+      releasedAt.current = d.dy;
+      // Carry on down from the finger; cleared again when the sheet next opens.
+      panel.style.transform = 'translateY(100%)';
+      closeRef.current();
+    } else {
+      panel.style.transform = '';
+      panel.dataset.settle = '';
+      window.setTimeout(() => panel && delete panel.dataset.settle, 300);
+    }
+  };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp };
 }
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (

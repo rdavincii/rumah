@@ -1,49 +1,98 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/features/me/ui/cn';
+import { motionOff, playSheetExit, SHEET_MS, useSheetDrag } from '@/components/ui';
 
 /**
  * A modal that is a bottom sheet on phones and a centred dialog on larger screens.
  * Built on the native <dialog> element: focus is trapped inside, Escape closes it,
- * and the page behind cannot be scrolled or tabbed to.
+ * and the page behind cannot be scrolled or tabbed to. Moves like the app's other sheets
+ * (Sheet in components/ui): slides up, slides down on close, and drags down to dismiss.
  */
 export function Sheet({ open, onClose, title, children, footer, wide }: {
   open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const releasedAt = useRef(0);
+  const live = useRef(false);
+  // While closing, keep showing what was on screen (callers often clear the data with the flag).
+  const last = useRef({ title, children, footer });
+  if (open) last.current = { title, children, footer };
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(false);
+  if (open && !mounted) setMounted(true);
+  live.current = open && shown;
+  if (open) releasedAt.current = 0;
+
+  // Unmounted while open (`{x && <Sheet open />}`): leave a copy behind that slides away.
+  useLayoutEffect(() => () => {
+    const root = rootRef.current;
+    if (live.current && root && !motionOff()) playSheetExit(root, releasedAt.current);
+  }, []);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
+    if (open) {
+      if (!mounted) return;
+      if (!d.open) {
+        d.showModal();
+        // Land focus on the sheet itself, not its first button (which would show a focus ring on Cancel).
+        panelRef.current?.focus({ preventScroll: true });
+      }
+      if (panelRef.current) panelRef.current.style.transform = '';
+      panelRef.current?.getBoundingClientRect();
+      // The timer covers tabs where animation frames are paused.
+      const go = () => setShown(true);
+      const id = requestAnimationFrame(go);
+      const t = setTimeout(go, 50);
+      return () => { cancelAnimationFrame(id); clearTimeout(t); };
+    }
+    setShown(false);
+    if (!mounted) return;
+    const finish = () => { if (d.open) d.close(); setMounted(false); };
+    if (motionOff()) { finish(); return; }
+    const t = setTimeout(finish, SHEET_MS);
+    return () => clearTimeout(t);
+  }, [open, mounted]);
+
+  const dragHandlers = useSheetDrag(panelRef, closeRef, releasedAt);
+  const c = last.current;
+  const state = open && shown ? 'open' : 'closed';
 
   return (
     <dialog
       ref={ref} className="dm-sheet" aria-labelledby={titleId}
       onCancel={e => { e.preventDefault(); onClose(); }}
-      onMouseDown={e => { if (e.target === ref.current) onClose(); }}
     >
-      {open && (
-        <div className={cn(
-          'dm-sheet-panel bg-bg text-ink w-full min-w-0 flex flex-col overflow-hidden shadow-lg',
-          'rounded-t-3xl sm:rounded-3xl max-h-[92dvh] sm:max-h-[85dvh]', wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
-        )}>
-          <div className="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
-          {/* iOS sheet nav bar: Cancel / title for forms (the footer holds Save), title / Done otherwise. */}
-          <div className="grid min-h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pb-1">
-            <div className="min-w-0">
-              {footer && <button type="button" onClick={onClose} className="press -ml-1 h-11 px-1 text-[17px] text-accent">Cancel</button>}
+      {mounted && (
+        <div ref={rootRef} className={cn('fixed inset-0 z-50 flex items-end justify-center sm:items-center', !open && 'pointer-events-none')}>
+          <div data-state={state} className="sheet-backdrop absolute inset-0 bg-black/40" onClick={onClose} />
+          <div ref={panelRef} tabIndex={-1} style={{ outline: 'none' }} data-state={state} className={cn(
+            'sheet-panel relative bg-bg text-ink w-full min-w-0 flex flex-col overflow-hidden shadow-lg',
+            'rounded-t-3xl sm:rounded-3xl max-h-[92dvh] sm:max-h-[85dvh]', wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
+          )}>
+            <div className="shrink-0 touch-none" {...dragHandlers}>
+              <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
+              {/* iOS sheet nav bar: Cancel / title for forms (the footer holds Save), title / Done otherwise. */}
+              <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pb-1">
+                <div className="min-w-0">
+                  {c.footer && <button type="button" onClick={onClose} className="press -ml-1 h-11 px-1 text-[17px] text-accent">Cancel</button>}
+                </div>
+                <h2 id={titleId} className="max-w-[60vw] truncate text-center text-[17px] font-semibold">{c.title}</h2>
+                <div className="flex min-w-0 justify-end">
+                  {!c.footer && <button type="button" onClick={onClose} className="press -mr-1 h-11 px-1 text-[17px] font-semibold text-accent">Done</button>}
+                </div>
+              </div>
             </div>
-            <h2 id={titleId} className="max-w-[60vw] truncate text-center text-[17px] font-semibold">{title}</h2>
-            <div className="flex min-w-0 justify-end">
-              {!footer && <button type="button" onClick={onClose} className="press -mr-1 h-11 px-1 text-[17px] font-semibold text-accent">Done</button>}
-            </div>
+            <div className="min-w-0 px-4 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1">{c.children}</div>
+            {c.footer && <div className="hairline-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 bg-bg sm:rounded-b-3xl">{c.footer}</div>}
+            {!c.footer && <div className="pb-[env(safe-area-inset-bottom)]" />}
           </div>
-          <div className="min-w-0 px-4 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1">{children}</div>
-          {footer && <div className="hairline-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 bg-bg sm:rounded-b-3xl">{footer}</div>}
-          {!footer && <div className="pb-[env(safe-area-inset-bottom)]" />}
         </div>
       )}
     </dialog>

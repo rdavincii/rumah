@@ -1,30 +1,26 @@
 // Money tab: household grocery spending (receipts / Bought) plus everyone's logged expenses, income and bills.
 // Household = purchases + household expenses. Mine = my personal expenses. Both = all of that.
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { CalendarClock, ChevronRight, CreditCard, Download, List, PiggyBank, Receipt, ReceiptText, Trash, TrendingUp, Wallet } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ChevronRight, CreditCard, Download, List, PiggyBank, Receipt, Trash, Wallet } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
-import { useSheets } from '@/app/sheets';
 import { PageHeader } from '@/components/Layout';
 import { commitWithUndo } from '@/components/toast';
-import { Button, Card, Empty, IconButton, ProgressBar, SectionTitle, Segmented, Sheet, cx } from '@/components/ui';
+import { Button, Card, Empty, IconButton, ProgressBar, SectionTitle, Segmented, cx } from '@/components/ui';
 import { formatDate, monthLabel } from '@/lib/dates';
 import { formatRM, rmToSen } from '@/lib/food/money';
-import { formatAxisPrice, formatSen } from '@/lib/price';
+import { formatSen } from '@/lib/price';
 import { deleteExpenseOps } from '@/lib/food/ops';
 import { budgetProgress } from '@/lib/food/stats';
 import { dayKey } from '@/lib/food/time';
-import type { Expense } from '@/lib/food/types';
 import { monthNet, type Bill, type Income, type TxFilter } from '@/lib/money';
-import type { Op, Purchase } from '@/lib/types';
+import type { Op } from '@/lib/types';
 import { BillsSection } from './money/Bills';
 import { BreakdownDonut, type Part } from './money/BreakdownDonut';
-import { budgetName, BudgetsSheet, periodWord } from './money/BudgetsSheet';
-import { MoneyEntrySheet } from './money/MoneyEntrySheet';
+import { budgetName, periodWord } from './money/BudgetsSheet';
 import { useCatStyle } from './money/catIcons';
 import { entryToSpend, incomeDay, inView, moneyCSV, pct, receiptSyncOps, shiftMonth, sumSen, totalsBy, type CsvRow, type Entry, type View } from './money/model';
-import { PurchaseSheet } from './money/PurchaseSheet';
+import { MoneySheets, type MoneySheetsApi } from './money/MoneySheets';
+import { SpendChart } from './money/SpendChart';
 import { EntryRow } from './money/rows';
 import { TZ, useAllEntries } from './money/shared';
 import { TransactionsSheet } from './money/TransactionsSheet';
@@ -36,16 +32,12 @@ import { useSectionLayout } from '@/lib/order';
 type Breakdown = 'category' | 'store';
 
 const PALETTE = ['#14b8a6', '#3f8f88', '#7fb8b1', '#b26a00', '#7c3aed', '#be185d', '#2563eb', '#848c8a', '#15803d', '#c2410c', '#0891b2', '#a16207', '#6b7280'];
-const tooltipProps = {
-  contentStyle: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' },
-  itemStyle: { color: 'var(--ink)' },
-  labelStyle: { color: 'var(--ink-2)', fontWeight: 600 },
-};
 
 export function SpendingPage() {
   const { tables } = useApp();
   const me = useMe();
-  const { openReceipt } = useSheets();
+  // Add / edit sheets live in MoneySheets so opening one doesn't re-render this page.
+  const sheets = useRef<MoneySheetsApi>(null);
   const memberId = me?.id ?? '';
   const styleOf = useCatStyle();
   const todayKey = dayKey(Date.now(), TZ);
@@ -54,32 +46,12 @@ export function SpendingPage() {
   const [view, setView] = useState<View>('both');
   const [selected, setSelected] = useState(thisMonth);
   const [breakdown, setBreakdown] = useState<Breakdown>('category');
-  const [editing, setEditing] = useState<Partial<Expense> | null>(null);
-  const [editPurchase, setEditPurchase] = useState<Purchase | null>(null);
-  const [editIncome, setEditIncome] = useState<Partial<Income> | null>(null);
-  const [editBill, setEditBill] = useState<Partial<Bill> | null>(null);
-  const [budgetsOpen, setBudgetsOpen] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
   const [tx, setTx] = useState<{ month: string; filter?: TxFilter; key: number } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [arrange, setArrange] = useState(false);
   const [layout, saveLayout] = useSectionLayout<MoneySection>('rumah.layout.money', MONEY_SECTIONS);
 
-  const newSpend = useCallback(() => setEditing({ scope: view === 'household' ? 'household' : 'personal' }), [view]);
-  const newIncome = useCallback(() => setEditIncome({ scope: view === 'household' ? 'household' : 'personal' }), [view]);
-  const newBill = useCallback(() => setEditBill({ scope: view === 'mine' ? 'personal' : 'household' }), [view]);
-
-  // The round + button (Layout) opens these via ?add=1 | spend | income | bill | menu.
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    const add = params.get('add');
-    if (!add) return;
-    if (add === 'income') newIncome();
-    else if (add === 'bill') newBill();
-    else if (add === 'menu') setAddOpen(true);
-    else newSpend();
-    setParams({}, { replace: true });
-  }, [params, setParams, newSpend, newIncome, newBill]);
+  const onEditBill = useCallback((b: Partial<Bill>) => sheets.current?.editBill(b), []);
 
   // ---- All spends as one list (integer sen) ----
   const all = useAllEntries();
@@ -216,10 +188,10 @@ export function SpendingPage() {
     (e: Entry) => {
       if (e.kind === 'purchase') {
         const p = tables.purchases.find((x) => x.id === e.id);
-        if (p) setEditPurchase(p);
+        if (p) sheets.current?.editPurchase(p);
       } else {
         const row = tables.expenses.find((x) => x.id === e.id);
-        if (row) setEditing(row);
+        if (row) sheets.current?.editSpend(row);
       }
     },
     [tables.purchases, tables.expenses],
@@ -239,7 +211,7 @@ export function SpendingPage() {
     },
     [tables.purchases, tables.receipts, tables.meals],
   );
-  const onEditIncome = useCallback((i: Income) => setEditIncome(i), []);
+  const onEditIncome = useCallback((i: Income) => sheets.current?.editIncome(i), []);
   const onDeleteIncome = useCallback((i: Income) => commitWithUndo([{ t: 'delete', table: 'incomes', id: i.id }], 'Income deleted'), []);
 
   const openTx = (month: string, filter?: TxFilter) => setTx({ month, filter, key: Date.now() });
@@ -296,7 +268,7 @@ export function SpendingPage() {
       <Slot layout={layout} k="summary">
       {/* Income / spent / net for the month, set like the foot of a receipt */}
       <Card className="mb-3 px-4 py-2">
-        <button type="button" onClick={() => (monthIncomeSen ? openTx(selected) : newIncome())} className="flex min-h-10 w-full items-center justify-between gap-3 text-left">
+        <button type="button" onClick={() => (monthIncomeSen ? openTx(selected) : sheets.current?.newIncome())} className="flex min-h-10 w-full items-center justify-between gap-3 text-left">
           <span className="text-[15px] text-ink-2">Income</span>
           <span className="flex items-baseline gap-2">
             {!monthIncomeSen && <span className="text-[13px] text-accent">Add</span>}
@@ -336,40 +308,7 @@ export function SpendingPage() {
           </div>
         </div>
         <div className="mt-4 h-40">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={stack.rows}
-              margin={{ top: 4, right: 0, bottom: 0, left: -18 }}
-              onClick={(s) => {
-                // Tapping anywhere in a month's column just selects that month.
-                const idx = Number((s as unknown as { activeTooltipIndex?: number | string | null } | null)?.activeTooltipIndex);
-                const key = Number.isInteger(idx) ? monthly[idx]?.key : undefined;
-                if (key) setSelected(key);
-              }}
-              className="cursor-pointer"
-            >
-              <CartesianGrid stroke="var(--line)" vertical={false} />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} />
-              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} width={48} tickFormatter={(v) => formatAxisPrice(Number(v))} />
-              <Tooltip
-                cursor={{ fill: 'var(--muted)' }}
-                formatter={(v, name) => [formatRM(Math.round(Number(v) * 100)), String(name)]}
-                labelFormatter={(label, payload) => {
-                  const t = Number((payload?.[0]?.payload as { total?: number } | undefined)?.total) || 0;
-                  return `${label} · ${formatRM(Math.round(t * 100))}`;
-                }}
-                itemSorter={(item) => -(Number(item.value) || 0)}
-                {...tooltipProps}
-              />
-              {stack.cats.map((c, ci) => (
-                <Bar key={c.key} dataKey={c.key} name={c.label} stackId="m" fill={c.color} isAnimationActive={false} radius={ci === stack.cats.length - 1 ? [5, 5, 0, 0] : 0}>
-                  {stack.rows.map((m) => (
-                    <Cell key={String(m.key)} fillOpacity={m.key === selected ? 1 : 0.4} />
-                  ))}
-                </Bar>
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
+          <SpendChart stack={stack} selected={selected} onSelect={setSelected} />
         </div>
         {stack.cats.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -392,12 +331,12 @@ export function SpendingPage() {
 
       <Slot layout={layout} k="budgets">
       {/* Budgets */}
-      <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => setBudgetsOpen(true)}>{budgets.length ? 'Manage' : 'Set up'}</Button>}>Budgets</SectionTitle>
+      <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => sheets.current?.budgets()}>{budgets.length ? 'Manage' : 'Set up'}</Button>}>Budgets</SectionTitle>
       {budgets.length === 0 ? (
         <Card className="flex items-center gap-3 p-4">
           <PiggyBank size={22} className="shrink-0 text-accent" />
           <p className="flex-1 text-sm text-ink-2">Set a daily, weekly or monthly limit and get a heads-up at 80% and when you go over.</p>
-          <Button size="sm" variant="primary" onClick={() => setBudgetsOpen(true)}>Add</Button>
+          <Button size="sm" variant="primary" onClick={() => sheets.current?.budgets()}>Add</Button>
         </Card>
       ) : (
         <div className="space-y-2">
@@ -424,7 +363,7 @@ export function SpendingPage() {
       )}
       </Slot>
 
-      <Slot layout={layout} k="bills"><BillsSection view={view} memberId={memberId} onEdit={setEditBill} /></Slot>
+      <Slot layout={layout} k="bills"><BillsSection view={view} memberId={memberId} onEdit={onEditBill} /></Slot>
 
       {inMonth.length === 0 ? (
         <Slot layout={layout} k="breakdown">
@@ -612,37 +551,7 @@ export function SpendingPage() {
         />
       )}
 
-      <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Add">
-        <div className="grid grid-cols-2 gap-2 pb-2">
-          {[
-            { label: 'Add spending', icon: Wallet, run: newSpend },
-            { label: 'Add income', icon: TrendingUp, run: newIncome },
-            { label: 'Add bill', icon: CalendarClock, run: newBill },
-            { label: 'Scan receipt', icon: ReceiptText, run: () => openReceipt() },
-          ].map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              onClick={() => {
-                setAddOpen(false);
-                a.run();
-              }}
-              className="flex flex-col items-center gap-2 rounded-2xl bg-muted px-3 py-4 text-sm font-medium active:opacity-60"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft text-accent">
-                <a.icon size={22} />
-              </span>
-              {a.label}
-            </button>
-          ))}
-        </div>
-      </Sheet>
-
-      {editing && <MoneyEntrySheet expense={editing} memberId={memberId} onClose={() => setEditing(null)} />}
-      {editPurchase && <PurchaseSheet purchase={editPurchase} onClose={() => setEditPurchase(null)} />}
-      {editIncome && <MoneyEntrySheet income={editIncome} memberId={memberId} onClose={() => setEditIncome(null)} />}
-      {editBill && <MoneyEntrySheet bill={editBill} memberId={memberId} onClose={() => setEditBill(null)} />}
-      {budgetsOpen && <BudgetsSheet memberId={memberId} onClose={() => setBudgetsOpen(false)} />}
+      <MoneySheets ref={sheets} view={view} memberId={memberId} />
     </>
   );
 }

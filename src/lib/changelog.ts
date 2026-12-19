@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.37',
+    date: '2026-12-19',
+    items: [
+      'Adding a spend in Money opens straight away.',
+      'Sheets in Me slide away when closed and can be dragged down.',
+    ],
+  },
+  {
     version: '1.36',
     date: '2026-12-19',
     items: [
