@@ -229,7 +229,7 @@ export function RowQuickButtons({ item, f, small, className }: ItemWithForecast 
                 aria-label={`Finished one ${item.name}`}
                 disabled={item.qty <= 0}
                 onClick={() => q.finishOne(item)}
-                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30')}
+                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-30')}
               >
                 <CheckCheck size={icon} />
               </button>
@@ -238,7 +238,7 @@ export function RowQuickButtons({ item, f, small, className }: ItemWithForecast 
                 type="button"
                 aria-label={`Open a new ${item.name}`}
                 onClick={() => q.open(item)}
-                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95')}
+                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60')}
               >
                 <PackageOpen size={icon} />
               </button>
@@ -249,7 +249,7 @@ export function RowQuickButtons({ item, f, small, className }: ItemWithForecast 
               aria-label={`Used ${item.name}`}
               disabled={item.qty <= 0}
               onClick={() => q.used(item)}
-              className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95 disabled:opacity-30')}
+              className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-30')}
             >
               <Minus size={icon} />
             </button>
@@ -258,7 +258,7 @@ export function RowQuickButtons({ item, f, small, className }: ItemWithForecast 
             type="button"
             aria-label={`Bought ${item.name}`}
             onClick={() => q.bought(item)}
-            className={cx(btn, 'flex items-center justify-center rounded-full bg-accent-soft text-accent active:scale-95')}
+            className={cx(btn, 'flex items-center justify-center rounded-full bg-accent-soft text-accent active:opacity-60')}
           >
             <ShoppingCart size={icon} />
           </button>

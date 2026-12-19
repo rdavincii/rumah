@@ -41,7 +41,7 @@ export function BreakdownDonut({ parts, total, caption, onPick }: { parts: Part[
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xs text-ink-3">{caption}</span>
-          <span className="text-[20px] font-semibold tracking-tight tabular-nums">{formatRM(total)}</span>
+          <span className="font-rounded text-[20px] font-semibold tracking-tight tabular-nums">{formatRM(total)}</span>
         </div>
       </div>
       <ul className="mt-3 -mx-2">

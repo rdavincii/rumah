@@ -106,8 +106,8 @@ function GratitudeTab() {
 
       {entries.length > 0 && (
         <div className="grid grid-cols-2 gap-3">
-          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold">{streak}</p><p className="text-xs text-ink-2">{streak === 1 ? 'day' : 'days'} in a row</p></Card>
-          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold">{last7}<span className="text-base text-ink-2"> / 7</span></p><p className="text-xs text-ink-2">days this past week</p></Card>
+          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold">{streak}</p><p className="text-xs text-ink-2">{streak === 1 ? 'day' : 'days'} in a row</p></Card>
+          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold">{last7}<span className="text-base text-ink-2"> / 7</span></p><p className="text-xs text-ink-2">days this past week</p></Card>
         </div>
       )}
 

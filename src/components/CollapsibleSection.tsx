@@ -36,7 +36,7 @@ export function CollapsibleSection({
 
   return (
     <section>
-      <div className="mb-2 mt-6 flex h-10 items-center gap-2">
+      <div className="mb-2 mt-7 flex h-10 items-center gap-2">
         <h2 className="min-w-0 flex-1">
           <button
             type="button"
@@ -45,13 +45,13 @@ export function CollapsibleSection({
             onClick={() => set(!open)}
             className="flex h-10 w-full min-w-0 items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <span className="truncate text-[20px] font-semibold tracking-tight">{title}</span>
+            <span className="truncate text-[22px] font-semibold tracking-tight">{title}</span>
             {!open && (
               <span className="shrink-0 text-[15px] font-normal text-ink-3 tabular-nums" aria-label={`${count} ${count === 1 ? 'item' : 'items'}`}>
                 {count}
               </span>
             )}
-            <ChevronDown size={18} aria-hidden="true" className={cx('shrink-0 text-ink-3 transition-transform duration-200', !open && '-rotate-90')} />
+            <ChevronDown size={18} aria-hidden="true" className={cx('shrink-0 text-ink-3/70 transition-transform duration-200', !open && '-rotate-90')} />
           </button>
         </h2>
         {onAdd && (

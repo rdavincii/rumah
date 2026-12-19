@@ -15,7 +15,7 @@ export interface RemoteConfig {
 export class ApiError extends Error {
   constructor(
     message: string,
-    public readonly kind: 'auth' | 'network' | 'server',
+    public readonly kind: 'auth' | 'network' | 'server' | 'cancelled',
   ) {
     super(message);
   }
@@ -26,10 +26,14 @@ async function call<T>(
   action: string,
   payload: Record<string, unknown> = {},
   timeoutMs?: number,
+  signal?: AbortSignal,
 ): Promise<T> {
   let res: Response;
+  if (signal?.aborted) throw new ApiError('Cancelled.', 'cancelled');
   const ctrl = new AbortController();
   const timer = timeoutMs ? setTimeout(() => ctrl.abort(), timeoutMs) : undefined;
+  const onCancel = () => ctrl.abort();
+  signal?.addEventListener('abort', onCancel);
   try {
     res = await fetch(cfg.url, {
       method: 'POST',
@@ -40,6 +44,8 @@ async function call<T>(
     });
   } catch {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onCancel);
+    if (signal?.aborted) throw new ApiError('Cancelled.', 'cancelled');
     if (ctrl.signal.aborted) {
       throw new ApiError(
         action === 'uploadPhoto'
@@ -53,7 +59,9 @@ async function call<T>(
     throw new ApiError('Cannot reach Google Sheets. Check your connection.', 'network');
   }
   clearTimeout(timer);
+  signal?.removeEventListener('abort', onCancel);
   const text = await res.text();
+  if (signal?.aborted) throw new ApiError('Cancelled.', 'cancelled');
   let data: { ok?: boolean; error?: string; code?: string } & Record<string, unknown>;
   try {
     data = JSON.parse(text);
@@ -77,9 +85,19 @@ async function call<T>(
 export function hedged<T>(
   run: (extra: Record<string, unknown>) => Promise<T>,
   delayMs = 15_000,
+  signal?: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let done = false;
+    if (signal) {
+      if (signal.aborted) return reject(new ApiError('Cancelled.', 'cancelled'));
+      signal.addEventListener('abort', () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(new ApiError('Cancelled.', 'cancelled'));
+      });
+    }
     let backup = false;
     let pending = 0;
     let lastErr: unknown;
@@ -120,7 +138,20 @@ export function hedged<T>(
 
 /** Setup hint shown when no AI key is configured on the Apps Script side. */
 export const AI_SETUP_HINT =
-  'Add GEMINI_API_KEY (or a free GITHUB_MODELS_TOKEN / GROQ_API_KEY from console.groq.com) in Script Properties.';
+  'Add GEMINI_API_KEY (and a free GROQ_API_KEY from console.groq.com or OPENROUTER_API_KEY) in Script Properties.';
+
+/** True when the user cancelled the request (not a failure to show as an error). */
+export function isCancelled(e: unknown): boolean {
+  return e instanceof ApiError ? e.kind === 'cancelled' : e instanceof DOMException && e.name === 'AbortError';
+}
+
+/**
+ * Client timing for an AI request. Text answers (no photo) come from fast models (the server gives
+ * up after ~20 s), so the backup request starts sooner and the wait is shorter than for photos.
+ */
+export function aiTiming(hasImage: boolean): { timeoutMs: number; hedgeMs: number } {
+  return hasImage ? { timeoutMs: 75_000, hedgeMs: 15_000 } : { timeoutMs: 40_000, hedgeMs: 10_000 };
+}
 
 /** True when an AI error is temporary (timeout, model busy / overloaded / rate-limited), so retrying the same photo makes sense. */
 export function isRetryableAiError(message: string | undefined | null): boolean {
@@ -153,7 +184,13 @@ export const api = {
   ai: <T = unknown>(
     cfg: RemoteConfig,
     req: { prompt: string; schema: Record<string, unknown>; image?: string; mimeType?: string; level?: 'minimal' | 'low' | 'medium' },
-  ) => hedged((x) => call<{ ok: true; result: T }>(cfg, 'ai', { ...req, ...x }, 90_000)).then((r) => r.result),
+    opts: { signal?: AbortSignal } = {},
+  ) => {
+    const t = aiTiming(!!req.image);
+    return hedged((x) => call<{ ok: true; result: T }>(cfg, 'ai', { ...req, ...x }, t.timeoutMs, opts.signal), t.hedgeMs, opts.signal).then(
+      (r) => r.result,
+    );
+  },
   parseReceipt: (cfg: RemoteConfig, image: string, mimeType: string) =>
     hedged((x) => call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType, ...x }, 90_000), 20_000),
   identifyProduct: (cfg: RemoteConfig, image: string, mimeType: string) =>

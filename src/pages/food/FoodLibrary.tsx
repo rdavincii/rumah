@@ -206,7 +206,7 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
       </div>
       <span className="mb-1 block text-[13px] font-medium text-ink-2">Ingredients</span>
       {lines.length === 0 && <p className="mb-2 text-sm text-ink-3">Add what goes into the whole pot.</p>}
-      <ul className="mb-2 divide-y divide-line rounded-xl border border-line">
+      <ul className="mb-2 divide-y divide-line overflow-hidden rounded-xl bg-muted">
         {lines.map((l, i) => (
           <li key={i} className="flex items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">

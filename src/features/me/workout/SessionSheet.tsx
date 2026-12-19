@@ -34,7 +34,7 @@ function NumInput({ value, onCommit, label, max, decimal }: { value: number; onC
     <input
       aria-label={label} name={label} autoComplete="off" inputMode={decimal ? 'decimal' : 'numeric'} value={text} placeholder="0"
       onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-      className="w-full min-h-11 text-center tabular-nums bg-surface text-ink border border-line rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
+      className="w-full min-h-11 text-center tabular-nums bg-muted text-ink rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
     />
   );
 }

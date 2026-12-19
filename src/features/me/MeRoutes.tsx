@@ -82,8 +82,8 @@ function MeHome() {
         title="Me"
         back={null}
         actions={
-          <Link to="/me/settings" aria-label="Me settings" title="Me settings" className="press grid size-10 place-items-center rounded-full text-ink-2 hover:bg-muted">
-            <SlidersHorizontal size={20} aria-hidden />
+          <Link to="/me/settings" aria-label="Me settings" title="Me settings" className="press grid size-10 place-items-center rounded-full text-accent">
+            <SlidersHorizontal size={20} strokeWidth={1.75} aria-hidden />
           </Link>
         }
         sort={<ArrangeButton onClick={() => setArrange(true)} />}
@@ -148,7 +148,7 @@ function HubTile({ to, icon, title, note }: { to: string; icon: ReactNode; title
   return (
     <Link
       to={to}
-      className="press flex min-h-28 flex-col gap-2 rounded-2xl bg-surface p-3.5 ring-1 ring-black/[0.04] hover:bg-muted dark:ring-white/[0.06]"
+      className="press flex min-h-28 flex-col gap-2 rounded-2xl bg-surface p-4"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent" aria-hidden>{icon}</span>
       <span className="min-w-0">

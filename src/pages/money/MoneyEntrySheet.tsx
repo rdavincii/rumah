@@ -431,8 +431,8 @@ export function MoneyEntrySheet({
   const scopeAria = kind === 'expense' ? 'Who is it for?' : kind === 'income' ? 'Whose income?' : 'Whose bill?';
   const rowCls = 'flex min-h-[52px] items-center gap-3 px-4';
   const fieldCls = 'h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3';
-  const roundBtn = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bg text-ink-2 active:scale-95 disabled:opacity-30';
-  const sideBtn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:scale-95';
+  const roundBtn = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bg text-ink-2 active:opacity-60 disabled:opacity-30';
+  const sideBtn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:opacity-60';
   const lit = (k: FillKey) => flash.has(k) && 'money-fill';
   const canScan = isNew && kind === 'expense';
   const reading = scan?.status === 'reading';
@@ -455,7 +455,7 @@ export function MoneyEntrySheet({
             </button>
           </div>
           {isNew && (
-            <div className="mt-2 flex rounded-xl bg-muted p-1" role="radiogroup" aria-label="Type">
+            <div className="mt-2 flex rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label="Type">
               {(['expense', 'income', 'bill'] as const).map((k) => (
                 <button
                   key={k}
@@ -467,8 +467,8 @@ export function MoneyEntrySheet({
                     if (k === 'bill') setScope((s) => (bill ? s : 'household'));
                   }}
                   className={cx(
-                    'h-8 flex-1 rounded-lg text-[15px] font-medium capitalize transition-[background-color,color,box-shadow]',
-                    kind === k ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-ink-2',
+                    'h-8 flex-1 rounded-[7px] text-[15px] font-medium capitalize transition-[background-color,color,box-shadow]',
+                    kind === k ? 'bg-surface font-semibold text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink',
                   )}
                 >
                   {k}
@@ -514,7 +514,7 @@ export function MoneyEntrySheet({
             className={cx('flex min-w-0 flex-1 items-baseline justify-center gap-2 rounded-xl px-1', lit('amount'))}
             onClick={() => !calc && amountRef.current?.focus()}
           >
-            <span className="text-[26px] font-semibold text-ink-3">RM</span>
+            <span className="font-rounded text-[26px] font-semibold text-ink-3">RM</span>
             <input
               ref={amountRef}
               value={amount}
@@ -529,7 +529,7 @@ export function MoneyEntrySheet({
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               style={{ width: `${Math.max(4, amount.length || 4) + 0.5}ch`, fontSize: amountFontPx(amount || '0.00') }}
               className={cx(
-                'min-w-0 max-w-full bg-transparent text-left font-semibold tabular-nums tracking-tight outline-none placeholder:text-ink-3',
+                'font-rounded min-w-0 max-w-full bg-transparent text-left font-semibold tabular-nums tracking-tight outline-none placeholder:text-ink-3',
                 kind === 'income' ? 'text-ok' : 'text-ink',
               )}
             />
@@ -601,7 +601,7 @@ export function MoneyEntrySheet({
                 onClick={() => press(k)}
                 aria-label={k === '⌫' ? 'Delete' : k === 'C' ? 'Clear' : k}
                 className={cx(
-                  'flex h-12 items-center justify-center rounded-lg text-[20px] font-medium tabular-nums active:scale-95',
+                  'flex h-12 items-center justify-center rounded-lg text-[20px] font-medium tabular-nums active:opacity-60',
                   k === '=' ? 'row-span-2 h-auto bg-accent text-accent-ink' : op ? 'bg-accent-soft text-accent' : k === 'C' || k === '⌫' ? 'bg-bg text-ink-2' : 'bg-surface text-ink',
                   k === '0' && 'col-span-2',
                 )}
@@ -707,9 +707,9 @@ export function MoneyEntrySheet({
                 aria-checked={remind}
                 aria-label="Remind me when it’s due"
                 onClick={() => setRemind((v) => !v)}
-                className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors', remind ? 'bg-ok' : 'bg-ink-3/35')}
+                className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', remind ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}
               >
-                <span className={cx('absolute left-[2px] top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-sm transition-transform', remind && 'translate-x-5')} />
+                <span className={cx('absolute left-[2px] top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', remind && 'translate-x-5')} />
               </button>
             </div>
           </>
@@ -754,7 +754,7 @@ export function MoneyEntrySheet({
         <div className={rowCls}>
           <Users size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
           <span className="flex-1 text-base text-ink-2">{scopeLabel}</span>
-          <div className="flex rounded-lg bg-bg p-0.5" role="radiogroup" aria-label={scopeAria}>
+          <div className="flex rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label={scopeAria}>
             {scopeOptions.map((o) => (
               <button
                 key={o.value}
@@ -762,7 +762,7 @@ export function MoneyEntrySheet({
                 role="radio"
                 aria-checked={scope === o.value}
                 onClick={() => setScope(o.value)}
-                className={cx('h-8 rounded-md px-3 text-[14px] font-medium', scope === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-3')}
+                className={cx('h-7 rounded-[7px] px-3 text-[13px] font-medium', scope === o.value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink')}
               >
                 {o.label}
               </button>

@@ -9,6 +9,7 @@ import { isoDate } from '@/lib/dates';
 import { eatLogPref, isFoodItem, setEatLogPref } from '@/lib/food/stockMeals';
 import { macrosLine, macrosPerPortion } from '@/lib/itemNutrition';
 import { suggestItemNutrition, type SuggestResult } from '@/lib/itemNutritionAi';
+import { isCancelled } from '@/lib/api';
 import { newId, round } from '@/lib/ops';
 import { plural, portionWord, singular } from '@/lib/format';
 import { defaultPortion, isAutoPortion, portionForUnit } from '@/lib/portionDefaults';
@@ -16,7 +17,7 @@ import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
 import { formatPrice, formatPriceInput } from '@/lib/price';
 import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
-import { Button, IconButton, Sheet, cx, friendlyDate, openNativePicker } from './ui';
+import { Button, Sheet, cx, friendlyDate, openNativePicker } from './ui';
 import { useKnownStores } from './BuySheet';
 import { commitWithUndo, toast } from './toast';
 
@@ -28,7 +29,11 @@ const PERSONAL: Category[] = ['skincare', 'bath', 'toiletries'];
 const ROUTINE_LABEL: Record<Routine, string> = { am: 'AM', pm: 'PM', both: 'AM + PM' };
 
 type SectionId = 'portions' | 'tracking' | 'nutrition' | 'buying' | 'more';
-type SuggestState = { status: 'idle' } | { status: 'loading' } | { status: 'review'; result: SuggestResult } | { status: 'error'; message: string };
+type SuggestState =
+  | { status: 'idle' }
+  | { status: 'loading'; startedAt: number; quick?: SuggestResult }
+  | { status: 'review'; result: SuggestResult }
+  | { status: 'error'; message: string };
 
 /** A card of cells split by hairlines (the gap shows the line colour), so the form has few edges. */
 const cells = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-line';
@@ -69,8 +74,12 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   // AI suggestion for the four fields: shown muted for review, never written over what the user typed.
   const [suggest, setSuggest] = useState<SuggestState>({ status: 'idle' });
   const suggestRun = useRef(0);
+  const suggestAbort = useRef<AbortController | null>(null);
   const autoTried = useRef(false);
-  useEffect(() => () => void (suggestRun.current = -1), []);
+  useEffect(() => () => {
+    suggestRun.current = -1;
+    suggestAbort.current?.abort();
+  }, []);
   // Secondary sections start closed so the form fits on one screen.
   const [open, setOpen] = useState<Partial<Record<SectionId, boolean>>>({});
   const toggle = (id: SectionId) => setOpen((o) => ({ ...o, [id]: !o[id] }));
@@ -136,7 +145,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const duration = usageMode === 'duration';
   const showPersonal = duration || PERSONAL.includes(category);
   const food = isFoodItem({ category });
-  const hint = suggest.status === 'review' ? suggest.result : undefined;
+  const hint = suggest.status === 'review' ? suggest.result : suggest.status === 'loading' ? suggest.quick : undefined;
   const perPortion = macrosPerPortion({
     usesPerUnit: portions || undefined,
     unitKcal: kcal ?? hint?.kcal,
@@ -151,25 +160,51 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
     if (!name.trim()) return setSuggest({ status: 'error', message: 'Add a name first' });
     if (!cfg) return setSuggest({ status: 'error', message: 'AI needs the household Sheet connected' });
     const run = ++suggestRun.current;
-    setSuggest({ status: 'loading' });
+    suggestAbort.current?.abort();
+    const ctrl = new AbortController();
+    suggestAbort.current = ctrl;
+    const startedAt = Date.now();
+    setSuggest({ status: 'loading', startedAt });
     try {
-      const result = await suggestItemNutrition(cfg, {
-        name: name.trim(),
-        brand: brand.trim(),
-        unit: unit.trim(),
-        portions: portions || undefined,
-        portionName: portions ? pName(2) : undefined,
-        barcode,
-      });
+      const result = await suggestItemNutrition(
+        cfg,
+        {
+          name: name.trim(),
+          brand: brand.trim(),
+          unit: unit.trim(),
+          portions: portions || undefined,
+          portionName: portions ? pName(2) : undefined,
+          barcode,
+        },
+        {
+          signal: ctrl.signal,
+          // Show the instant answer (food list / Open Food Facts) while the AI refines it.
+          onQuick: (quick) => {
+            if (run === suggestRun.current) setSuggest({ status: 'loading', startedAt, quick });
+          },
+        },
+      );
       if (run !== suggestRun.current) return;
       setSuggest(result ? { status: 'review', result } : { status: 'error', message: 'No good estimate. Enter them from the label' });
-    } catch {
-      if (run === suggestRun.current) setSuggest({ status: 'error', message: 'Couldn’t reach the AI. Try again later' });
+    } catch (e) {
+      if (run !== suggestRun.current) return;
+      setSuggest(isCancelled(e) ? { status: 'idle' } : { status: 'error', message: 'Couldn’t reach the AI. Try again later' });
     }
+  };
+  /** Stop waiting for the AI; a quick answer already shown stays for review. */
+  const cancelSuggest = () => {
+    const quick = suggest.status === 'loading' ? suggest.quick : undefined;
+    suggestRun.current++;
+    suggestAbort.current?.abort();
+    setSuggest(quick ? { status: 'review', result: quick } : { status: 'idle' });
   };
   /** Take the suggestion into every field that's still empty. */
   const acceptSuggestion = () => {
     if (!hint) return;
+    if (suggest.status === 'loading') {
+      suggestRun.current++;
+      suggestAbort.current?.abort();
+    }
     setKcal((v) => v ?? hint.kcal);
     setProtein((v) => v ?? hint.proteinG);
     setCarbs((v) => v ?? hint.carbsG);
@@ -295,7 +330,9 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
     nutrition:
       suggest.status === 'loading'
-        ? 'Looking up…'
+        ? suggest.quick
+          ? 'Suggested, refining…'
+          : 'Looking up…'
         : suggest.status === 'review'
           ? 'Suggested, check it'
           : perPortion?.kcal !== undefined
@@ -348,7 +385,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       onClose={onClose}
       title={existing ? 'Edit item' : 'Add item'}
       header={
-        <div className="flex items-center gap-3 px-5 pb-3 pt-2">
+        <div className="flex items-center gap-3 px-4 pb-3 pt-2">
           <input
             ref={photoRef}
             type="file"
@@ -392,9 +429,9 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
             aria-label="Name"
             className="h-11 min-w-0 flex-1 bg-transparent text-[22px] font-semibold leading-7 text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
           />
-          <IconButton label="Close" onClick={onClose} className="-mr-1 h-8! w-8! shrink-0 bg-muted text-ink-3">
-            <X size={16} strokeWidth={2} />
-          </IconButton>
+          <button type="button" onClick={onClose} className="-mr-1 h-11 shrink-0 px-1 text-[17px] text-accent active:opacity-60">
+            Cancel
+          </button>
         </div>
       }
       footer={
@@ -513,6 +550,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
               unitWord={unitWord}
               canSuggest={kcal === undefined || protein === undefined || carbs === undefined || fat === undefined}
               onSuggest={runSuggest}
+              onCancel={cancelSuggest}
               onAccept={acceptSuggestion}
               onEdit={() => {
                 acceptSuggestion();
@@ -895,12 +933,29 @@ function Hint({ children }: { children: ReactNode }) {
   return <p className="col-span-2 bg-muted px-4 py-2.5 text-[13px] leading-[18px] text-ink-3">{children}</p>;
 }
 
+/** Seconds since `since`, ticking once a second. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <span className="tabular-nums">{Math.max(0, Math.round((now - since) / 1000))} s</span>;
+}
+
+function sourceNote(r: SuggestResult): string {
+  if (/open food facts/i.test(r.basis)) return 'Pack label from Open Food Facts';
+  if (/food list/i.test(r.basis)) return 'From the app’s food list, check the label';
+  return r.fromLabel ? 'Label values, scaled by AI' : 'AI estimate, check the label';
+}
+
 /** AI suggestion strip at the top of Nutrition: action, progress, review or a quiet error. */
 function SuggestRow({
   state,
   unitWord,
   canSuggest,
   onSuggest,
+  onCancel,
   onAccept,
   onEdit,
 }: {
@@ -908,15 +963,43 @@ function SuggestRow({
   unitWord: string;
   canSuggest: boolean;
   onSuggest: () => void;
+  onCancel: () => void;
   onAccept: () => void;
   onEdit: () => void;
 }) {
   const per = `Per whole ${unitWord}`;
   if (state.status === 'loading') {
+    const { quick } = state;
+    if (quick) {
+      return (
+        <div className="col-span-2 bg-muted px-4 py-2.5" role="status">
+          <p className="line-clamp-2 text-[15px] leading-5 text-ink-2">{quick.basis || per}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-3">
+            <LoaderCircle size={12} strokeWidth={2} className="shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+            <span>
+              {sourceNote(quick)} · refining with AI… <Elapsed since={state.startedAt} />
+            </span>
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" variant="tint" onClick={onAccept}>
+              Use these
+            </Button>
+            <Button size="sm" variant="ghost" onClick={onCancel}>
+              Stop AI
+            </Button>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="col-span-2 flex h-11 items-center gap-2 bg-muted px-4 text-[15px] text-ink-3" role="status">
         <LoaderCircle size={16} strokeWidth={2} className="shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-        Looking up…
+        <span className="min-w-0 flex-1">
+          Looking up… <Elapsed since={state.startedAt} />
+        </span>
+        <button type="button" onClick={onCancel} className="shrink-0 text-[15px] text-accent">
+          Cancel
+        </button>
       </div>
     );
   }
@@ -926,7 +1009,7 @@ function SuggestRow({
       <div className="col-span-2 bg-muted px-4 py-2.5" role="status">
         <p className="line-clamp-2 text-[15px] leading-5 text-ink-2">{result.basis || per}</p>
         <p className="mt-0.5 text-[13px] leading-[18px] text-ink-3">
-          {result.fromLabel ? 'Label values, scaled by AI' : 'AI estimate, check the label'}
+          {sourceNote(result)}
           {result.confidence === 'low' && <span className="text-warn"> · Low confidence</span>}
         </p>
         <div className="mt-2 flex gap-2">
@@ -993,9 +1076,9 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
         e.preventDefault();
         onChange(!on);
       }}
-      className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors', on ? 'bg-ok' : 'bg-line')}
+      className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}
     >
-      <span className={cx('absolute left-0 top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-[22px]' : 'translate-x-[2px]')} />
+      <span className={cx('absolute left-0 top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', on ? 'translate-x-[22px]' : 'translate-x-[2px]')} />
     </button>
   );
 }

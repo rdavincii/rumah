@@ -65,7 +65,7 @@ export function PillChip({
       aria-label={label}
       aria-description={onLongPress ? 'Long-press to rename or remove' : undefined}
       className={cx(
-        'inline-flex h-10 shrink-0 select-none items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium transition-[background-color,color,transform] [-webkit-touch-callout:none] active:scale-[0.97]',
+        'inline-flex h-10 shrink-0 select-none items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium transition-[background-color,color,transform] [-webkit-touch-callout:none] active:opacity-60',
         active ? 'bg-ink text-bg' : 'bg-muted text-ink-2',
       )}
     >
@@ -112,15 +112,15 @@ function NameBox({
         autoComplete="off"
         className="h-10 min-w-0 flex-1 rounded-full bg-muted px-4 text-base outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent/30"
       />
-      <button type="button" onClick={done} aria-label={initial ? 'Save' : 'Add'} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink active:scale-95">
+      <button type="button" onClick={done} aria-label={initial ? 'Save' : 'Add'} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink active:opacity-60">
         <Check size={18} />
       </button>
       {onRemove && (
-        <button type="button" onClick={onRemove} aria-label={`Remove ${initial}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger active:scale-95">
+        <button type="button" onClick={onRemove} aria-label={`Remove ${initial}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger active:opacity-60">
           <Trash2 size={17} />
         </button>
       )}
-      <button type="button" onClick={onCancel} aria-label="Cancel" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:scale-95">
+      <button type="button" onClick={onCancel} aria-label="Cancel" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60">
         <X size={18} />
       </button>
     </div>

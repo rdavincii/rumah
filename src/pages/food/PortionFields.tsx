@@ -26,7 +26,7 @@ export function UnitSelect({
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={cx(field, 'appearance-none truncate py-0 pr-9 pl-3 leading-[normal]')}
+        className={cx(field, 'min-w-0 max-w-full appearance-none truncate py-0 pr-9 pl-3 leading-[normal]')}
       >
         {choices.map((u) => (
           <option key={u} value={u}>
@@ -111,9 +111,35 @@ export function KcalInput({
           if (v === '') onChange(null);
           else if (Number.isFinite(n) && n >= 0 && n <= 5000) onChange(Math.round(n));
         }}
-        className={cx(field, 'pr-11 pl-3 text-right font-medium tabular-nums')}
+        className={cx(field, 'pr-10 pl-2 text-right font-medium tabular-nums')}
       />
-      <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[13px] text-ink-3">kcal</span>
+      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[13px] text-ink-3">kcal</span>
+    </div>
+  );
+}
+
+/**
+ * Qty, unit and kcal on one 3-column grid [72px | 1fr | 88px]. Every cell is min-w-0 and the
+ * fields fill their cell, so nothing can push past the right edge at 375px.
+ */
+export function PortionRow({
+  label, qty, maxQty, onQty, unit, units, onUnit, kcal, onKcal,
+}: {
+  label: string;
+  qty: number;
+  maxQty: number;
+  onQty: (q: number) => void;
+  unit: string;
+  units: string[];
+  onUnit: (u: string) => void;
+  kcal: number | null;
+  onKcal: (k: number | null) => void;
+}) {
+  return (
+    <div className="grid w-full min-w-0 grid-cols-[72px_minmax(0,1fr)_88px] items-center gap-2">
+      <QtyInput label={`Amount of ${label}`} value={qty} max={maxQty} onChange={onQty} className="min-w-0" />
+      <UnitSelect label={`Unit of ${label}`} value={unit} choices={units} onChange={onUnit} className="min-w-0" />
+      <KcalInput label={`Calories of ${label}`} value={kcal} onChange={onKcal} className="min-w-0" />
     </div>
   );
 }

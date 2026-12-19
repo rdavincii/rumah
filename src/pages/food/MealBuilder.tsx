@@ -7,7 +7,7 @@ import { formatRM } from '@/lib/food/money';
 import {
   localPartFor, manualPart, partNutrition, setPartKcal, setPartQty, setPartUnit, unitChoices, type BuilderPart,
 } from '@/lib/food/mealBuilder';
-import { KcalInput, QtyInput, UnitSelect } from './PortionFields';
+import { PortionRow } from './PortionFields';
 import type { MealBuilderState } from './useMealBuilder';
 
 export function MealBuilder({
@@ -117,10 +117,11 @@ function PartRow({
     .filter(Boolean)
     .join(' · ');
 
-  // Two rows on one grid: name | kcal | remove, then amount + unit | macros | (empty), so the
-  // calories and macros share one right edge.
+  // Row 1: name | remove. Row 2: qty | unit | kcal on a fixed 3-column grid. Row 3: macros.
+  // Every cell is min-w-0 so nothing is pushed past the right edge at 375px.
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-2 gap-y-2 py-3">
+    <li className="min-w-0 space-y-2 py-3">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-2">
       <Input
         aria-label={`Food ${index + 1}`}
         value={p.name}
@@ -131,7 +132,6 @@ function PartRow({
         onChange={(e) => onChange((x) => ({ ...x, name: e.target.value }))}
         onBlur={(e) => onNameDone(e.target.value)}
       />
-      <KcalInput label={`Calories of ${label}`} value={n.kcal} onChange={(k) => onChange((x) => setPartKcal(x, k))} />
       <button
         type="button"
         aria-label={`Remove ${label}`}
@@ -140,19 +140,23 @@ function PartRow({
       >
         <X size={16} strokeWidth={1.5} />
       </button>
-
-      <div className="col-span-2 flex min-w-0 items-center gap-2">
-        <QtyInput
-          label={`Amount of ${label}`}
-          value={p.qty}
-          max={p.unit === 'g' ? 5000 : 50}
-          onChange={(q) => onChange((x) => setPartQty(x, q))}
-        />
-        <UnitSelect label={`Unit of ${label}`} value={p.unit} choices={unitChoices(p)} onChange={(u) => onChange((x) => setPartUnit(x, u))} />
-        <span className={n.kcal == null ? 'min-w-0 flex-1 truncate text-right text-[13px] text-warn' : 'min-w-0 flex-1 truncate text-right text-[13px] text-ink-3 tabular-nums'}>
-          {n.kcal == null ? 'Add calories' : macros}
-        </span>
       </div>
+      <PortionRow
+        label={label}
+        qty={p.qty}
+        maxQty={p.unit === 'g' ? 5000 : 50}
+        onQty={(q) => onChange((x) => setPartQty(x, q))}
+        unit={p.unit}
+        units={unitChoices(p)}
+        onUnit={(u) => onChange((x) => setPartUnit(x, u))}
+        kcal={n.kcal}
+        onKcal={(k) => onChange((x) => setPartKcal(x, k))}
+      />
+      {(n.kcal == null || macros) && (
+        <p className={n.kcal == null ? 'truncate text-right text-[13px] text-warn' : 'truncate text-right text-[13px] text-ink-3 tabular-nums'}>
+          {n.kcal == null ? 'Add calories' : macros}
+        </p>
+      )}
     </li>
   );
 }

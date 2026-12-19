@@ -120,7 +120,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       }
     >
       {/* Clip sideways: nothing in the sheet may scroll horizontally on a phone. */}
-      <div className="-mx-5 min-w-0 overflow-x-hidden px-5">
+      <div className="-mx-4 min-w-0 overflow-x-hidden px-4">
       <div className="flex min-w-0 items-end gap-3">
         <div className="min-w-0 flex-1">
           <Field label="Food">
@@ -182,7 +182,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
 
       {/* Price and note: one quiet group of two rows. */}
       <div className="mb-3 min-w-0">
-        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-bg transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+        <div className="divide-y divide-line overflow-hidden rounded-xl bg-muted transition-[box-shadow] focus-within:ring-2 focus-within:ring-accent/40">
           <label className="flex h-11 min-w-0 items-center gap-3 px-3">
             <span className="w-12 shrink-0 text-[15px] text-ink-2">Price</span>
             <input

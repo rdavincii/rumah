@@ -127,8 +127,8 @@ export function SortToggle({ on, onChange, className, icon, disabled }: { on: bo
         disabled={disabled}
         onClick={() => onChange(!on)}
         className={cx(
-          'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-35',
-          on ? 'bg-accent text-accent-ink' : 'text-ink-2 hover:bg-muted',
+          'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:opacity-60 disabled:opacity-35',
+          on ? 'bg-accent text-accent-ink' : 'text-accent',
           className,
         )}
       >
@@ -141,7 +141,7 @@ export function SortToggle({ on, onChange, className, icon, disabled }: { on: bo
       aria-pressed={on}
       onClick={() => onChange(!on)}
       className={cx(
-        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition active:scale-95',
+        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition active:opacity-60',
         on ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2',
         className,
       )}

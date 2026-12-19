@@ -2,9 +2,56 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens: Apple-style system greys (grouped background, white cards), one colour per tab. */
+/* Design tokens: iOS semantic system colours (grouped background, secondary grouped cells, fills,
+   labels, separator), iOS text styles, one system tint per tab. See DESIGN.md. */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Big figures (kcal, RM totals, counts): SF Pro Rounded on Apple devices. */
+  --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* iOS text styles. The stock Tailwind names are remapped onto the iOS scale so the whole app follows it:
+     xs = Caption 1, sm = Subhead, base = Body, lg = Title 3, xl = Title 2, 2xl = Title 1. */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 15px;
+  --text-sm--line-height: 20px;
+  --text-base: 17px;
+  --text-base--line-height: 22px;
+  --text-lg: 20px;
+  --text-lg--line-height: 25px;
+  --text-xl: 22px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 34px;
+  --text-caption2: 11px;
+  --text-caption2--line-height: 13px;
+  --text-footnote: 13px;
+  --text-footnote--line-height: 18px;
+  --text-subhead: 15px;
+  --text-subhead--line-height: 20px;
+  --text-callout: 16px;
+  --text-callout--line-height: 21px;
+  --text-body: 17px;
+  --text-body--line-height: 22px;
+  --text-headline: 17px;
+  --text-headline--line-height: 22px;
+  --text-headline--font-weight: 600;
+  --text-title3: 20px;
+  --text-title3--line-height: 25px;
+  --text-title2: 22px;
+  --text-title2--line-height: 28px;
+  --text-title1: 28px;
+  --text-title1--line-height: 34px;
+  --text-largetitle: 34px;
+  --text-largetitle--line-height: 41px;
+
+  /* iOS corner radii: controls 10, grouped sections 12, sheets 14. */
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 14px;
+
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
 
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -22,74 +69,86 @@
   --color-danger-soft: var(--danger-soft);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
+  --color-bar: var(--bar);
+  --color-sep: var(--sep);
+  --color-raised: var(--raised);
 }
 
+/* Light: systemGroupedBackground, secondarySystemGroupedBackground, tertiarySystemFill, opaqueSeparator,
+   label / secondary / tertiary label (secondary and tertiary use the iOS "increase contrast" values so
+   small text passes WCAG AA on both backgrounds). */
 :root {
   --bg: #f2f2f7;
   --surface: #ffffff;
-  --muted: #e9e9ee;
-  --line: #e0e0e5;
-  --ink: #1c1c1e;
-  --ink-2: #4a4a50;
-  --ink-3: #6e6e73;
-  --accent: #0f5e5c;
+  --raised: #ffffff;
+  --muted: rgb(118 118 128 / 0.12);
+  --line: #c6c6c8;
+  --sep: rgb(60 60 67 / 0.29);
+  --bar: rgb(249 249 249 / 0.78);
+  --ink: #000000;
+  --ink-2: #3c3c43;
+  --ink-3: #636366;
+  --accent: #0040dd;
   --accent-ink: #ffffff;
-  --accent-soft: #dcebe9;
-  --warn: #b26a00;
-  --warn-soft: #f8ecd7;
-  --danger: #b4372f;
-  --danger-soft: #f6dedb;
-  --ok: #2a7049;
-  --ok-soft: #e2f3e8;
+  --warn: #a05a00;
+  --danger: #d70015;
+  --ok: #1f7a35;
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --warn-soft: color-mix(in srgb, var(--warn) 9%, var(--surface));
+  --danger-soft: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  --ok-soft: color-mix(in srgb, var(--ok) 9%, var(--surface));
   color-scheme: light;
 }
 
+/* Dark: systemBackground black, secondarySystemGroupedBackground #1c1c1e, tertiary #2c2c2e. */
 .dark {
   --bg: #000000;
   --surface: #1c1c1e;
-  --muted: #2c2c2e;
+  --raised: #2c2c2e;
+  --muted: rgb(118 118 128 / 0.24);
   --line: #38383a;
+  --sep: rgb(84 84 88 / 0.65);
+  --bar: rgb(22 22 23 / 0.8);
   --ink: #ffffff;
-  --ink-2: #c7c7cc;
-  --ink-3: #8e8e93;
-  --accent: #4fb3ab;
-  --accent-ink: #0b1514;
-  --accent-soft: #1d3634;
-  --warn: #e3a64a;
-  --warn-soft: #3a2f1c;
-  --danger: #ec7a70;
-  --danger-soft: #3d2321;
-  --ok: #6cc596;
-  --ok-soft: #17301f;
+  --ink-2: rgb(235 235 245 / 0.8);
+  --ink-3: #a1a1a8;
+  --accent: #0a84ff;
+  --accent-ink: #ffffff;
+  --warn: #ffb340;
+  --danger: #ff6961;
+  --ok: #30d158;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  --warn-soft: color-mix(in srgb, var(--warn) 16%, var(--surface));
+  --danger-soft: color-mix(in srgb, var(--danger) 15%, var(--surface));
+  --ok-soft: color-mix(in srgb, var(--ok) 16%, var(--surface));
   color-scheme: dark;
 }
 
-/* Each tab has its own colour so you always know where you are.
-   Today = orange, Home = magenta, Food = cyan, Me = purple, Money = green. */
+/* Each tab has its own iOS system tint so you always know where you are.
+   Today = systemOrange, Home = systemPink, Food = systemCyan, Me = systemPurple, Money = systemGreen.
+   Light uses the accessible (increase contrast) variants so white text on a tint fill passes AA;
+   dark uses the brighter accessible variants so tint text on a soft fill passes AA. */
 :root {
-  --tab-today: #b04a0a;
-  --tab-home: #be185d;
-  --tab-food: #0e7490;
-  --tab-me: #7e22ce;
-  --tab-money: #137036;
+  --tab-today: #c93400;
+  --tab-home: #d30f45;
+  --tab-food: #0071a4;
+  --tab-me: #8944ab;
+  --tab-money: #1f7a35;
 }
 .dark {
-  --tab-today: #fb923c;
-  --tab-home: #f472b6;
-  --tab-food: #22d3ee;
-  --tab-me: #c084fc;
-  --tab-money: #4ade80;
+  --tab-today: #ffb340;
+  --tab-home: #ff6482;
+  --tab-food: #70d7ff;
+  --tab-me: #da8fff;
+  --tab-money: #30db5b;
 }
-html[data-tab='today'] { --accent: var(--tab-today); --accent-soft: #fdebdc; }
-html[data-tab='home'] { --accent: var(--tab-home); --accent-soft: #fce4ef; }
-html[data-tab='food'] { --accent: var(--tab-food); --accent-soft: #d9f1f6; }
-html[data-tab='me'] { --accent: var(--tab-me); --accent-soft: #f1e4fb; }
-html[data-tab='money'] { --accent: var(--tab-money); --accent-soft: #dcf3e3; }
-html.dark[data-tab='today'] { --accent-ink: #2a1505; --accent-soft: #3a2414; }
-html.dark[data-tab='home'] { --accent-ink: #2b0a19; --accent-soft: #3a1a29; }
-html.dark[data-tab='food'] { --accent-ink: #04222a; --accent-soft: #133238; }
-html.dark[data-tab='me'] { --accent-ink: #1f0b33; --accent-soft: #2d1f3d; }
-html.dark[data-tab='money'] { --accent-ink: #062611; --accent-soft: #15301f; }
+html[data-tab='today'] { --accent: var(--tab-today); }
+html[data-tab='home'] { --accent: var(--tab-home); }
+html[data-tab='food'] { --accent: var(--tab-food); }
+html[data-tab='me'] { --accent: var(--tab-me); }
+html[data-tab='money'] { --accent: var(--tab-money); }
+/* Dark tints are bright, so labels on a tint fill are black (AA contrast on every tab). */
+html.dark { --accent-ink: #000000; }
 
 html,
 body,
@@ -119,6 +178,10 @@ html {
 
 body {
   @apply bg-bg text-ink font-sans antialiased;
+  /* iOS Body text style. */
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-x pan-y;
   /* Receipt figures: every digit lines up, everywhere (RM amounts, counts, kcal). */
@@ -174,6 +237,68 @@ input[type='number'] {
   padding-bottom: max(env(safe-area-inset-bottom), 0px);
 }
 
+/* iOS press feedback: the control dims while held. Low specificity so explicit states win. */
+:where(button, a, [role='button'], summary, label:has(> input[type='file'])) {
+  transition-property: opacity, background-color, color, transform, box-shadow;
+  transition-duration: 0.18s;
+  transition-timing-function: var(--ease-ios);
+}
+:where(button, a, [role='button'], summary, label:has(> input[type='file'])):active:not(:disabled) {
+  opacity: 0.6;
+  transition-duration: 0s;
+}
+
+/* Translucent material for the navigation bar and tab bar. */
+.ios-bar {
+  background: var(--bar);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* Inset grouped list: rows separated by a hairline that starts at the text, not the cell edge.
+   Set --sep-inset on the list (default 16px) or on a row with a leading icon (e.g. 60px). */
+.ios-list > * + * {
+  position: relative;
+}
+.ios-list > * + *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--sep-inset, 16px);
+  height: 0.5px;
+  background: var(--sep);
+  pointer-events: none;
+}
+
+/* Existing `divide-y divide-line` lists get the same inset hairline (iOS style). */
+.divide-y.divide-line > :not(:last-child) {
+  border-bottom-width: 0 !important;
+}
+@layer utilities {
+  :where(.divide-y.divide-line > * + *) {
+    position: relative;
+  }
+}
+.divide-y.divide-line > * + *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--sep-inset, 16px);
+  height: 0.5px;
+  background: var(--sep);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hairline-b {
+  box-shadow: inset 0 -0.5px 0 var(--sep);
+}
+.hairline-t {
+  box-shadow: inset 0 0.5px 0 var(--sep);
+}
+
 .scrollbar-none {
   scrollbar-width: none;
 }
@@ -190,7 +315,7 @@ input[type='number'] {
   }
 }
 .animate-sheet {
-  animation: sheet-up 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: sheet-up 0.42s cubic-bezier(0.32, 0.72, 0, 1);
 }
 @keyframes fade-in {
   from {

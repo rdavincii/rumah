@@ -72,7 +72,7 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
   const open = useOpenItem();
   if (sorting) {
     return (
-      <div className="pointer-events-none relative overflow-hidden rounded-2xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
+      <div className="pointer-events-none relative overflow-hidden rounded-2xl bg-surface">
         <TilePhoto item={item} />
         <div className="px-2.5 pb-2.5 pt-2">
           <p className="line-clamp-2 min-h-[2.5em] text-[14px] font-medium leading-[1.25] break-words">{item.name}</p>
@@ -85,12 +85,12 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
     );
   }
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]">
+    <div className="relative overflow-hidden rounded-2xl bg-surface">
       <div
         role="button"
         tabIndex={0}
         aria-label={`${item.name}, ${stockLabel(item)}`}
-        className="block cursor-pointer transition-transform active:scale-[0.98]"
+        className="block cursor-pointer transition-transform active:opacity-60"
         onClick={() => open(item.id)}
         onKeyDown={onActivate(() => open(item.id))}
       >
@@ -147,8 +147,8 @@ function SmallTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean 
       tabIndex={sorting ? undefined : 0}
       aria-label={sorting ? undefined : `${item.name}, ${stockLabel(item)}`}
       className={cx(
-        'relative min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
-        sorting ? 'pointer-events-none' : 'cursor-pointer transition-transform active:scale-[0.97]',
+        'relative min-w-0 overflow-hidden rounded-xl bg-surface',
+        sorting ? 'pointer-events-none' : 'cursor-pointer transition-transform active:opacity-60',
       )}
       onClick={sorting ? undefined : () => open(item.id)}
       onKeyDown={sorting ? undefined : onActivate(() => open(item.id))}
@@ -244,7 +244,7 @@ export function ItemDetailsList({
   const locations = useLocationsMap();
   const members = useMembersMap();
   return (
-    <Card className={cx('divide-y divide-line overflow-hidden', className)}>
+    <Card className={cx('divide-y divide-line overflow-hidden [--sep-inset:68px]', className)}>
       {items.map((x) => (
         <ItemDetailsRow
           key={x.item.id}

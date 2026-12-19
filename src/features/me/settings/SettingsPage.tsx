@@ -98,7 +98,7 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="Workout and skincare">
-        <Card className="divide-y divide-line">
+        <Card className="divide-y divide-line [--sep-inset:48px]">
           <Link to="/me/workout?tab=plan" className="flex min-h-14 items-center gap-3 px-4">
             <Dumbbell size={20} className="text-accent" /><span className="flex-1"><span className="block font-medium">Workout plan</span><span className="block text-xs text-ink-2">Goal, training days, level and the habit it ticks</span></span><ChevronRight size={18} className="text-ink-3" />
           </Link>

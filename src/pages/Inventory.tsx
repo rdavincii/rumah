@@ -231,7 +231,7 @@ export function InventoryPage() {
             ) : view === 'details' ? (
               <ItemDetailsList items={g.items} hideLocation={group === 'location'} hideOwner={group === 'owner'} />
             ) : (
-            <Card className="divide-y divide-line overflow-hidden">
+            <Card className="divide-y divide-line overflow-hidden [--sep-inset:68px]">
               {g.items.map((x) => (
                 <ItemRow
                   key={x.item.id}

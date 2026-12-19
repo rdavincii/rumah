@@ -324,7 +324,7 @@ export function SpendingPage() {
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm text-ink-3">Spent in {monthLabel(selected)}</p>
-            <p className="text-[32px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(total)}</p>
+            <p className="font-rounded text-[32px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(total)}</p>
           </div>
           <div className="text-right text-xs text-ink-3">
             {delta != null && (
@@ -503,7 +503,7 @@ export function SpendingPage() {
 
           <Slot layout={layout} k="biggest">
           <SectionTitle>Biggest spends</SectionTitle>
-          <Card className="divide-y divide-line overflow-hidden">
+          <Card className="divide-y divide-line overflow-hidden [--sep-inset:62px]">
             {largest.map((e) => (
               <EntryRow key={e.kind + e.id} e={e} onEdit={onEdit} onDelete={onDelete} />
             ))}
@@ -536,7 +536,7 @@ export function SpendingPage() {
           >
             All spends
           </SectionTitle>
-          <Card className="divide-y divide-line overflow-hidden">
+          <Card className="divide-y divide-line overflow-hidden [--sep-inset:62px]">
             {shown.map((e) => (
               <EntryRow key={e.kind + e.id} e={e} onEdit={onEdit} onDelete={onDelete} />
             ))}
@@ -576,7 +576,7 @@ export function SpendingPage() {
       {showHousehold && receipts.length > 0 && (
         <>
           <SectionTitle>Receipts</SectionTitle>
-          <Card className="divide-y divide-line">
+          <Card className="divide-y divide-line [--sep-inset:44px]">
             {receipts.map((r) => (
               <div key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <Receipt size={16} className="shrink-0 text-ink-3" />
@@ -627,7 +627,7 @@ export function SpendingPage() {
                 setAddOpen(false);
                 a.run();
               }}
-              className="flex flex-col items-center gap-2 rounded-2xl bg-muted px-3 py-4 text-sm font-medium active:scale-[0.98]"
+              className="flex flex-col items-center gap-2 rounded-2xl bg-muted px-3 py-4 text-sm font-medium active:opacity-60"
             >
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft text-accent">
                 <a.icon size={22} />

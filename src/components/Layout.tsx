@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, ChartLine, Check, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
@@ -128,7 +128,7 @@ export function Layout() {
 
       <TabFab tab={tab} pathname={pathname} />
 
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-surface/75 backdrop-blur-xl backdrop-saturate-150">
+      <nav className="pb-safe ios-bar hairline-t fixed inset-x-0 bottom-0 z-30">
         <div className="mx-auto grid max-w-xl grid-cols-5">
           {tabOrder.map((k) => NAV.find((n) => n.tab === k)!).map(({ to, label, icon: Icon, end, match, tab: t }) => (
             <NavLink
@@ -138,9 +138,9 @@ export function Layout() {
               {...tabPress}
               aria-description="Long-press to arrange tabs"
               style={({ isActive }) => (isActive || (match && inHome) ? { color: `var(--tab-${t})` } : undefined)}
-              className="relative flex h-14 select-none flex-col items-center justify-center gap-0.5 pt-1 text-[10px] font-medium text-ink-3 [-webkit-touch-callout:none]"
+              className="relative flex h-[50px] select-none flex-col items-center justify-center gap-0.5 pt-1 text-[10px] font-medium text-ink-3 [-webkit-touch-callout:none]"
             >
-              <Icon size={24} strokeWidth={1.9} aria-hidden="true" />
+              <Icon size={24} strokeWidth={1.75} aria-hidden="true" />
               {label}
               {match && shoppingCount > 0 && <CountBadge n={shoppingCount} className="right-[calc(50%-20px)] top-2" />}
             </NavLink>
@@ -156,7 +156,7 @@ export function Layout() {
 }
 
 const FAB_CLS =
-  'fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-[max(16px,calc(50vw-288px+16px))] z-40 flex h-14 w-14 select-none items-center justify-center rounded-full bg-accent text-accent-ink shadow-lg shadow-black/20 transition-transform active:scale-95 [-webkit-touch-callout:none]';
+  'fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-[max(16px,calc(50vw-288px+16px))] z-40 flex h-14 w-14 select-none items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-opacity active:opacity-60 [-webkit-touch-callout:none]';
 
 /** The round button above the tab bar. What it does depends on the tab. */
 function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
@@ -248,7 +248,7 @@ function ChoiceTile({ icon: Icon, label, selected, onClick }: { icon: LucideIcon
       type="button"
       onClick={onClick}
       className={cx(
-        'flex flex-col items-center gap-2 rounded-xl px-2 py-4 text-sm font-medium transition active:scale-[0.98]',
+        'flex flex-col items-center gap-2 rounded-xl px-2 py-4 text-[15px] font-medium transition-opacity active:opacity-60',
         selected ? 'bg-accent-soft text-accent' : 'bg-muted text-ink',
       )}
     >
@@ -280,15 +280,15 @@ export function HomeTabs() {
     { to: '/chores', label: 'To-do' },
   ];
   return (
-    <div className="mb-4 flex rounded-xl bg-muted p-1">
+    <div className="mb-4 flex min-w-0 rounded-[9px] bg-muted p-0.5" role="tablist" aria-label="Home sections">
       {tabs.map((t) => (
         <NavLink
           key={t.to}
           to={t.to}
           className={({ isActive }) =>
             cx(
-              'relative flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium transition',
-              isActive ? 'bg-surface text-ink shadow-sm' : 'text-ink-3',
+              'relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[7px] text-[13px] font-medium transition-[background-color,box-shadow] duration-200',
+              isActive ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink',
             )
           }
         >
@@ -304,8 +304,36 @@ export function HomeTabs() {
   );
 }
 
+/** True once `el` has scrolled up under the top nav bar. */
+export function useScrolledPast(ref: React.RefObject<HTMLElement | null>, barRef: React.RefObject<HTMLElement | null>) {
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const el = ref.current;
+      const bar = barRef.current?.getBoundingClientRect().bottom ?? 56;
+      if (el) setPast(el.getBoundingClientRect().bottom <= bar + 1);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(check);
+    };
+    check();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [ref, barRef]);
+  return past;
+}
+
 /**
- * Large page title with buttons on the right.
+ * iOS large-title header. A nav bar row sits on top (back link on the left, buttons on the right);
+ * the large title sits below it. Once the large title scrolls away, the bar turns translucent with a
+ * hairline and shows the title small and centred, like Health or Reminders.
  *
  * Tab pages pass `main`: their right side is always, in this order,
  * [page extras] [sort] [settings] [profile], so the last three never move between tabs.
@@ -316,37 +344,75 @@ export function PageHeader({
   actions,
   sort,
   main,
+  back,
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
   sort?: ReactNode;
   main?: boolean;
+  /** iOS back button in the bar, e.g. { to: '/me', label: 'Me' }; to: -1 goes back in history. */
+  back?: { to: string | -1; label: string };
 }) {
   const navigate = useNavigate();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const collapsed = useScrolledPast(titleRef, barRef);
   return (
-    <header className="mb-4 flex items-start justify-between gap-3 pt-3">
-      <div className="min-w-0">
-        <h1 className="break-words text-[34px] font-semibold leading-[1.1] tracking-[-0.02em]">{title}</h1>
-        {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <SyncIndicator />
-        {actions}
-        {main ? (
-          <>
-            {sort ?? <span aria-hidden className="w-10" />}
-            <IconButton label="Settings" onClick={() => navigate('/settings')}>
-              <Settings size={20} />
-            </IconButton>
-            <MemberSwitch always />
-          </>
-        ) : (
-          <>
-            {sort}
-            <MemberSwitch />
-          </>
+    // `contents`: the bar's sticky range is the whole page, not just this header.
+    <header className="contents">
+      <div
+        ref={barRef}
+        className={cx(
+          'sticky top-0 z-20 -mx-4 -mt-[max(env(safe-area-inset-top),12px)] px-4 pt-[max(env(safe-area-inset-top),12px)] transition-[background-color,box-shadow] duration-200',
+          collapsed && 'ios-bar hairline-b',
         )}
+      >
+        <div className="flex h-11 min-w-0 items-center gap-1">
+          {back && (
+            <button
+              type="button"
+              onClick={() => (back.to === -1 ? navigate(-1) : navigate(back.to))}
+              className="-ml-2 flex h-11 min-w-0 shrink-0 items-center pr-1 text-[17px] text-accent"
+            >
+              <ChevronLeft size={28} strokeWidth={2} className="-mr-0.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{back.label}</span>
+            </button>
+          )}
+          <div
+            aria-hidden={!collapsed}
+            className={cx(
+              'min-w-0 flex-1 truncate text-center text-[17px] font-semibold transition-opacity duration-200',
+              collapsed ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            {title}
+          </div>
+          <div className="-mr-2 flex shrink-0 items-center">
+            <SyncIndicator />
+            {actions}
+            {main ? (
+              <>
+                {sort}
+                <IconButton label="Settings" onClick={() => navigate('/settings')}>
+                  <Settings size={22} strokeWidth={1.75} />
+                </IconButton>
+                <MemberSwitch always />
+              </>
+            ) : (
+              <>
+                {sort}
+                <MemberSwitch />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="mb-4 min-w-0">
+        <h1 ref={titleRef} className="mt-0.5 break-words text-[34px] font-semibold leading-[41px] tracking-[0.01em]">
+          {title}
+        </h1>
+        {subtitle && <div className="mt-0.5 text-[15px] leading-5 text-ink-3">{subtitle}</div>}
       </div>
     </header>
   );
@@ -368,7 +434,7 @@ export function MemberSwitch({ always }: { always?: boolean }) {
         type="button"
         aria-label={me ? `Profile: ${me.name}` : 'Profile'}
         onClick={() => setOpen(true)}
-        className="ml-0.5 grid size-10 place-items-center rounded-full transition active:scale-95"
+        className="ml-0.5 grid size-10 shrink-0 place-items-center rounded-full transition-opacity active:opacity-60"
       >
         {me ? <Avatar member={me} size={32} /> : <User size={20} className="text-ink-2" />}
       </button>

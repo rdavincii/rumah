@@ -166,7 +166,7 @@ export function HomePage() {
           >
             Chores today
           </SectionTitle>
-          <Card className="divide-y divide-line">
+          <Card className="divide-y divide-line [--sep-inset:54px]">
             {dueChores.length === 0 ? (
               <p className="px-4 py-4 text-sm text-ink-3">All caught up. Nothing due today.</p>
             ) : (
@@ -186,7 +186,7 @@ export function HomePage() {
         <Card className="flex items-end justify-between gap-4 p-4" onClick={() => navigate('/spending')}>
           <div>
             <p className="text-sm text-ink-3">{monthLabel(thisMonth.key, true)}</p>
-            <p className="mt-0.5 text-[28px] font-semibold tracking-tight tabular-nums">{rm(thisMonth.total)}</p>
+            <p className="font-rounded mt-0.5 text-[28px] font-semibold tracking-tight tabular-nums">{rm(thisMonth.total)}</p>
           </div>
           <div className="h-20 w-40">
             <ResponsiveContainer width="100%" height="100%">
@@ -228,7 +228,7 @@ export function HomePage() {
         </Card>
       )}
 
-      <div className="flex flex-col gap-2.5 *:empty:hidden">
+      <div className="flex flex-col gap-3 *:empty:hidden">
         {layout.order
           .filter((k) => !layout.hidden.includes(k))
           .map((k) => (
@@ -258,13 +258,13 @@ function StatChip({ icon, value, label, onClick }: { icon: ReactNode; value: num
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-2 rounded-2xl bg-muted px-3 py-2.5 text-left transition active:scale-[0.98]"
+      className="flex min-w-0 flex-col gap-1.5 rounded-2xl bg-surface px-3 py-2.5 text-left transition active:opacity-60"
     >
-      <span className="text-accent">{icon}</span>
-      <span className="min-w-0">
-        <span className="block text-lg font-semibold leading-none tabular-nums">{value}</span>
-        <span className="mt-1 block truncate text-[11px] text-ink-2">{label}</span>
+      <span className="flex items-center justify-between gap-2">
+        <span className="shrink-0 text-accent">{icon}</span>
+        <span className="font-rounded text-[22px] font-semibold leading-none tabular-nums">{value}</span>
       </span>
+      <span className="block truncate text-[13px] font-medium text-ink-3">{label}</span>
     </button>
   );
 }

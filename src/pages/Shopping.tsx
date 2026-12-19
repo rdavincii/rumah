@@ -177,14 +177,14 @@ export function ShoppingPage() {
                 {list.some((r) => r.price) ? ` · ${rm(list.reduce((s, r) => s + (r.price ?? 0) * r.qty, 0))}` : ''}
               </span>
             </div>
-            <Card className="divide-y divide-line overflow-hidden">
+            <Card className="divide-y divide-line overflow-hidden [--sep-inset:56px]">
               {list.map((r) => (
-                <div key={r.key} className="flex items-center gap-3 px-3.5 py-2.5">
+                <div key={r.key} className="flex items-center gap-3 px-4 py-2.5">
                   <button
                     type="button"
                     onClick={() => tick(r)}
                     aria-label={`Got ${r.name}`}
-                    className="group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-90"
+                    className="group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
                   >
                     <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-line text-transparent transition group-hover:border-accent group-hover:text-accent">
                       <Check size={14} strokeWidth={3} />

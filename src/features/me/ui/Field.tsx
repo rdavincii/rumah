@@ -2,15 +2,15 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type Selec
 import { cn } from '@/features/me/ui/cn';
 import { DateInput, TimeInput } from '@/components/ui';
 
-const CONTROL = 'w-full bg-surface text-ink border border-line rounded-xl px-3 min-h-11 placeholder:text-ink-2/80 focus-visible:outline-2 focus-visible:outline-accent aria-[invalid=true]:border-danger';
+const CONTROL = 'w-full min-w-0 bg-muted text-ink text-[17px] border-0 rounded-xl px-3 min-h-11 placeholder:text-ink-3 outline-none focus-visible:ring-2 focus-visible:ring-accent/40 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-danger';
 
 export function Field({ label, hint, error, children, htmlFor }: { label: string; hint?: string; error?: string | null; children: ReactNode; htmlFor?: string }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-ink">{label}</label>
+      <label htmlFor={htmlFor} className="block px-1 text-[13px] text-ink-3">{label}</label>
       {children}
-      {hint && !error && <p className="text-xs text-ink-2">{hint}</p>}
-      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      {hint && !error && <p className="px-1 text-[13px] text-ink-3">{hint}</p>}
+      {error && <p role="alert" className="px-1 text-[13px] text-danger">{error}</p>}
     </div>
   );
 }
@@ -67,14 +67,14 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
   return (
     <div className={cn('flex items-center justify-between gap-4 min-h-11', disabled && 'opacity-50')}>
       <div className="min-w-0">
-        <label htmlFor={id} className="block text-ink font-medium">{label}</label>
-        {description && <p className="text-xs text-ink-2 mt-0.5">{description}</p>}
+        <label htmlFor={id} className="block text-[17px] text-ink">{label}</label>
+        {description && <p className="text-[13px] text-ink-3 mt-0.5">{description}</p>}
       </div>
       <button
         id={id} type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-        className={cn('relative shrink-0 w-12 h-7 rounded-full transition-colors press', checked ? 'bg-accent' : 'bg-ink-3/60')}
+        className={cn('relative shrink-0 w-[51px] h-[31px] rounded-full transition-colors duration-200', checked ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}
       >
-        <span className={cn('absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow transition-transform duration-200', checked && 'translate-x-5')} />
+        <span className={cn('absolute top-0.5 left-0.5 size-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', checked && 'translate-x-5')} />
       </button>
     </div>
   );
@@ -85,13 +85,13 @@ export function Segmented<T extends string | number>({ value, onChange, options,
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; aria?: string }[]; label: string; className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex w-full p-1 gap-1 rounded-xl bg-muted', className)}>
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex w-full min-w-0 p-0.5 rounded-[9px] bg-muted', className)}>
       {options.map(o => (
         <button
           key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} aria-label={o.aria}
           onClick={() => onChange(o.value)}
-          className={cn('press min-w-0 flex-1 min-h-9 px-2 rounded-lg text-[13px] font-medium transition-colors',
-            o.value === value ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.04)]' : 'text-ink-2 hover:text-ink')}
+          className={cn('min-w-0 flex-1 min-h-8 truncate px-2 rounded-[7px] text-[13px] font-medium transition-[background-color,box-shadow] duration-200',
+            o.value === value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink')}
         >{o.label}</button>
       ))}
     </div>
@@ -101,8 +101,8 @@ export function Segmented<T extends string | number>({ value, onChange, options,
 export function Chip({ selected, onClick, children, className, ...rest }: { selected?: boolean; onClick?: () => void; children: ReactNode; className?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
-      className={cn('press inline-flex max-w-full items-center gap-1.5 min-h-9 px-3 rounded-full text-[13px] font-medium transition-colors',
-        selected ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2 hover:bg-line', className)}
+      className={cn('press inline-flex max-w-full items-center gap-1.5 min-h-8 px-3 rounded-full text-[15px] font-medium transition-colors',
+        selected ? 'bg-accent text-accent-ink' : 'bg-muted text-ink', className)}
       {...rest}>{children}</button>
   );
 }

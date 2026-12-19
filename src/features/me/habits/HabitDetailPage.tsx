@@ -198,7 +198,7 @@ function Stat({ label, value, unit, icon }: { label: string; value: string; unit
   return (
     <Card className="p-3.5">
       <p className="text-xs text-ink-2 flex items-center gap-1.5">{icon}{label}</p>
-      <p className="tracking-tight text-2xl font-semibold mt-1 leading-none tabular-nums">{value}</p>
+      <p className="font-rounded tracking-tight text-2xl font-semibold mt-1 leading-none tabular-nums">{value}</p>
       {unit && <p className="text-xs text-ink-2 mt-1 tabular-nums">{unit}</p>}
     </Card>
   );

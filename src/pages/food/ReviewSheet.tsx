@@ -193,7 +193,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
   }
 
   return (
-    <div className="rounded-2xl border border-line p-3">
+    <div className="rounded-2xl bg-muted p-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <Field label="What">
@@ -399,8 +399,8 @@ export function Toggle({ label, on, onToggle }: { label: string; on: boolean; on
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onToggle(!on)} className="mt-1 flex w-full items-center justify-between py-2 text-[15px] font-medium">
       {label}
-      <span className={cx('relative h-6 w-10 rounded-full transition', on ? 'bg-accent' : 'bg-line')}>
-        <span className={cx('absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform', on ? 'translate-x-4' : 'translate-x-0')} />
+      <span className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}>
+        <span className={cx('absolute left-0.5 top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', on ? 'translate-x-5' : 'translate-x-0')} />
       </span>
     </button>
   );

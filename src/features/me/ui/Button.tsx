@@ -5,16 +5,16 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-ink hover:brightness-110',
-  secondary: 'bg-muted text-ink hover:bg-line',
-  soft: 'bg-accent-soft text-accent hover:bg-accent-soft/70',
-  ghost: 'text-ink hover:bg-muted',
-  danger: 'bg-danger text-accent-ink hover:opacity-90',
+  primary: 'bg-accent text-accent-ink',
+  secondary: 'bg-muted text-accent',
+  soft: 'bg-accent-soft text-accent',
+  ghost: 'text-accent',
+  danger: 'bg-danger-soft text-danger',
 };
 const SIZES: Record<Size, string> = {
-  sm: 'min-h-9 px-3 text-sm rounded-xl',
-  md: 'min-h-11 px-4 text-base rounded-xl',
-  lg: 'min-h-12 px-5 text-base rounded-2xl',
+  sm: 'min-h-8 px-3 text-[15px] rounded-xl',
+  md: 'min-h-11 px-4 text-[17px] rounded-xl',
+  lg: 'min-h-[50px] px-5 text-[17px] font-semibold rounded-2xl',
 };
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -47,9 +47,9 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
         ref={ref} type={type} aria-label={label} title={label}
         className={cn(
           'press inline-grid place-items-center size-11 rounded-full shrink-0',
-          variant === 'ghost' && 'text-ink hover:bg-muted',
-          variant === 'soft' && 'bg-accent-soft text-accent hover:bg-accent-soft/70',
-          variant === 'secondary' && 'bg-muted text-ink hover:bg-line',
+          variant === 'ghost' && 'text-accent',
+          variant === 'soft' && 'bg-accent-soft text-accent',
+          variant === 'secondary' && 'bg-muted text-ink',
           className,
         )}
         {...rest}

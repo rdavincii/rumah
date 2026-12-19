@@ -61,7 +61,7 @@ function EditRow({
   return (
     <li className="py-2">
       <div className="flex items-center gap-3">
-        <button type="button" onClick={() => setIcons((v) => !v)} aria-label={`Change icon for ${opt.name}`} aria-expanded={icons} className="rounded-full active:scale-95">
+        <button type="button" onClick={() => setIcons((v) => !v)} aria-label={`Change icon for ${opt.name}`} aria-expanded={icons} className="rounded-full active:opacity-60">
           <CatDot kind={kind} opt={opt} size={40} />
         </button>
         <input
@@ -75,7 +75,7 @@ function EditRow({
           autoComplete="off"
           className="h-10 min-w-0 flex-1 rounded-xl bg-bg px-3 text-base outline-none focus:ring-2 focus:ring-accent/30"
         />
-        <button type="button" onClick={onRemove} aria-label={`Remove ${opt.name}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger active:scale-95">
+        <button type="button" onClick={onRemove} aria-label={`Remove ${opt.name}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger active:opacity-60">
           <Trash2 size={17} />
         </button>
       </div>
@@ -166,7 +166,7 @@ export function CategoryPicker({
                   onPick(o.name);
                   onClose();
                 }}
-                className="flex flex-col items-center gap-1.5 active:scale-95"
+                className="flex flex-col items-center gap-1.5 active:opacity-60"
               >
                 <span className={cx('rounded-full p-0.5 ring-2', on ? 'ring-accent' : 'ring-transparent')}>
                   <CatDot kind={kind} opt={o} />
@@ -175,7 +175,7 @@ export function CategoryPicker({
               </button>
             );
           })}
-          <button type="button" onClick={() => setEditing(true)} className="flex flex-col items-center gap-1.5 active:scale-95">
+          <button type="button" onClick={() => setEditing(true)} className="flex flex-col items-center gap-1.5 active:opacity-60">
             <span className="p-0.5">
               <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-line text-ink-3">
                 <Plus size={22} aria-hidden="true" />

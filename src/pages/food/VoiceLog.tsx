@@ -20,7 +20,7 @@ export function HoldMicButton({ voice, size = 'lg', label }: { voice: HoldToTalk
       className={cx(
         'relative inline-flex shrink-0 select-none items-center justify-center rounded-full transition-[transform,background-color] [-webkit-touch-callout:none]',
         big ? 'h-20 w-20' : 'h-10 w-10',
-        rec ? (voice.cancelArmed ? 'scale-90 bg-danger text-white' : 'scale-110 bg-accent text-accent-ink') : big ? 'bg-accent text-accent-ink active:scale-95' : 'text-ink-2 hover:bg-muted active:scale-95',
+        rec ? (voice.cancelArmed ? 'scale-90 bg-danger text-white' : 'scale-110 bg-accent text-accent-ink') : big ? 'bg-accent text-accent-ink active:opacity-60' : 'text-ink-2 hover:bg-muted active:opacity-60',
       )}
     >
       {rec && !voice.cancelArmed && (
@@ -131,7 +131,7 @@ export function VoiceSheet({
               name="meal-transcript"
               aria-label="What you ate"
               placeholder={placeholder ?? 'e.g. nasi lemak ayam rm8 and teh tarik kurang manis…'}
-              className="w-full resize-none rounded-xl border border-line bg-bg px-3 py-2.5 text-base leading-snug outline-none placeholder:text-ink-3 focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
+              className="w-full resize-none rounded-xl bg-muted px-3 py-2.5 text-base leading-snug outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-accent/40"
             />
             {improving && (
               <span role="status" className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">

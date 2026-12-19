@@ -199,8 +199,8 @@ export default function ProgressPage() {
 
       <Section title="Gratitude & journaling">
         <div className="grid grid-cols-2 gap-3">
-          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{gDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with gratitude{gStreak.current ? ` · ${gStreak.current}-day streak` : ''}</p></Card>
-          <Card className="p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{jDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with a journal entry</p></Card>
+          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{gDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with gratitude{gStreak.current ? ` · ${gStreak.current}-day streak` : ''}</p></Card>
+          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{jDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with a journal entry</p></Card>
         </div>
       </Section>
 

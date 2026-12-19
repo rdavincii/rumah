@@ -245,7 +245,7 @@ export function FoodHome() {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && send()}
             placeholder="e.g. nasi ayam madu, teh tarik 2.50…"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-base outline-none placeholder:text-ink-3 focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
+            className="h-11 min-w-0 flex-1 rounded-xl bg-muted px-3 text-base outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-accent/40"
             aria-label="Quick log"
             name="quick-log"
             autoComplete="off"
@@ -258,7 +258,7 @@ export function FoodHome() {
               aria-label="Hold to talk"
               title="Hold to talk"
               className={cx(
-                'relative inline-flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full text-ink-2 transition-transform hover:bg-muted [-webkit-touch-callout:none]',
+                'relative inline-flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full text-accent transition-transform [-webkit-touch-callout:none]',
                 voice.phase === 'recording' && !voiceMode && (voice.cancelArmed ? 'bg-danger text-white' : 'scale-110 bg-accent text-accent-ink'),
               )}
             >
@@ -476,7 +476,7 @@ export function Ring({ value, target, size = 112 }: { value: number; target: num
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-semibold leading-none tabular-nums">{Math.round(value)}</span>
+        <span className="font-rounded text-2xl font-semibold leading-none tabular-nums">{Math.round(value)}</span>
         <span className="mt-1 text-[11px] text-ink-3">kcal eaten</span>
       </div>
     </div>

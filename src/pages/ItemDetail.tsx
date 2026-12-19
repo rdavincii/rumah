@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, BellOff, ListPlus, Pencil, Trash, Utensils, X } from 'lucide-react';
+import { BellOff, ChevronLeft, ListPlus, Trash, Utensils, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -93,21 +93,27 @@ export function ItemDetailPage() {
 
   return (
     <>
-      <div className="flex items-center justify-between pt-2">
-        <IconButton
-          label="Back"
+      <div className="flex h-11 items-center justify-between pt-2">
+        <button
+          type="button"
           onClick={() => {
             const idx = (window.history.state as { idx?: number } | null)?.idx;
             if (idx === 0 || window.history.length <= 1) navigate('/inventory');
             else navigate(-1);
           }}
-          className="-ml-2"
+          className="-ml-2 flex h-11 items-center gap-0.5 pr-2 text-[17px] text-accent active:opacity-60"
         >
-          <ArrowLeft size={22} />
-        </IconButton>
-        <IconButton label="Edit item" onClick={() => openItemForm({ itemId: item.id })}>
-          <Pencil size={19} />
-        </IconButton>
+          <ChevronLeft size={26} strokeWidth={2} aria-hidden />
+          Back
+        </button>
+        <button
+          type="button"
+          aria-label="Edit item"
+          onClick={() => openItemForm({ itemId: item.id })}
+          className="-mr-1 h-11 px-1 text-[17px] text-accent active:opacity-60"
+        >
+          Edit
+        </button>
       </div>
 
       <div className="mt-2 flex items-center gap-4">
@@ -157,7 +163,7 @@ export function ItemDetailPage() {
         <div className="mb-4 flex items-end justify-between">
           <div>
             <p className="text-sm text-ink-3">In stock</p>
-            <p className="text-3xl font-semibold tracking-tight tabular-nums">
+            <p className="font-rounded text-3xl font-semibold tracking-tight tabular-nums">
               {portionsOf(item) ? (
                 <span className="text-2xl">{stockLabel(item)}</span>
               ) : (

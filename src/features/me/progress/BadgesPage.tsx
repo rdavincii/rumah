@@ -181,7 +181,7 @@ function SortMenu({ mode, onMode, sorting, onStartSorting, onDone, earnedLabel, 
   if (sorting)
     return (
       <button type="button" aria-label="Done sorting" title="Done" onClick={onDone}
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:scale-95">
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:opacity-60">
         <Check size={20} strokeWidth={2.6} />
       </button>
     );
@@ -190,8 +190,8 @@ function SortMenu({ mode, onMode, sorting, onStartSorting, onDone, earnedLabel, 
     <div className="relative">
       <button ref={btnRef} type="button" aria-label="Sort" title="Sort" aria-haspopup="menu" aria-expanded={open} disabled={disabled}
         onClick={() => setOpen(o => !o)}
-        className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-35',
-          open || mode !== 'custom' ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-muted')}>
+        className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full transition active:opacity-60 disabled:opacity-35',
+          open || mode !== 'custom' ? 'bg-accent-soft text-accent' : 'text-accent')}>
         <ArrowUpDown size={20} />
       </button>
       {open && (
@@ -205,7 +205,7 @@ function SortMenu({ mode, onMode, sorting, onStartSorting, onDone, earnedLabel, 
               items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
             }
           }}
-          className="absolute right-0 top-12 z-30 w-56 rounded-2xl bg-surface p-1 shadow-lg shadow-black/20 ring-1 ring-black/[0.06] dark:ring-white/[0.08]">
+          className="absolute right-0 top-12 z-30 w-56 rounded-2xl bg-surface p-1 shadow-lg shadow-black/20">
           {options.map(o => (
             <button key={o.value} type="button" role="menuitemradio" aria-checked={mode === o.value}
               onClick={() => { onMode(o.value); close(); }}

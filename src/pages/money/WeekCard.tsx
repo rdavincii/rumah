@@ -23,7 +23,7 @@ export function WeekCard({ entries, today }: { entries: Entry[]; today: string }
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-ink-3">This week</p>
-          <p className="text-[24px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(w.totalSen)}</p>
+          <p className="font-rounded text-[24px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(w.totalSen)}</p>
           <p className="mt-0.5 truncate text-xs text-ink-3">
             {w.topCategory ? `Most on ${w.topCategory.name} · ${formatRM(w.topCategory.sen)}` : 'Nothing spent yet this week'}
           </p>

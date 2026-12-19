@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellOff, Check, ChevronRight, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
-import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet, cx } from '@/components/ui';
+import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet, Switch, cx } from '@/components/ui';
+import { PageHeader } from '@/components/Layout';
 import { CollapsibleSection } from '@/components/CollapsibleSection';
 import { commitWithUndo, toast } from '@/components/toast';
 import { api, type NotifyKind, type NotifySettings } from '@/lib/api';
@@ -17,12 +18,12 @@ import { WhatsNewSheet } from '@/components/WhatsNew';
 
 type Theme = 'light' | 'dark' | 'system';
 
-// Settings rhythm (4px grid): quiet hairlines, one row height per list (48 single line, 64 with a hint).
-const HAIRLINE = 'border-black/[0.06] dark:border-white/[0.08]';
-const LIST = 'divide-y divide-black/[0.06] dark:divide-white/[0.08]';
-const ROW = 'flex h-12 w-full items-center gap-3 px-4 text-left';
-const ROW_TAP = 'transition-colors hover:bg-muted/50 active:bg-muted';
-const ROW_2 = cx('flex min-h-16 w-full items-center justify-between gap-3 px-4 py-2 text-left', ROW_TAP);
+// Settings rhythm: iOS inset grouped lists, 44pt rows (60 with a hint), hairlines that start at the text.
+const HAIRLINE = 'border-sep';
+const LIST = 'ios-list overflow-hidden';
+const ROW = 'flex min-h-11 w-full items-center gap-3 px-4 text-left';
+const ROW_TAP = 'transition-colors active:bg-muted';
+const ROW_2 = cx('flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-2 text-left', ROW_TAP);
 
 const PERSONAL_LINKS = [
   { to: '/food/settings', label: 'Calories & body', hint: 'Targets, goal, voice' },
@@ -34,8 +35,8 @@ const PERSONAL_LINKS = [
 /** Section header for the non-list sections, same metrics as CollapsibleSection's header. */
 function Heading({ children }: { children: ReactNode }) {
   return (
-    <div className="mb-2 mt-6 flex h-10 items-center">
-      <h2 className="text-[20px] font-semibold tracking-tight">{children}</h2>
+    <div className="mb-2 mt-7 flex min-h-7 items-end">
+      <h2 className="text-[22px] font-semibold leading-7 tracking-tight">{children}</h2>
     </div>
   );
 }
@@ -162,12 +163,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <div className="flex items-center gap-2 pt-2">
-        <IconButton label="Back" onClick={() => navigate(-1)} className="-ml-2">
-          <ArrowLeft size={22} />
-        </IconButton>
-        <h1 className="text-xl font-semibold">Settings</h1>
-      </div>
+      <PageHeader title="Settings" back={{ to: -1, label: 'Back' }} />
 
       <Heading>Appearance</Heading>
       <Segmented
@@ -183,10 +179,10 @@ export function SettingsPage() {
       <Card className="mt-3">
         <button type="button" onClick={() => setTabOrder(true)} className={ROW_2}>
           <span className="min-w-0">
-            <span className="block font-medium">Tab bar order</span>
-            <span className="block text-xs text-ink-3">Drag to reorder. You can also long-press a tab.</span>
+            <span className="block">Tab bar order</span>
+            <span className="block text-[13px] text-ink-3">Drag to reorder. You can also long-press a tab.</span>
           </span>
-          <ChevronRight size={18} className="shrink-0 text-ink-3" />
+          <ChevronRight size={18} className="shrink-0 text-ink-3/70" />
         </button>
       </Card>
       {tabOrder && <TabOrderSheet onClose={() => setTabOrder(false)} />}
@@ -198,14 +194,14 @@ export function SettingsPage() {
         onAdd={() => setEdit({ kind: 'member', name: '' })}
         addLabel="Add person"
       >
-        <Card className={LIST}>
+        <Card className={cx(LIST, '[--sep-inset:60px]')}>
           {tables.members.length === 0 && <p className={cx(ROW, 'text-sm text-ink-3')}>No one yet</p>}
           {tables.members.map((m) => (
             <div key={m.id} className={cx(ROW, 'pr-2')}>
               <Avatar member={m} size={32} />
-              <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
+              <span className="min-w-0 flex-1 truncate">{m.name}</span>
               {m.id === me?.id ? (
-                <span className="flex h-9 items-center gap-1 px-2 text-xs font-medium text-accent">
+                <span className="flex h-9 shrink-0 items-center gap-1 px-2 text-[15px] text-ink-3">
                   <Check size={14} /> This device
                 </span>
               ) : (
@@ -234,8 +230,8 @@ export function SettingsPage() {
             const n = itemsByLocation.get(l.id) ?? 0;
             return (
               <button key={l.id} type="button" onClick={() => setEdit({ kind: 'location', id: l.id, name: l.name })} className={cx(ROW, ROW_TAP, 'justify-between')}>
-                <span className="min-w-0 truncate font-medium">{l.name}</span>
-                <span className="shrink-0 text-xs text-ink-3 tabular-nums">
+                <span className="min-w-0 truncate">{l.name}</span>
+                <span className="shrink-0 text-[17px] text-ink-3 tabular-nums">
                   {n} {n === 1 ? 'item' : 'items'}
                 </span>
               </button>
@@ -249,14 +245,14 @@ export function SettingsPage() {
           {PERSONAL_LINKS.map((l) => (
             <button key={l.to} type="button" onClick={() => navigate(l.to)} className={ROW_2}>
               <span className="min-w-0">
-                <span className="block font-medium">{l.label}</span>
-                <span className="block text-xs text-ink-3">{l.hint}</span>
+                <span className="block">{l.label}</span>
+                <span className="block text-[13px] text-ink-3">{l.hint}</span>
               </span>
-              <ChevronRight size={18} className="shrink-0 text-ink-3" />
+              <ChevronRight size={18} className="shrink-0 text-ink-3/70" />
             </button>
           ))}
         </Card>
-        <p className="mt-2 text-xs text-ink-3">These apply to {me?.name ?? 'the person using this device'}</p>
+        <p className="mt-1.5 px-4 text-[13px] text-ink-3">These apply to {me?.name ?? 'the person using this device'}</p>
       </CollapsibleSection>
 
       <Heading>Reminders</Heading>
@@ -307,7 +303,7 @@ export function SettingsPage() {
           <Button size="sm" variant="outline" onClick={exportJson}>
             <Download size={15} /> Export backup
           </Button>
-          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-muted px-3 text-[13px] font-medium text-ink-2 hover:bg-line active:bg-line focus-within:ring-2 focus-within:ring-accent">
+          <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl bg-muted px-3 text-[15px] font-medium text-accent focus-within:ring-2 focus-within:ring-accent">
             <Upload size={15} /> Import backup
             <input type="file" accept="application/json" className="sr-only" onChange={(e) => void importJson(e.target.files?.[0])} />
           </label>
@@ -326,13 +322,13 @@ export function SettingsPage() {
       <Heading>Bring in old apps</Heading>
       <ImportOldApps />
 
-      <Button variant="danger" className="mt-6 w-full" onClick={() => void reset()}>
+      <Button variant="danger" size="lg" className="mt-7 w-full" onClick={() => void reset()}>
         <Trash2 size={16} /> {config.mode === 'sheets' ? 'Disconnect this device' : 'Erase data on this device'}
       </Button>
       <button
         type="button"
         onClick={() => setWhatsNew(true)}
-        className="mx-auto mt-6 flex min-h-11 flex-col items-center justify-center rounded-xl px-4 text-xs text-ink-3 tabular-nums hover:bg-muted"
+        className="mx-auto mt-6 flex min-h-11 flex-col items-center justify-center rounded-xl px-4 text-[13px] text-ink-3 tabular-nums"
       >
         <span>Rumah · v{__APP_VERSION__}</span>
         <span className="font-medium text-accent">What's new</span>
@@ -665,17 +661,7 @@ async function endpointId(endpoint: string): Promise<string> {
 
 function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${checked ? 'bg-accent' : 'bg-line'}`}
-    >
-      <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white left-0.5 shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}`} />
-    </button>
+    <Switch checked={checked} onChange={onChange} disabled={disabled} aria-label={label} />
   );
 }
 /** Live AI status from the Sheet: Gemini (+ Gemma on the same key), plus the free GitHub Models and Groq backups. */

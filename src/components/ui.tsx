@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { CalendarDays, Clock, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { CalendarDays, ChevronRight, Clock, X } from 'lucide-react';
 import { isoDate } from '@/lib/dates';
 import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/decimal';
 
@@ -35,8 +35,9 @@ export function Card({ children, className, onClick }: { children: ReactNode; cl
           : undefined
       }
       className={cx(
-        'rounded-2xl bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
-        onClick && 'cursor-pointer transition-transform active:scale-[0.99]',
+        // An iOS inset grouped section: plain secondary background, 12px corners, no ring or shadow.
+        'min-w-0 rounded-2xl bg-surface',
+        onClick && 'cursor-pointer transition-opacity active:opacity-60',
         className,
       )}
     >
@@ -59,17 +60,18 @@ export function Button({
       type="button"
       {...rest}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-xl font-medium transition-[transform,background-color,filter,opacity] select-none',
-        'disabled:opacity-40 disabled:pointer-events-none active:scale-[0.97]',
-        size === 'sm' && 'h-9 px-3 text-[13px]',
-        size === 'md' && 'h-10 px-4 text-sm',
-        size === 'lg' && 'h-12 px-5 text-[15px]',
-        variant === 'primary' && 'bg-accent text-accent-ink hover:brightness-110',
-        variant === 'tint' && 'bg-accent-soft text-accent hover:brightness-110',
+        'inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl font-medium transition-[background-color,opacity] select-none',
+        'disabled:opacity-40 disabled:pointer-events-none active:opacity-60',
+        size === 'sm' && 'h-8 px-3 text-[15px]',
+        size === 'md' && 'h-11 px-4 text-[17px]',
+        size === 'lg' && 'h-[50px] rounded-2xl px-5 text-[17px] font-semibold',
+        // iOS: filled tint for the main action, tinted fill or plain tint text for the rest.
+        variant === 'primary' && 'bg-accent text-accent-ink',
+        variant === 'tint' && 'bg-accent-soft text-accent',
         // 'outline' is kept for old call sites; DESIGN.md has no outlined buttons, so it renders as soft.
-        (variant === 'soft' || variant === 'outline') && 'bg-muted text-ink-2 hover:bg-line',
-        variant === 'ghost' && 'text-ink-2 hover:bg-muted',
-        variant === 'danger' && 'bg-danger-soft text-danger hover:brightness-95',
+        (variant === 'soft' || variant === 'outline') && 'bg-muted text-accent',
+        variant === 'ghost' && 'text-accent',
+        variant === 'danger' && 'bg-danger-soft text-danger',
         className,
       )}
     >
@@ -85,7 +87,7 @@ export function IconButton({ className, children, label, ...rest }: ButtonHTMLAt
       aria-label={label}
       title={label}
       {...rest}
-      className={cx('inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-2 hover:bg-muted active:scale-95', className)}
+      className={cx('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent transition-opacity active:opacity-60', className)}
     >
       {children}
     </button>
@@ -109,8 +111,8 @@ export function Chip({
       onClick={onClick}
       aria-pressed={active === undefined ? undefined : active}
       className={cx(
-        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors',
-        active ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2 hover:bg-line',
+        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium transition-colors',
+        active ? 'bg-accent text-accent-ink' : 'bg-muted text-ink',
         className,
       )}
     >
@@ -162,8 +164,8 @@ export function Avatar({ member, size = 28, ring }: { member?: Member; size?: nu
 
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-3 mt-6 flex items-center justify-between gap-3">
-      <h2 className="min-w-0 text-[20px] font-semibold tracking-tight">{children}</h2>
+    <div className="mb-2 mt-7 flex min-h-7 items-end justify-between gap-3">
+      <h2 className="min-w-0 text-[22px] font-semibold leading-7 tracking-tight">{children}</h2>
       {action}
     </div>
   );
@@ -228,23 +230,35 @@ export function Sheet({
       <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         className={cx(
-          'animate-sheet relative flex w-full max-w-lg flex-col rounded-t-[20px] bg-surface shadow-[0_-4px_24px_rgba(0,0,0,0.12)] sm:rounded-[20px]',
+          'animate-sheet relative flex w-full min-w-0 max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface shadow-[0_-4px_24px_rgba(0,0,0,0.12)] sm:rounded-3xl',
           tall ? 'h-[92dvh]' : 'max-h-[92dvh]',
         )}
       >
-        <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-ink-3/40 sm:hidden" aria-hidden="true" />
+        <div className="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
         {header ?? (
-          <div className="flex items-center justify-between px-5 pb-2 pt-2">
-            <h3 className="text-[17px] font-semibold">{title}</h3>
-            <IconButton label="Close" onClick={onClose} className="-mr-1 h-8! w-8! bg-muted text-ink-3">
-              <X size={16} strokeWidth={2} />
-            </IconButton>
+          // iOS sheet nav bar: Cancel on the left for forms (the footer holds Save), Done on the right otherwise.
+          <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pb-1">
+            <div className="min-w-0">
+              {footer && (
+                <button type="button" onClick={onClose} className="-ml-1 h-11 px-1 text-[17px] text-accent">
+                  Cancel
+                </button>
+              )}
+            </div>
+            <h3 className="max-w-[60vw] truncate text-center text-[17px] font-semibold">{title}</h3>
+            <div className="flex min-w-0 justify-end">
+              {!footer && (
+                <button type="button" onClick={onClose} className="-mr-1 h-11 px-1 text-[17px] font-semibold text-accent">
+                  Done
+                </button>
+              )}
+            </div>
           </div>
         )}
-        <div className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-4', tall && 'flex-1')}>
+        <div className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4', tall && 'flex-1')}>
           {children}
         </div>
-        {footer && <div className="pb-safe border-t border-line px-5 py-3">{footer}</div>}
+        {footer && <div className="pb-safe hairline-t px-4 py-3">{footer}</div>}
       </div>
     </div>
   );
@@ -262,15 +276,15 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
         if (e.currentTarget.querySelector('input,select,textarea,button')?.tagName === 'BUTTON') e.preventDefault();
       }}
     >
-      <span className="mb-1 block text-[13px] font-medium text-ink-2">{label}</span>
+      <span className="mb-1.5 block px-1 text-[13px] text-ink-3">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-ink-3">{hint}</span>}
+      {hint && <span className="mt-1.5 block px-1 text-[13px] text-ink-3">{hint}</span>}
     </label>
   );
 }
 
 const inputCls =
-  'h-11 w-full rounded-xl border border-line bg-bg px-3 text-base outline-none transition-[border-color,box-shadow] focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-ink-3';
+  'h-11 w-full min-w-0 rounded-xl border-0 bg-muted px-3 text-[17px] text-ink outline-none transition-[box-shadow] focus:ring-2 focus:ring-accent/40 placeholder:text-ink-3';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputCls, props.className)} />;
@@ -544,7 +558,7 @@ export function DateTimeInput({
         aria-hidden="true"
         className={cx(
           'pointer-events-none flex items-center',
-          pill ? 'h-8 gap-2 rounded-lg bg-bg px-3 text-base text-ink' : cx(inputCls, 'gap-2'),
+          pill ? 'h-8 gap-2 rounded-lg bg-muted px-3 text-[17px] text-ink' : cx(inputCls, 'gap-2'),
           showClear && (pill ? 'pr-9' : 'pr-11'),
           !value && 'text-ink-3',
         )}
@@ -646,7 +660,7 @@ export function Segmented<T extends string>({
   'aria-label'?: string;
 }) {
   return (
-    <div className="flex rounded-xl bg-muted p-1" role="radiogroup" aria-label={ariaLabel}>
+    <div className="flex min-w-0 rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label={ariaLabel}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -655,8 +669,8 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-9 min-w-0 flex-1 truncate rounded-lg px-1 text-[13px] font-medium transition-[background-color,color,box-shadow]',
-            value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-3',
+            'h-8 min-w-0 flex-1 truncate rounded-[7px] px-1 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-200',
+            value === o.value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink',
           )}
         >
           {o.label}
@@ -672,5 +686,101 @@ export function ChipRow({ children, className, 'aria-label': ariaLabel }: { chil
     <div className={cx('flex flex-wrap gap-2', className)} role={ariaLabel ? 'group' : undefined} aria-label={ariaLabel}>
       {children}
     </div>
+  );
+}
+
+/** iOS switch (51 x 31). Green when on, like Settings. */
+export function Switch({
+  checked,
+  onChange,
+  disabled,
+  className,
+  'aria-label': ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  className?: string;
+  'aria-label'?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cx(
+        'relative inline-flex h-[31px] w-[51px] shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 disabled:opacity-40',
+        checked ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted',
+        className,
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cx(
+          'h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200 ease-ios',
+          checked ? 'translate-x-5' : 'translate-x-0',
+        )}
+      />
+    </button>
+  );
+}
+
+/** Inset grouped list: rows sit in one rounded section with hairlines that start at the text. */
+export function Group({ children, header, footer, className, inset }: { children: ReactNode; header?: ReactNode; footer?: ReactNode; className?: string; /** Separator start, e.g. 60 when rows have a leading icon. */ inset?: number }) {
+  return (
+    <section className={cx('min-w-0', className)}>
+      {header && <h3 className="mb-1.5 px-4 text-[13px] text-ink-3">{header}</h3>}
+      <div className="ios-list min-w-0 overflow-hidden rounded-2xl bg-surface" style={inset ? ({ '--sep-inset': `${inset}px` } as CSSProperties) : undefined}>
+        {children}
+      </div>
+      {footer && <p className="mt-1.5 px-4 text-[13px] text-ink-3">{footer}</p>}
+    </section>
+  );
+}
+
+/** One 44pt row in a Group: optional leading icon, title, secondary value on the right, tertiary chevron when tappable. */
+export function ListRow({
+  icon,
+  title,
+  subtitle,
+  value,
+  trailing,
+  onClick,
+  chevron,
+  destructive,
+  className,
+}: {
+  icon?: ReactNode;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  value?: ReactNode;
+  trailing?: ReactNode;
+  onClick?: () => void;
+  chevron?: boolean;
+  destructive?: boolean;
+  className?: string;
+}) {
+  const body = (
+    <>
+      {icon && <span className="flex h-7 w-7 shrink-0 items-center justify-center">{icon}</span>}
+      <span className="min-w-0 flex-1 py-2.5 text-left">
+        <span className={cx('block truncate text-[17px]', destructive ? 'text-danger' : 'text-ink')}>{title}</span>
+        {subtitle && <span className="block truncate text-[13px] text-ink-3">{subtitle}</span>}
+      </span>
+      {value != null && <span className="max-w-[45%] shrink-0 truncate text-[17px] text-ink-3">{value}</span>}
+      {trailing}
+      {(chevron ?? !!onClick) && <ChevronRight size={18} strokeWidth={2} className="-mr-1 shrink-0 text-ink-3/70" aria-hidden="true" />}
+    </>
+  );
+  const cls = cx('relative flex min-h-11 w-full min-w-0 items-center gap-3 px-4', className);
+  return onClick ? (
+    <button type="button" onClick={onClick} className={cls}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
   );
 }

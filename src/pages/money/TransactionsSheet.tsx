@@ -84,14 +84,14 @@ export function TransactionsSheet(p: TxSheetProps) {
         <div className="mb-3 grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setSeg('spending')} className={cx('rounded-2xl p-3 text-left', seg === 'spending' ? 'bg-accent-soft ring-1 ring-accent/30' : 'bg-muted')}>
             <span className="block text-xs text-ink-3">Spent</span>
-            <span className="block text-[20px] font-semibold tracking-tight tabular-nums">{formatRM(filtered && seg === 'spending' ? shownTotal : monthTotal)}</span>
+            <span className="font-rounded block text-[20px] font-semibold tracking-tight tabular-nums">{formatRM(filtered && seg === 'spending' ? shownTotal : monthTotal)}</span>
             <span className="block text-[11px] text-ink-3 tabular-nums">
               {filtered && seg === 'spending' ? `of ${formatRM(monthTotal)} · ${rows.length} shown` : `${monthRows.length} ${monthRows.length === 1 ? 'spend' : 'spends'}`}
             </span>
           </button>
           <button type="button" onClick={() => setSeg('income')} className={cx('rounded-2xl p-3 text-left', seg === 'income' ? 'bg-ok-soft ring-1 ring-ok/30' : 'bg-muted')}>
             <span className="block text-xs text-ink-3">Income</span>
-            <span className="block text-[20px] font-semibold tracking-tight text-ok tabular-nums">+{formatRM(incomeTotal)}</span>
+            <span className="font-rounded block text-[20px] font-semibold tracking-tight text-ok tabular-nums">+{formatRM(incomeTotal)}</span>
             <span className="block text-[11px] text-ink-3 tabular-nums">{monthIncomes.length} {monthIncomes.length === 1 ? 'entry' : 'entries'}</span>
           </button>
         </div>
@@ -144,11 +144,11 @@ export function TransactionsSheet(p: TxSheetProps) {
           ) : (
             groups.map((g) => (
               <section key={g.day} aria-label={dayHeading(g.day)}>
-                <h4 className="sticky top-0 z-10 -mx-5 flex items-center justify-between border-b border-line bg-surface/95 px-5 py-1.5 text-xs font-semibold text-ink-2 backdrop-blur">
+                <h4 className="sticky top-0 z-10 -mx-4 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-1.5 text-xs font-semibold text-ink-2 backdrop-blur">
                   <span>{dayHeading(g.day)}</span>
                   <span className="tabular-nums">{formatRM(g.totalSen)}</span>
                 </h4>
-                <div className="-mx-5 divide-y divide-line">
+                <div className="-mx-4 divide-y divide-line">
                   {g.rows.map((e) => (
                     <EntryRow key={e.kind + e.id} e={e} onEdit={p.onEdit} onDelete={p.onDelete} showDate={false} />
                   ))}
@@ -161,11 +161,11 @@ export function TransactionsSheet(p: TxSheetProps) {
         ) : (
           incomeGroups.map(([day, list]) => (
             <section key={day} aria-label={dayHeading(day)}>
-              <h4 className="sticky top-0 z-10 -mx-5 flex items-center justify-between border-b border-line bg-surface/95 px-5 py-1.5 text-xs font-semibold text-ink-2 backdrop-blur">
+              <h4 className="sticky top-0 z-10 -mx-4 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-1.5 text-xs font-semibold text-ink-2 backdrop-blur">
                 <span>{dayHeading(day)}</span>
                 <span className="text-ok tabular-nums">+{formatRM(list.reduce((s, x) => s + (Number(x.i.amountSen) || 0), 0))}</span>
               </h4>
-              <div className="-mx-5 divide-y divide-line">
+              <div className="-mx-4 divide-y divide-line">
                 {list.map(({ i }) => (
                   <IncomeRow key={i.id} i={i} onEdit={p.onEditIncome} onDelete={p.onDeleteIncome} />
                 ))}

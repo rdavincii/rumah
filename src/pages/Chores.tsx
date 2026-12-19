@@ -116,7 +116,7 @@ export function ChoresPage() {
           {title} · {cs.length + ps.length}
         </h2>
         <Card>
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-line [--sep-inset:54px]">
             {cs.map((c) => (
               <li key={c.id}>
                 <ChoreRow chore={c} onOpen={() => setEditing(c)} />
@@ -354,7 +354,7 @@ export function ChoresPage() {
             <div className="divide-y divide-line">
               {log.length === 0 && <p className="px-4 py-4 text-sm text-ink-3">Nothing logged yet.</p>}
               {log.map((l) => (
-                <div key={l.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <div key={l.id} className="flex items-center gap-3 px-4 py-2.5">
                   <Avatar member={members.get(l.memberId ?? '')} size={26} />
                   <p className="min-w-0 flex-1 truncate text-sm">
                     <span className="font-medium">{members.get(l.memberId ?? '')?.name ?? 'Someone'}</span>{' '}
@@ -369,7 +369,7 @@ export function ChoresPage() {
             <ListBlock title="My to-dos done">
               <div className="divide-y divide-line">
                 {planGroups.done.slice(0, 20).map((p) => (
-                  <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <div key={p.id} className="flex items-center gap-3 px-4 py-2.5">
                     <p className="min-w-0 flex-1 truncate text-sm">{p.title}</p>
                     <span className="text-xs text-ink-3">
                       {p.completed_at ? formatDate(p.completed_at) : relativeDay(p.plan_date, today, dateFormat)}
@@ -447,7 +447,7 @@ function AddChoice({ icon, title, body, onClick }: { icon: ReactNode; title: str
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-3.5 text-left hover:bg-line active:scale-[0.99]"
+      className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-3.5 text-left hover:bg-line active:opacity-60"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent" aria-hidden>
         {icon}

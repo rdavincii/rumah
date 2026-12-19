@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.31',
+    date: '2026-12-19',
+    items: [
+      'A new look that matches iPhone: big titles that shrink into the top bar as you scroll.',
+      'Lists, switches and sheets now look and work like the iPhone Settings app.',
+      'Sheets have Cancel and Done at the top, where you expect them.',
+      'Clearer text and colours in both light and dark mode.',
+      'Buttons dim when you press them, instead of shrinking.',
+    ],
+  },
+  {
     version: '1.29',
     date: '2026-12-19',
     items: [

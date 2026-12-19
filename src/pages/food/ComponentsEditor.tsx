@@ -8,7 +8,7 @@ import { componentFromFood, sumComponents } from '@/lib/food/combined';
 import { componentToPart, partNutrition, setPartKcal, setPartQty, setPartUnit, unitChoices, type BuilderPart } from '@/lib/food/mealBuilder';
 import type { FoodRef, MealComponent } from '@/lib/food/model';
 import { FoodPicker } from './FoodPicker';
-import { KcalInput, QtyInput, UnitSelect, portionText } from './PortionFields';
+import { PortionRow, portionText } from './PortionFields';
 
 const blank = (): MealComponent => ({ name: '', kcal: null, proteinG: null, carbsG: null, fatG: null });
 
@@ -136,17 +136,17 @@ function PartEditor({
         className="font-medium"
         onChange={(e) => onChange({ ...part, name: e.target.value })}
       />
-      <div className="flex min-w-0 items-center gap-2">
-        <QtyInput label={`Amount of ${label}`} value={bp.qty} max={bp.unit === 'g' ? 5000 : 50} onChange={(q) => apply((x) => setPartQty(x, q))} />
-        <UnitSelect
-          label={`Unit of ${label}`}
-          value={bp.unit}
-          choices={unitChoices(bp)}
-          onChange={(u) => apply((x) => setPartUnit(x, u))}
-          className="min-w-0 flex-1"
-        />
-        <KcalInput label={`Calories of ${label}`} value={n.kcal} onChange={(k) => apply((x) => setPartKcal(x, k))} />
-      </div>
+      <PortionRow
+        label={label}
+        qty={bp.qty}
+        maxQty={bp.unit === 'g' ? 5000 : 50}
+        onQty={(q) => apply((x) => setPartQty(x, q))}
+        unit={bp.unit}
+        units={unitChoices(bp)}
+        onUnit={(u) => apply((x) => setPartUnit(x, u))}
+        kcal={n.kcal}
+        onKcal={(k) => apply((x) => setPartKcal(x, k))}
+      />
       {picking && (
         <div className="rounded-xl bg-muted/60 p-2">
           <FoodPicker

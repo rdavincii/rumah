@@ -56,12 +56,12 @@ export function ImportOldApps() {
 
   const pick = (app: 'Daywell' | 'Daymark', hint: string) => (
     <label
-      className={`flex cursor-pointer items-center gap-3 rounded-xl bg-muted px-4 py-3 hover:bg-line ${busy || !who ? 'pointer-events-none opacity-50' : ''}`}
+      className={`flex cursor-pointer items-center gap-3 rounded-xl bg-muted px-4 py-3 active:opacity-60 ${busy || !who ? 'pointer-events-none opacity-50' : ''}`}
     >
       <Upload size={18} className="text-accent" />
       <span className="flex-1">
         <span className="block font-medium">{app} file</span>
-        <span className="block text-xs text-ink-3">{hint}</span>
+        <span className="block text-[13px] text-ink-2">{hint}</span>
       </span>
       <input
         type="file"

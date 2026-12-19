@@ -43,7 +43,7 @@ function JobPill({ job }: { job: Job }) {
         <button
           type="button"
           onClick={() => reviewJob(job.id)}
-          className="h-8 shrink-0 rounded-xl bg-accent px-3 text-[13px] font-semibold text-accent-ink active:scale-95"
+          className="h-8 shrink-0 rounded-xl bg-accent px-3 text-[13px] font-semibold text-accent-ink active:opacity-60"
         >
           Review
         </button>
