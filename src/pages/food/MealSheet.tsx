@@ -1,6 +1,6 @@
 // Edit, duplicate or delete a logged meal.
 import { useRef, useState } from 'react';
-import { Camera, Copy, Trash2, X } from 'lucide-react';
+import { Camera, Copy, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, DateInput, Field, Input, Segmented, Sheet, TimeInput } from '@/components/ui';
@@ -12,6 +12,7 @@ import { deleteMealOps, duplicateMealOps, mealPriceOps, updateMealOps } from '@/
 import { fromFormFields, toFormFields } from '@/lib/food/time';
 import type { Meal, SpendScope } from '@/lib/food/types';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
+import { blankItem, mealAsItem } from '@/lib/food/items';
 import { ComponentsEditor } from './ComponentsEditor';
 import { Group, MacroInputs } from './ReviewSheet';
 import { TZ, useFood } from './useFood';
@@ -31,6 +32,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
   const [priceText, setPriceText] = useState(expense ? senToInput(expense.amountSen) : '');
   const [scope, setScope] = useState<SpendScope>('personal');
   const [asking, setAsking] = useState(false);
+  const [addedAt, setAddedAt] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const local = usePendingPhoto(meal.id);
   const live = tables.meals.find((x) => x.id === meal.id);
@@ -53,7 +55,13 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     if (parts) {
       const t = sumComponents(parts);
       const changed = JSON.stringify(parts) !== JSON.stringify(meal.components ?? []);
-      patch = { ...t, components: parts.filter((p) => p.name.trim() || p.kcal != null), ...(changed ? { nutritionSource: 'manual', confidence: 'high' } : {}) };
+      patch = {
+        ...t,
+        components: parts.filter((p) => p.name.trim() || p.kcal != null),
+        ...(changed ? { nutritionSource: 'manual', confidence: 'high' } : {}),
+        // A single food just split into items: the items carry the amounts now.
+        ...(meal.components?.length ? {} : { quantity: 1, unit: 'serving' }),
+      };
     } else {
       const changedNut = (['kcal', 'proteinG', 'carbsG', 'fatG'] as Macro[]).some((k) => (meal[k] ?? null) !== nut[k]);
       // Changing only the amount scales the nutrition with it.
@@ -121,40 +129,39 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     >
       {/* Clip sideways: nothing in the sheet may scroll horizontally on a phone. */}
       <div className="-mx-4 min-w-0 overflow-x-hidden px-4">
-      <div className="flex min-w-0 items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <Field label="Food">
-            <Input name="food" autoComplete="off" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
+      {/* Meal name and price share one row; the spend hint sits under both. */}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_40%] gap-2">
+        <div className="min-w-0 [&>label]:mb-0">
+          <Field label="Meal name">
+            <Input name="food" autoComplete="off" enterKeyHint="done" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
           </Field>
         </div>
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-        {img ? (
-          <div className="relative mb-3 shrink-0">
-            <button type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()} className="block">
-              <img src={img} alt="" width={44} height={44} decoding="async" className="block size-11 rounded-xl bg-muted object-cover" />
-            </button>
-            <button
-              type="button"
-              aria-label="Remove photo"
-              onClick={() => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed')}
-              className="absolute -top-3 -right-3 flex size-8 items-center justify-center"
-            >
-              <span className="flex size-5 items-center justify-center rounded-full bg-black/60 text-white">
-                <X size={12} aria-hidden />
-              </span>
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            aria-label="Add photo"
-            onClick={() => fileRef.current?.click()}
-            className="mb-3 flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-ink-3 transition-colors active:bg-line"
-          >
-            <Camera size={18} strokeWidth={1.5} aria-hidden />
-          </button>
-        )}
+        <div className="min-w-0 [&>label]:mb-0">
+          <Field label="Price (RM)">
+            <Input
+              type="text"
+              inputMode="decimal"
+              pattern="[0-9]*[.,]?[0-9]*"
+              enterKeyHint="done"
+              name="price"
+              autoComplete="off"
+              placeholder="0.00"
+              className="text-right tabular-nums"
+              value={priceText}
+              onChange={(e) => setPriceText(e.target.value)}
+              onBlur={() => setPriceText((t) => settlePriceText(t))}
+            />
+          </Field>
+        </div>
       </div>
+      <p className="mt-1.5 mb-3 px-1 text-[13px] text-ink-3">
+        {expense ? 'Linked to a spend. Clear the price to remove it.' : 'A price also logs a spend.'}
+      </p>
+      {!expense && priceSen != null && priceSen > 0 && (
+        <div className="mb-3">
+          <Segmented aria-label="Spend goes to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
+        </div>
+      )}
       <Group label="Meal">
         <Segmented aria-label="Meal" value={m.mealType} onChange={(v) => setM({ ...m, mealType: v })} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
       </Group>
@@ -172,35 +179,28 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         </Field>
       )}
       {parts ? (
-        <ComponentsEditor parts={parts} onChange={setParts} myFoods={myFoods} />
+        <ComponentsEditor parts={parts} onChange={setParts} myFoods={myFoods} startOpen={addedAt ?? undefined} />
       ) : (
         <>
           <MacroInputs values={nut} onChange={setMacro} />
-          <p className="-mt-1 mb-3 text-xs text-ink-3">Totals for what you ate. Leave calories empty if you don’t know.</p>
+          <p className="-mt-1 mb-2 text-[13px] text-ink-3">Totals for what you ate. Leave calories empty if you don’t know.</p>
+          <button
+            type="button"
+            onClick={() => {
+              const q = parseFloat(qtyText);
+              setAddedAt(1);
+              setParts([mealAsItem(m.foodName || meal.foodName, nut, q > 0 ? q : meal.quantity, m.unit), blankItem()]);
+            }}
+            className="mb-3 flex h-11 w-full items-center gap-1.5 border-y border-line text-[15px] font-medium text-accent active:opacity-60"
+          >
+            <Plus size={18} strokeWidth={1.75} aria-hidden /> Add item
+          </button>
         </>
       )}
 
-      {/* Price and note: one quiet group of two rows. */}
+      {/* Note and photo: one quiet group of two rows. */}
       <div className="mb-3 min-w-0">
         <div className="divide-y divide-line overflow-hidden rounded-xl bg-muted transition-[box-shadow] focus-within:ring-2 focus-within:ring-accent/40">
-          <label className="flex h-11 min-w-0 items-center gap-3 px-3">
-            <span className="w-12 shrink-0 text-[15px] text-ink-2">Price</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              pattern="[0-9]*[.,]?[0-9]*"
-              enterKeyHint="done"
-              name="price"
-              autoComplete="off"
-              aria-label="Price (RM)"
-              placeholder="0.00"
-              value={priceText}
-              onChange={(e) => setPriceText(e.target.value)}
-              onBlur={() => setPriceText((t) => settlePriceText(t))}
-              className="min-w-0 flex-1 bg-transparent text-right text-base tabular-nums outline-none placeholder:text-ink-3"
-            />
-            <span className="shrink-0 text-[15px] text-ink-3">RM</span>
-          </label>
           <label className="flex h-11 min-w-0 items-center gap-3 px-3">
             <span className="w-12 shrink-0 text-[15px] text-ink-2">Note</span>
             <input
@@ -213,15 +213,35 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3"
             />
           </label>
-        </div>
-        <p className="mt-1 px-1 text-xs text-ink-3">
-          {expense ? `Linked to a spend${expense.merchant ? ` at ${expense.merchant}` : ''}. Clear the price to remove it.` : 'A price also logs a spend in Money.'}
-        </p>
-        {!expense && priceSen != null && priceSen > 0 && (
-          <div className="mt-2">
-            <Segmented aria-label="Spend goes to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
+          <div className="flex h-11 min-w-0 items-center gap-3 px-3">
+            <span className="w-12 shrink-0 text-[15px] text-ink-2">Photo</span>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            <span className="min-w-0 flex-1" />
+            {img ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed')}
+                  className="h-11 shrink-0 px-1 text-[15px] text-ink-3 active:opacity-60"
+                >
+                  Remove
+                </button>
+                <button type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()} className="shrink-0 active:opacity-60">
+                  <img src={img} alt="" width={32} height={32} decoding="async" className="block size-8 rounded-lg bg-surface object-cover" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                aria-label="Add photo"
+                onClick={() => fileRef.current?.click()}
+                className="flex h-11 shrink-0 items-center gap-1.5 text-[15px] text-accent active:opacity-60"
+              >
+                <Camera size={18} strokeWidth={1.75} aria-hidden /> Add
+              </button>
+            )}
           </div>
-        )}
+        </div>
       </div>
       </div>
     </Sheet>

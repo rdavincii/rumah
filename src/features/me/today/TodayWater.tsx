@@ -53,7 +53,7 @@ export function TodayWater({ data: given, compact }: { data?: HabitData; compact
     if (data.active.some(h => WATER.test(h.name))) return null;   // they have one we can't step (cups, say): its habit row handles it
     const addHabit = () => { createHabit(ctx, { name: 'Drink water', category: 'health', icon: 'droplets', frequency_type: 'daily', target_value: 2, target_unit: 'L' }); toast('Water habit added', { kind: 'success' }); };
     if (compact) return (
-      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
+      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square h-full w-full">
         <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
         <p className="text-xs text-ink-2 line-clamp-3">Log glasses through the day; it ticks itself at 2 L.</p>
         <Button size="sm" variant="soft" block onClick={addHabit}>Track water</Button>
@@ -73,7 +73,7 @@ export function TodayWater({ data: given, compact }: { data?: HabitData; compact
   const reached = value >= target;
 
   if (compact) return (
-    <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
+    <Card className="p-3 flex flex-col justify-between gap-2 aspect-square h-full w-full">
       <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
       <div className="flex min-h-0 flex-1 items-center justify-between">
         <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={16} /></IconButton>
@@ -92,7 +92,7 @@ export function TodayWater({ data: given, compact }: { data?: HabitData; compact
       <div className="flex-1 min-w-0 space-y-3">
         <div>
           <p className="font-semibold flex items-center gap-2"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
-          <p className="text-sm text-ink-2"><span className="tracking-tight text-xl text-ink">{value}</span> / {target} {unit}{reached ? ' · goal reached' : ''}</p>
+          <p className="text-sm text-ink-2"><span className="tracking-tight text-xl text-ink">{value}</span> / {target} {unit}{reached ? ' Ã‚Â· goal reached' : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={18} /></IconButton>

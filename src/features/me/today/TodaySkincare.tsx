@@ -3,7 +3,9 @@ import { logSkincare } from '@/lib/me/actions';
 import { Link } from 'react-router-dom';
 import { Card } from '@/features/me/ui/Card';
 import { cn } from '@/features/me/ui/cn';
-import { ACTIVE_NAME, nightActive } from '@/lib/me/skincare';
+import { ACTIVE_NAME, nightActive, vitaminCWeekdays, type Active } from '@/lib/me/skincare';
+import { ACTIVE_TONE, SHORT } from '@/features/me/skincare/WeekStrip';
+import { CompactRow, CompactRows } from './CompactRow';
 import { useSettings } from '@/lib/me/data';
 import { weekdayOf } from '@/lib/me/dates';
 import { useSkincare } from '@/features/me/skincare/skincareData';
@@ -16,10 +18,10 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
   const items = useMyProducts();
   if (!s.configured) {
     if (compact) return (
-      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
+      <Card className="p-3 flex h-full flex-col justify-between gap-2">
         <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Sparkles size={16} className="text-accent" aria-hidden /> Skincare</p>
         <p className="text-xs text-ink-2 line-clamp-3">Day and night routine with the actives rotated for you.</p>
-        <Link to="/me/skincare" className="press flex min-h-9 items-center justify-center rounded-xl bg-accent-soft px-3 text-sm font-medium text-accent">Set up</Link>
+        <Link to="/me/skincare" className="press flex min-h-10 items-center justify-center rounded-xl bg-accent-soft px-3 text-sm font-medium text-accent">Set up</Link>
       </Card>
     );
     return (
@@ -32,39 +34,30 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
   const night = nightActive(weekdayOf(today), s.cfg, s.paused);
   if (compact) {
     const isNight = minutesNow >= 15 * 60;
+    const wd = weekdayOf(today);
+    const day = vitaminCWeekdays(s.cfg).includes(wd) ? 'vitamin_c' as const : 'niacinamide' as const;
+    const note = (a: Active) => <span className={cn('shrink-0 text-xs', ACTIVE_TONE[a].text)}>{SHORT[a]}</span>;
     const row = (period: 'am' | 'pm', done: boolean, highlight: boolean) => {
-      const IconC = period === 'am' ? Sun : Moon;
       const label = period === 'am' ? 'Day' : 'Night';
+      const a = period === 'am' ? day : night;
       return (
-        <button
-          type="button"
-          aria-pressed={done}
-          aria-label={`${label} routine, ${done ? 'done. Tap to undo' : 'tap to mark done'}`}
+        <CompactRow
+          period={period} label={label} done={done} highlight={highlight} note={note(a)}
+          ariaLabel={`${label} routine, ${ACTIVE_NAME[a]}, ${done ? 'done. Tap to undo' : 'tap to mark done'}`}
           onClick={() => logSkincare(ctx, period, today, done ? 'none' : 'done')}
-          className={cn(
-            'press flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm font-medium',
-            done ? 'bg-accent-soft text-accent' : highlight ? 'bg-muted text-ink ring-1 ring-inset ring-accent/50' : 'bg-muted text-ink',
-          )}
-        >
-          <IconC size={16} aria-hidden className={done ? undefined : 'text-ink-2'} />
-          <span className="flex-1 text-left">{label}</span>
-          {done ? <Check size={16} strokeWidth={3} aria-hidden /> : <span className="size-4 rounded-full border-2 border-ink-2/40" aria-hidden />}
-        </button>
+        />
       );
     };
     return (
-      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
-        <Link to="/me/skincare" className="press -m-1 block min-w-0 rounded-lg p-1">
-          <span className="flex items-center gap-1.5 text-[15px] font-semibold">
-            <Sparkles size={16} className="text-accent" aria-hidden /> Skincare
-            <ChevronRight size={16} className="ml-auto text-ink-2" aria-hidden />
-          </span>
-          <span className="block truncate text-xs text-ink-2">Tonight: {night === 'retinol' ? ACTIVE_NAME.retinol : ACTIVE_NAME.niacinamide}</span>
+      <Card className="flex h-full flex-col gap-1 px-3 pt-3 pb-1">
+        <Link to="/me/skincare" className="press flex min-w-0 items-center gap-2 text-[15px] font-semibold">
+          <Sparkles size={16} className="shrink-0 text-accent" aria-hidden /> Skincare
+          <ChevronRight size={16} className="ml-auto shrink-0 text-ink-2" aria-hidden />
         </Link>
-        <div className="flex flex-col gap-2">
+        <CompactRows>
           {row('am', s.am.done, !s.am.done && !isNight)}
           {row('pm', s.pm.done, !s.pm.done && isNight)}
-        </div>
+        </CompactRows>
       </Card>
     );
   }

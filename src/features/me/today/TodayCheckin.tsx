@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Check, Moon, NotebookPen, Sun } from 'lucide-react';
+import { Check, ChevronRight, Moon, NotebookPen, Sun } from 'lucide-react';
+import { CompactRow, CompactRows } from './CompactRow';
 import { Card } from '@/features/me/ui/Card';
 import { cn } from '@/features/me/ui/cn';
 import { useSettings } from '@/lib/me/data';
@@ -35,34 +36,24 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
 
   if (compact) {
     const row = (mode: 'morning' | 'evening', done: boolean, highlight: boolean) => {
-      const IconC = mode === 'morning' ? Sun : Moon;
+      const label = mode === 'morning' ? 'Morning' : journal ? 'Night' : 'Evening';
       return (
-        <Link
-          to={`/me/journal?checkin=${mode}`}
-          className={cn(
-            'press flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium',
-            done ? 'bg-accent-soft text-accent' : highlight ? 'bg-muted text-ink ring-1 ring-inset ring-accent/50' : 'bg-muted text-ink',
-          )}
-        >
-          <IconC size={16} aria-hidden className={done ? undefined : 'text-ink-2'} />
-          <span className="flex-1">{mode === 'morning' ? 'Morning' : journal ? 'Night' : 'Evening'}</span>
-          {done
-            ? <Check size={16} strokeWidth={3} aria-hidden />
-            : <span className="size-4 rounded-full border-2 border-ink-2/40" aria-hidden />}
-          <span className="sr-only">{done ? ' done' : ' not done'}</span>
-        </Link>
+        <CompactRow
+          period={mode === 'morning' ? 'am' : 'pm'} label={label} done={done} highlight={highlight}
+          to={`/me/journal?checkin=${mode}`} ariaLabel={`${label} ${journal ? 'entry' : 'check-in'}, ${done ? 'done' : 'not done'}`}
+        />
       );
     };
     return (
-      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
-        <p className="font-semibold flex items-center gap-1.5 text-[15px]">
-          <NotebookPen size={16} className="text-accent" aria-hidden /> {journal ? 'Journal' : 'Check-in'}
-          <span className="sr-only">{morning && evening ? ', all done today' : ''}</span>
-        </p>
-        <div className="flex flex-col gap-2">
+      <Card className="flex h-full flex-col justify-between gap-1 px-3 pt-3 pb-1">
+        <Link to="/me/journal" className="press flex min-w-0 items-center gap-2 text-[15px] font-semibold">
+          <NotebookPen size={16} className="shrink-0 text-accent" aria-hidden /> {journal ? 'Journal' : 'Check-in'}
+          <ChevronRight size={16} className="ml-auto shrink-0 text-ink-2" aria-hidden />
+        </Link>
+        <CompactRows>
           {row('morning', morning, !morning && !isEvening)}
           {row('evening', evening, !evening && isEvening)}
-        </div>
+        </CompactRows>
       </Card>
     );
   }

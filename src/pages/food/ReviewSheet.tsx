@@ -17,6 +17,7 @@ import type { FoodRow, InputSource, SpendScope } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
 import { attachPhotoTo } from '@/lib/photos';
 import { withComponents } from '@/lib/food/combined';
+import { blankItem, mealAsItem } from '@/lib/food/items';
 import { ComponentsEditor } from './ComponentsEditor';
 import { FoodPicker } from './FoodPicker';
 import { TZ } from './useFood';
@@ -136,6 +137,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
   const [amountText, setAmountText] = useState(d.expense && d.expense.amountSen > 0 ? senToInput(d.expense.amountSen) : '');
   const [qtyText, setQtyText] = useState(String(d.meal?.quantity ?? 1));
   const [picking, setPicking] = useState(false);
+  const [addedAt, setAddedAt] = useState<number | null>(null);
   const when = toFormFields(d.ts, TZ);
   const meal = d.meal;
   const unit = meal?.unit ?? 'serving';
@@ -194,19 +196,36 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
 
   return (
     <div className="rounded-2xl bg-muted p-3">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <Field label="What">
-            <Input name="item" autoComplete="off" value={d.item} placeholder="e.g. Nasi lemak…" onChange={(e) => onChange({ ...d, item: e.target.value, meal: meal && !meal.baseKey ? { ...meal, foodName: e.target.value } : meal })} />
+      {/* Meal name and price share a row; a price makes it a spend, empty means none. */}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_40%] gap-2">
+        <div className="min-w-0 [&>label]:mb-0">
+          <Field label="Meal name">
+            <Input name="item" autoComplete="off" enterKeyHint="done" value={d.item} placeholder="e.g. Nasi lemak…" onChange={(e) => onChange({ ...d, item: e.target.value, meal: meal && !meal.baseKey ? { ...meal, foodName: e.target.value } : meal })} />
           </Field>
         </div>
-        {onRemove && (
-          <button type="button" aria-label="Remove entry" onClick={onRemove} className="mt-6 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-3 hover:bg-muted">
-            <Trash2 size={18} />
-          </button>
-        )}
+        <div className="min-w-0 [&>label]:mb-0">
+          <Field label="Price (RM)">
+            <Input
+              type="text"
+              inputMode="decimal"
+              pattern="[0-9]*[.,]?[0-9]*"
+              enterKeyHint="done"
+              name="price"
+              autoComplete="off"
+              className="text-right tabular-nums"
+              value={amountText}
+              placeholder="0.00"
+              onChange={(e) => {
+                setAmountText(e.target.value);
+                onChange({ ...d, expense: { category: 'Food & Drinks', ...(d.expense ?? {}), amountSen: parseToSen(e.target.value) ?? 0 } });
+              }}
+              onBlur={() => setAmountText((t) => settlePriceText(t))}
+            />
+          </Field>
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <p className="mt-1.5 mb-3 px-1 text-[13px] text-ink-3">A price also logs a spend.</p>
+      <div className="grid min-w-0 grid-cols-2 gap-2">
         <Field label="Date">
           <DateInput value={when.date} clearable={false} aria-label="Date" onChange={(v) => setWhen(v, when.time)} />
         </Field>
@@ -215,24 +234,8 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
         </Field>
       </div>
 
-      {/* Spend: a price makes it a spend; leave it empty for none. */}
-      <div className="mt-1 grid grid-cols-2 gap-2">
-        <Field label="Price (RM)">
-          <Input
-            inputMode="decimal"
-            name="price"
-            autoComplete="off"
-            className="tabular-nums"
-            value={amountText}
-            placeholder="Optional"
-            onChange={(e) => {
-              setAmountText(e.target.value);
-              onChange({ ...d, expense: { category: 'Food & Drinks', ...(d.expense ?? {}), amountSen: parseToSen(e.target.value) ?? 0 } });
-            }}
-            onBlur={() => setAmountText((t) => settlePriceText(t))}
-          />
-        </Field>
-        {d.expense && d.expense.amountSen > 0 ? (
+      {d.expense && d.expense.amountSen > 0 && (
+        <div className="grid min-w-0 grid-cols-2 gap-2">
           <Field label="Category">
             <Select value={d.expense.category} onChange={(e) => onChange({ ...d, expense: { ...d.expense!, category: e.target.value as Category } })}>
               {CATEGORIES.map((c) => (
@@ -240,17 +243,11 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
               ))}
             </Select>
           </Field>
-        ) : (
-          <p className="mt-6 text-xs text-ink-3">Add a price to log it as a spend too.</p>
-        )}
-        {d.expense && d.expense.amountSen > 0 && (
-          <div className="col-span-2">
-            <Field label="Shop (optional)">
-              <StoreInput value={d.expense.merchant ?? ''} aria-label="Shop" onChange={(v) => onChange({ ...d, expense: { ...d.expense!, merchant: v } })} />
-            </Field>
-          </div>
-        )}
-      </div>
+          <Field label="Shop (optional)">
+            <StoreInput value={d.expense.merchant ?? ''} aria-label="Shop" onChange={(v) => onChange({ ...d, expense: { ...d.expense!, merchant: v } })} />
+          </Field>
+        </div>
+      )}
 
       {/* Meal */}
       <Toggle label="I ate this" on={!!meal?.eaten} onToggle={(on) => onChange({ ...d, meal: on ? { ...(meal ?? blankMeal(d.item, d.ts)), eaten: true } : meal ? { ...meal, eaten: false } : null })} />
@@ -262,7 +259,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
           <Group label="Meal">
             <Segmented aria-label="Meal" value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
           </Group>
-          <ComponentsEditor parts={meal.components} myFoods={myFoods} onChange={(parts) => onChange(withComponents(d, parts))} />
+          <ComponentsEditor parts={meal.components} myFoods={myFoods} startOpen={addedAt ?? undefined} onChange={(parts) => onChange(withComponents(d, parts))} />
           {meal.note && <p className="text-xs text-ink-3">{meal.note}</p>}
         </div>
       )}
@@ -317,6 +314,16 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
             onChange={setMacro}
           />
           {meal.note && <p className="text-xs text-ink-3">{meal.note}</p>}
+          <button
+            type="button"
+            onClick={() => {
+              setAddedAt(1);
+              onChange(withComponents(d, [mealAsItem(meal.foodName || d.item, meal, meal.quantity, meal.unit), blankItem()]));
+            }}
+            className="mt-2 flex h-11 w-full items-center gap-1.5 border-y border-line text-[15px] font-medium text-accent active:opacity-60"
+          >
+            <Plus size={18} strokeWidth={1.75} aria-hidden /> Add item
+          </button>
         </div>
       )}
       {d.warnings.length > 0 && (
@@ -327,6 +334,11 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
             </li>
           ))}
         </ul>
+      )}
+      {onRemove && (
+        <button type="button" onClick={onRemove} className="mt-2 flex h-11 items-center gap-1.5 text-[15px] text-danger active:opacity-60">
+          <Trash2 size={18} strokeWidth={1.75} aria-hidden /> Remove entry
+        </button>
       )}
     </div>
   );

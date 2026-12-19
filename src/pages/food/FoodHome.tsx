@@ -1,7 +1,7 @@
 // Food home: today's calories, meals by type, quick log (type / voice), add by search, barcode or photo.
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, ScanBarcode, Search, SendHorizontal, SlidersHorizontal, UtensilsCrossed } from 'lucide-react';
+import { BookOpen, Camera, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, ScanBarcode, Search, SendHorizontal, SlidersHorizontal, UtensilsCrossed } from 'lucide-react';
 import { PageHeader } from '@/components/Layout';
 import { Badge, Button, Card, Chip, Empty, IconButton, ProgressBar, SectionTitle, cx } from '@/components/ui';
 import { MEAL_TYPES } from '@/lib/food/model';
@@ -23,11 +23,12 @@ import { whisperHint } from '@/lib/voice';
 import { setPendingReview, usePendingReview } from './pendingReview';
 import { builderToDraft } from '@/lib/food/mealBuilder';
 import { draftsToOps } from '@/lib/food/ops';
-import { commitWithUndo } from '@/components/toast';
+import { commitWithUndo, toast } from '@/components/toast';
 import { MealBuilder } from './MealBuilder';
 import { useMealBuilder } from './useMealBuilder';
 import { mealTypeAt } from './ReviewSheet';
-import { photoUrl, usePendingPhoto } from '@/lib/photos';
+import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
+import { PhotoSourceSheet } from './PhotoSourceSheet';
 import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
 import { toggleHidden, useSectionLayout } from '@/lib/order';
 
@@ -317,7 +318,7 @@ export function FoodHome() {
                   <span>{type}</span>
                   <span className="tabular-nums">{list.reduce((s, m) => s + (m.kcal ?? 0), 0)} kcal</span>
                 </div>
-                <ul className="divide-y divide-line">
+                <ul className="divide-y divide-line [--sep-inset:68px]">
                   {list.map((m) => (
                     <MealItem key={m.id} m={m} onClick={() => setEditing(m)} />
                   ))}
@@ -365,7 +366,7 @@ export function FoodHome() {
                 <span>{dayHeading(h.key, todayKey)}</span>
                 <span className="tabular-nums">{h.kcal} kcal</span>
               </button>
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-line [--sep-inset:68px]">
                 {h.meals.map((m) => (
                   <MealItem key={m.id} m={m} showType onClick={() => setEditing(m)} />
                 ))}
@@ -419,10 +420,28 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
     : m.unit && m.unit !== 'serving' ? `${m.quantity} ${m.unit}` : m.quantity !== 1 ? `${m.quantity} × ${m.servingLabel}` : m.servingLabel;
   const local = usePendingPhoto(m.id);
   const img = local ?? photoUrl(m.photoUrl, 96);
+  const [asking, setAsking] = useState(false);
+  function attach(file: File) {
+    void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: m.id, name: m.foodName || 'Meal', file }).catch((e: Error) => toast(`Photo not saved: ${e.message}`));
+  }
+  // The photo slot sits beside the row button (never inside it), so adding a photo never opens the meal.
   return (
-    <li>
-      <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-muted">
-        {img && <img src={img} alt="" width={40} height={40} loading="lazy" decoding="async" className="aspect-square h-10 w-10 shrink-0 rounded-lg bg-muted object-cover" />}
+    <li className="flex min-w-0 items-center gap-3 pl-4">
+      {img ? (
+        <button type="button" onClick={onClick} aria-label={`Open ${m.foodName}`} tabIndex={-1} className="shrink-0 active:opacity-60">
+          <img src={img} alt="" width={40} height={40} loading="lazy" decoding="async" className="block aspect-square h-10 w-10 rounded-lg bg-muted object-cover" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label={`Add a photo of ${m.foodName}`}
+          onClick={() => setAsking(true)}
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-ink-3 active:opacity-60"
+        >
+          <Camera size={18} strokeWidth={1.75} aria-hidden />
+        </button>
+      )}
+      <button type="button" onClick={onClick} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 text-left active:opacity-60">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{m.foodName}</p>
           <p className="truncate text-xs text-ink-3">
@@ -433,6 +452,7 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
         </div>
         {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{m.kcal} kcal</span>}
       </button>
+      <PhotoSourceSheet open={asking} title={`Add a photo of ${m.foodName}`} onPick={attach} onClose={() => setAsking(false)} />
     </li>
   );
 }
