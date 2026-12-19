@@ -8,6 +8,11 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { Pencil, Trash2 } from 'lucide-react';
 import { cx } from './ui';
 import { dragOffset, restOffset, settle, type SwipeEnd, type SwipeSide } from '@/lib/swipe';
+import { isLateMount } from '@/lib/motion';
+
+/** No motion in tests (no matchMedia) or when the user asks for reduced motion. */
+const motionOff = () =>
+  typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export interface RevealAction {
   label: string;
@@ -78,6 +83,10 @@ export function SwipeActions({
   const rootRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  /** After a release the row settles on a soft spring; taps and closes use the plain iOS curve. */
+  const [springy, setSpringy] = useState(false);
+  /** Rows added after the page settled (e.g. Undo) grow in. */
+  const [entering] = useState(() => isLateMount());
   const [open, setOpen] = useState<'leading' | 'trailing' | null>(null);
   const g = useRef<{
     id: number; x: number; y: number; start: number; axis: 'x' | 'y' | null;
@@ -131,6 +140,7 @@ export function SwipeActions({
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pressFired.current = false;
+    setSpringy(false);
     g.current = {
       id: e.pointerId, x: e.clientX, y: e.clientY,
       start: open === 'leading' ? L.width : open === 'trailing' ? -T.width : 0, axis: null,
@@ -181,18 +191,40 @@ export function SwipeActions({
     setDragging(false);
     if (s.axis !== 'x') return;
     quiet();
+    setSpringy(true);
     const to: SwipeEnd = settle(offset, s.v, L, T, s.width);
     if (to === 'fullLeading' && fullLead) {
+      setSpringy(false);
       setOffset(restOffset(to, L, T, s.width));
-      setTimeout(() => {
-        close();
-        fullLead();
-      }, 200);
+      setTimeout(() => collapseThen(fullLead), 160);
     } else if (to === 'leading' || to === 'trailing') show(to);
     else close();
   };
 
+  /** Delete: the row folds its height away, then the action runs. Restores itself if the row stays. */
+  const collapseThen = (fn: () => void) => {
+    const el = rootRef.current;
+    if (!el || motionOff()) {
+      close();
+      fn();
+      return;
+    }
+    el.style.height = `${el.offsetHeight}px`;
+    void el.offsetHeight;
+    el.classList.add('row-out');
+    setTimeout(() => {
+      fn();
+      setTimeout(() => {
+        if (!el.isConnected) return;
+        el.classList.remove('row-out');
+        el.style.height = '';
+        close();
+      }, 120);
+    }, 220);
+  };
+
   const run = (a: RevealAction) => {
+    if (a.tone === 'danger') return collapseThen(a.onPress);
     close();
     a.onPress();
   };
@@ -217,7 +249,7 @@ export function SwipeActions({
   const shownLead = Math.max(0, offset);
   const shownTrail = Math.max(0, -offset);
   return (
-    <div ref={rootRef} className={cx('relative min-w-0 overflow-hidden', className)}>
+    <div ref={rootRef} className={cx('relative min-w-0 overflow-hidden', entering && 'row-in', className)}>
       {lead.length > 0 && shownLead > 0 && (
         // Leading edge: the first action (Delete) is outermost and stretches on a long swipe.
         <div className="absolute inset-y-0 left-0 flex" style={{ width: Math.max(L.width, shownLead) }}>
@@ -234,7 +266,8 @@ export function SwipeActions({
         className={cx(
           'relative select-none [-webkit-touch-callout:none]',
           contentClassName,
-          !dragging && 'transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
+          !dragging && 'transition-transform motion-reduce:transition-none',
+          !dragging && (springy ? 'duration-(--duration-page) ease-(--ease-spring)' : 'duration-(--duration-base) ease-(--ease-ios)'),
         )}
         style={{ transform: offset ? `translateX(${offset}px)` : undefined, touchAction: 'pan-y' }}
         onPointerDown={onPointerDown}

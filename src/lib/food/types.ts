@@ -122,6 +122,12 @@ export interface RecipeIngredient {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  /** Unit qty is in (g, cup, senduk…). Unset = multiples of `serving`. */
+  unit?: string;
+  /** Food servings the amount comes to (set with `unit`). */
+  n?: number;
+  /** Grams in one `serving`, when known, so g/kg stay editable. */
+  servingG?: number;
 }
 
 /** A saved food or recipe. memberId empty = shared with the household. */
@@ -146,6 +152,8 @@ export interface FoodRow {
   mine?: boolean;
   ingredients?: RecipeIngredient[];
   barcode?: string;
+  /** Recipe photo (Drive URL, or a small data URL on device-only). */
+  photoUrl?: string;
 }
 
 export type BudgetPeriod = 'daily' | 'weekly' | 'monthly';

@@ -2,7 +2,7 @@
 // add, rename, re-icon or remove the member's own categories (saved in their money prefs).
 import { useState } from 'react';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Sheet, cx } from '@/components/ui';
+import { Sheet, buttonClass, cx } from '@/components/ui';
 import { addCat, removeCat, renameCat, setCatIcon, type CatOption, type EntryKind, type MoneyPrefs } from '@/lib/moneyForm';
 import { CAT_ICONS, entryCatStyle } from './catIcons';
 
@@ -208,7 +208,7 @@ export function CategoryPicker({
                 type="button"
                 onClick={add}
                 disabled={!newName.trim()}
-                className="h-10 shrink-0 rounded-full bg-accent px-4 text-[15px] font-semibold text-accent-ink disabled:opacity-40"
+                className={buttonClass('filled', 'sm', 'shrink-0')}
               >
                 Add
               </button>

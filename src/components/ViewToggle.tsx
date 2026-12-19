@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Grid3x3, LayoutGrid, List, TableProperties } from 'lucide-react';
-import { cx } from './ui';
+import { SegmentThumb, cx } from './ui';
 import { parseViewMode, type ViewMode } from './viewMode';
 
 /** View mode persisted in localStorage under `key`. */
@@ -36,7 +36,8 @@ const OPTIONS = [
 /** Compact icon segmented control: Small grid / Grid / List / Details. */
 export function ViewToggle({ value, onChange, className }: { value: ViewMode; onChange: (v: ViewMode) => void; className?: string }) {
   return (
-    <div className={cx('inline-flex shrink-0 rounded-[9px] bg-muted p-0.5', className)} role="group" aria-label="View as">
+    <div className={cx('relative inline-flex shrink-0 rounded-[9px] bg-muted p-0.5', className)} role="group" aria-label="View as">
+      <SegmentThumb index={Math.max(0, OPTIONS.findIndex((o) => o.value === value))} count={OPTIONS.length} />
       {OPTIONS.map(({ value: v, label, icon: Icon }) => {
         const active = value === v;
         return (
@@ -48,8 +49,8 @@ export function ViewToggle({ value, onChange, className }: { value: ViewMode; on
             aria-pressed={active}
             onClick={() => onChange(v)}
             className={cx(
-              'flex h-8 w-9 items-center justify-center rounded-[7px] transition-[background-color,color,box-shadow] active:opacity-60',
-              active ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink-2',
+              'relative flex h-8 w-9 items-center justify-center rounded-[7px] transition-[color,opacity] active:scale-100 active:opacity-60',
+              active ? 'text-ink' : 'text-ink-2',
             )}
           >
             <Icon size={17} strokeWidth={1.75} />

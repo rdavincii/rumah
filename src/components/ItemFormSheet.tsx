@@ -19,7 +19,9 @@ import { selectOnFocusProps } from '@/lib/decimal';
 import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import { basisLabel, basisShort, energyLabel, formatEnergy, gramsTo, isLiquid, kcalTo, sizeUnit, toGrams, toKcal, useUnitPrefs } from '@/lib/units';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
-import { Button, Sheet, cx, friendlyDate, openNativePicker } from './ui';
+import { Button, Sheet, cx, friendlyDate } from './ui';
+import { DateTimeWheelSheet } from './DateTimeWheelSheet';
+import { clampValue } from './wheelDates';
 import { useKnownStores } from './BuySheet';
 import { commitWithUndo, toast } from './toast';
 
@@ -968,7 +970,7 @@ function ComboTile({
   );
 }
 
-/** Date tile that opens the phone's own date picker: a transparent native date input covers it. */
+/** Date tile that opens the iPhone-style wheel picker (same sheet as DateTimeField) when tapped. */
 function DateTile({
   label,
   value,
@@ -986,18 +988,35 @@ function DateTile({
 }) {
   // Short form so it fits half a row: "22 Dec 2026", or Today / Tomorrow.
   const shown = value ? friendlyDate(value).replace(/^[A-Za-z]{3}, /, '') : placeholder;
+  const [picking, setPicking] = useState(false);
   return (
     <Tile label={label} className={className}>
       <span className={cx('min-w-0 flex-1 truncate text-base leading-5 tabular-nums', value ? 'text-ink' : 'text-ink-3')}>{shown}</span>
-      <input
-        type="date"
-        value={value}
-        max={max}
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={picking}
         aria-label={`${label}: ${shown}`}
-        onClick={openNativePicker}
-        onChange={(e) => e.target.value !== value && onChange(e.target.value)}
-        className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0"
+        onClick={(e) => {
+          e.preventDefault();
+          setPicking(true);
+        }}
+        className="absolute inset-0 h-full w-full cursor-pointer rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
       />
+      {picking && (
+        <DateTimeWheelSheet
+          mode="date"
+          value={value}
+          max={max}
+          title={label}
+          onCancel={() => setPicking(false)}
+          onDone={(v) => {
+            const next = clampValue(v, undefined, max);
+            setPicking(false);
+            if (next !== value) onChange(next);
+          }}
+        />
+      )}
       {value && (
         <button
           type="button"

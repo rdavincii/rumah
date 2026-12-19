@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { Avatar, IconButton, Sheet, cx } from './ui';
+import { Avatar, IconButton, SegmentThumb, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
 import { FoodFab } from './FoodFab';
@@ -14,6 +14,7 @@ import { useForecastUpload } from '@/lib/reminders';
 import { useReminders } from '@/features/me/settings/reminders';
 import { ConfirmHost } from '@/features/me/ui/Confirm';
 import { TabOrderSheet, useTabOrder } from './TabOrderSheet';
+import { markRouteChange, routeDepth } from '@/lib/motion';
 
 /** Pages that live under the Home tab (household stock and jobs). */
 const HOME_PATHS = ['/inventory', '/shopping', '/chores', '/item'];
@@ -115,6 +116,22 @@ export function Layout() {
   const [arrangeTabs, setArrangeTabs] = useState(false);
   const tabPress = useLongPress(() => setArrangeTabs(true));
 
+  // Route motion: deeper path = push from the right, shallower = pop from the left, other tab = crossfade.
+  const prevPath = useRef(pathname);
+  const pageMotion = useRef('');
+  if (prevPath.current !== pathname) {
+    const from = prevPath.current;
+    const a = routeDepth(from);
+    const b = routeDepth(pathname);
+    pageMotion.current = tabFor(from) !== tab ? 'page-fade' : b > a ? 'page-push' : b < a ? 'page-pop' : 'page-fade';
+    prevPath.current = pathname;
+    // Marked during render, before the new page's rows mount, so they don't count as inserts.
+    markRouteChange();
+  }
+  useEffect(() => {
+    markRouteChange();
+  }, [pathname]);
+
   // Colour the whole app (sheets included) in this tab's colour.
   useEffect(() => {
     document.documentElement.dataset.tab = tab;
@@ -123,7 +140,9 @@ export function Layout() {
   return (
     <div className="mx-auto min-h-dvh max-w-xl">
       <main className="px-4 pb-[calc(152px+env(safe-area-inset-bottom))] pt-[max(env(safe-area-inset-top),12px)]">
-        <Outlet />
+        <div key={pathname} className={pageMotion.current}>
+          <Outlet />
+        </div>
       </main>
 
       <TabFab tab={tab} pathname={pathname} />
@@ -272,6 +291,8 @@ function CountBadge({ n, className }: { n: number; className?: string }) {
 }
 
 /** Inventory / Shopping / To-do switcher shown just below the Home tab pages' title. */
+let lastHomeTab = 0;
+
 export function HomeTabs() {
   const shoppingCount = useShoppingCount();
   const tabs = [
@@ -279,16 +300,26 @@ export function HomeTabs() {
     { to: '/shopping', label: 'Shopping', count: shoppingCount },
     { to: '/chores', label: 'To-do' },
   ];
+  // Each Home page renders its own HomeTabs, so start the thumb where the last one was and slide over.
+  const { pathname } = useLocation();
+  const active = Math.max(0, tabs.findIndex((t) => pathname.startsWith(t.to)));
+  const [thumb, setThumb] = useState(lastHomeTab);
+  useEffect(() => {
+    lastHomeTab = active;
+    const id = requestAnimationFrame(() => setThumb(active));
+    return () => cancelAnimationFrame(id);
+  }, [active]);
   return (
-    <div className="mb-4 flex min-w-0 rounded-[9px] bg-muted p-0.5" role="tablist" aria-label="Home sections">
+    <div className="relative mb-4 flex min-w-0 rounded-[9px] bg-muted p-0.5" role="tablist" aria-label="Home sections">
+      <SegmentThumb index={thumb} count={tabs.length} />
       {tabs.map((t) => (
         <NavLink
           key={t.to}
           to={t.to}
           className={({ isActive }) =>
             cx(
-              'relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[7px] text-[13px] font-medium transition-[background-color,box-shadow] duration-200',
-              isActive ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink',
+              'relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[7px] text-[13px] text-ink active:opacity-100',
+              isActive ? 'font-semibold' : 'font-medium',
             )
           }
         >

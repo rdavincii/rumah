@@ -27,7 +27,7 @@ import {
 import { useApp } from '@/app/state';
 import { useKnownStores } from '@/components/BuySheet';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Button, DateTimeInput, Sheet, cx } from '@/components/ui';
+import { Button, DateTimeInput, Sheet, buttonClass, cx } from '@/components/ui';
 import { AI_SETUP_HINT, api, friendlyAiError } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
 import { formatRM, senToInput } from '@/lib/food/money';
@@ -801,7 +801,7 @@ export function MoneyEntrySheet({
         <button
           type="button"
           onClick={markPaid}
-          className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[17px] font-semibold text-accent-ink active:opacity-80"
+          className={buttonClass('filled', 'lg', 'mt-5 w-full')}
         >
           <Check size={17} aria-hidden="true" />
           Mark paid · {formatRM(Number(savedBill.amountSen) || 0)}
@@ -828,7 +828,7 @@ export function MoneyEntrySheet({
           <button
             type="button"
             onClick={() => (linkedMeals.length ? setAsking(true) : remove(false))}
-            className={cx('flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-muted text-[17px] font-medium text-danger active:opacity-80', kind === 'bill' && savedBill?.active !== false ? 'mt-2' : 'mt-5')}
+            className={buttonClass('destructive', 'lg', cx('w-full', kind === 'bill' && savedBill?.active !== false ? 'mt-2' : 'mt-5'))}
           >
             <Trash2 size={17} aria-hidden="true" />
             Delete {kind}

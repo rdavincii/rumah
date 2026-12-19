@@ -63,7 +63,7 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
   }
   const pill = (done: boolean, Icon: typeof Sun, label: string) => (
     <span className={cn('flex items-center gap-1.5 text-sm rounded-full px-3 py-1.5', done ? 'bg-accent-soft text-accent' : 'bg-muted text-ink-2')}>
-      {done ? <Check size={14} aria-hidden /> : <Icon size={14} aria-hidden />} {label}<span className="sr-only">{done ? ' done' : ' not done'}</span>
+      {done ? <Check size={14} className="check-draw" aria-hidden /> : <Icon size={14} aria-hidden />} {label}<span className="sr-only">{done ? ' done' : ' not done'}</span>
     </span>
   );
   return (

@@ -6,15 +6,16 @@ type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-accent text-accent-ink',
-  secondary: 'bg-muted text-accent',
+  // Same system as Button in components/ui.tsx: filled (primary), tinted (secondary/soft), plain (ghost), destructive (danger).
+  secondary: 'bg-accent-soft text-accent',
   soft: 'bg-accent-soft text-accent',
   ghost: 'text-accent',
   danger: 'bg-danger-soft text-danger',
 };
 const SIZES: Record<Size, string> = {
-  sm: 'min-h-8 px-3 text-[15px] rounded-xl',
+  sm: 'hit-44 min-h-[34px] px-3.5 text-[15px] rounded-xl',
   md: 'min-h-11 px-4 text-[17px] rounded-xl',
-  lg: 'min-h-[50px] px-5 text-[17px] font-semibold rounded-2xl',
+  lg: 'min-h-[50px] px-5 text-[17px] rounded-xl',
 };
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -28,7 +29,7 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
     <button
       ref={ref} type={type} disabled={disabled || loading} aria-busy={loading || undefined}
       className={cn(
-        'press inline-flex items-center justify-center gap-2 font-medium select-none',
+        'press inline-flex items-center justify-center gap-2 font-semibold select-none',
         'disabled:opacity-50 disabled:pointer-events-none',
         VARIANTS[variant], SIZES[size], block && 'w-full', className,
       )}

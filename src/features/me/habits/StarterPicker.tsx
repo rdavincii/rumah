@@ -37,7 +37,7 @@ export function StarterPicker({ onDone }: { onDone?: () => void }) {
                   <span className="block font-medium truncate">{s.name}</span>
                   <span className="block text-xs text-ink-2">{describeSchedule({ ...s, weekdays: s.weekdays ?? [], weekly_target: s.weekly_target ?? null } as Habit)}</span>
                 </span>
-                <span className={cn('size-6 rounded-full border-2 grid place-items-center', on ? 'bg-accent border-accent text-accent-ink' : 'border-line')}>{on && <Check size={14} strokeWidth={3} />}</span>
+                <span className={cn('size-6 rounded-full border-2 grid place-items-center', on ? 'bg-accent border-accent text-accent-ink' : 'border-line')}>{on && <Check size={14} strokeWidth={3} className="check-draw" />}</span>
               </button>
             </li>
           );

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { CalendarDays, ChevronRight, Clock, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { DateTimeField } from '@/components/DateTimeField';
 import { isoDate } from '@/lib/dates';
 import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/decimal';
 
@@ -46,40 +47,61 @@ export function Card({ children, className, onClick }: { children: ReactNode; cl
   );
 }
 
-type Variant = 'primary' | 'tint' | 'soft' | 'ghost' | 'danger' | 'outline';
+/**
+ * One button system (DESIGN.md: Buttons).
+ * - filled: tint fill, white text. The one main action on a screen or sheet.
+ * - tinted: soft tint fill, tint text. Secondary actions.
+ * - plain: tint text only. Tertiary actions, links in rows.
+ * - destructive: red text on a soft red fill.
+ * Older names still work: primary = filled, tint/soft/outline = tinted, ghost = plain, danger = destructive.
+ */
+export type ButtonVariant = 'filled' | 'tinted' | 'plain' | 'destructive' | 'primary' | 'tint' | 'soft' | 'ghost' | 'danger' | 'outline';
+export type ButtonSize = 'sm' | 'md' | 'lg';
+
+const VARIANT_CLS: Record<ButtonVariant, string> = {
+  filled: 'bg-accent text-accent-ink',
+  primary: 'bg-accent text-accent-ink',
+  tinted: 'bg-accent-soft text-accent',
+  tint: 'bg-accent-soft text-accent',
+  soft: 'bg-accent-soft text-accent',
+  outline: 'bg-accent-soft text-accent',
+  plain: 'text-accent',
+  ghost: 'text-accent',
+  destructive: 'bg-danger-soft text-danger',
+  danger: 'bg-danger-soft text-danger',
+};
+const SIZE_CLS: Record<ButtonSize, string> = {
+  // 34pt compact (with a 44pt hit area), 44pt regular, 50pt for the main action in a sheet.
+  sm: 'hit-44 h-[34px] px-3.5 text-[15px]',
+  md: 'h-11 px-4 text-[17px]',
+  lg: 'h-[50px] px-5 text-[17px]',
+};
+
+/** Class string for anything that should look like a Button (e.g. a Link or a file label). */
+export function buttonClass(variant: ButtonVariant = 'tinted', size: ButtonSize = 'md', className?: string) {
+  return cx(
+    'inline-flex min-w-0 select-none items-center justify-center gap-1.5 rounded-xl font-semibold',
+    'transition-[background-color,opacity,scale] duration-(--duration-fast) ease-(--ease-out)',
+    'active:scale-[0.97] active:opacity-70 active:duration-(--duration-press) disabled:pointer-events-none disabled:opacity-40',
+    SIZE_CLS[size],
+    VARIANT_CLS[variant],
+    className,
+  );
+}
 
 export function Button({
-  variant = 'soft',
+  variant = 'tinted',
   size = 'md',
   className,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }) {
   return (
-    <button
-      type="button"
-      {...rest}
-      className={cx(
-        'inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl font-medium transition-[background-color,opacity] select-none',
-        'disabled:opacity-40 disabled:pointer-events-none active:opacity-60',
-        size === 'sm' && 'hit-44 h-8 px-3 text-[15px]',
-        size === 'md' && 'h-11 px-4 text-[17px]',
-        size === 'lg' && 'h-[50px] rounded-2xl px-5 text-[17px] font-semibold',
-        // iOS: filled tint for the main action, tinted fill or plain tint text for the rest.
-        variant === 'primary' && 'bg-accent text-accent-ink',
-        variant === 'tint' && 'bg-accent-soft text-accent',
-        // 'outline' is kept for old call sites; DESIGN.md has no outlined buttons, so it renders as soft.
-        (variant === 'soft' || variant === 'outline') && 'bg-muted text-accent',
-        variant === 'ghost' && 'text-accent',
-        variant === 'danger' && 'bg-danger-soft text-danger',
-        className,
-      )}
-    >
+    <button type="button" {...rest} className={buttonClass(variant, size, className)}>
       {children}
     </button>
   );
 }
-
 export function IconButton({ className, children, label, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button
@@ -87,7 +109,7 @@ export function IconButton({ className, children, label, ...rest }: ButtonHTMLAt
       aria-label={label}
       title={label}
       {...rest}
-      className={cx('hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent transition-opacity active:opacity-60', className)}
+      className={cx('hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent transition-[opacity,scale] duration-(--duration-fast) ease-(--ease-out) active:scale-[0.92] active:opacity-60', className)}
     >
       {children}
     </button>
@@ -111,7 +133,7 @@ export function Chip({
       onClick={onClick}
       aria-pressed={active === undefined ? undefined : active}
       className={cx(
-        'hit-44 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium transition-colors',
+        'hit-44 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium transition-[background-color,color,scale] duration-(--duration-fast) ease-(--ease-out) active:scale-[0.96]',
         active ? 'bg-accent text-accent-ink' : 'bg-muted text-ink',
         className,
       )}
@@ -185,7 +207,49 @@ export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: 
 /** Open sheets, oldest first. */
 const sheetStack: object[] = [];
 
-/** Bottom sheet on phones, centred dialog on wider screens. */
+/** Sheet close duration; matches --duration-sheet in index.css. */
+const SHEET_MS = 360;
+/** No animation in test DOMs (no matchMedia), so closed sheets leave the tree at once. */
+function motionOff() {
+  return typeof window === 'undefined' || typeof window.matchMedia !== 'function' || /jsdom/i.test(navigator.userAgent);
+}
+
+/**
+ * Most callers unmount a sheet the moment it closes (`{open && <XSheet />}`), which would cut it off
+ * mid-screen. On that unmount, a lifeless copy of the sheet is left in its place and slides down.
+ */
+function playSheetExit(root: HTMLElement, fromY: number) {
+  const ghost = root.cloneNode(true) as HTMLElement;
+  ghost.removeAttribute('role');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.classList.add('pointer-events-none');
+  ghost.inert = true;
+  const scrolled = [...root.querySelectorAll<HTMLElement>('*')].map((el) => el.scrollTop);
+  document.body.appendChild(ghost);
+  [...ghost.querySelectorAll<HTMLElement>('*')].forEach((el, i) => {
+    if (scrolled[i]) el.scrollTop = scrolled[i];
+  });
+  const panel = ghost.querySelector<HTMLElement>('.sheet-panel');
+  const backdrop = ghost.querySelector<HTMLElement>('.sheet-backdrop');
+  if (panel && fromY) {
+    panel.dataset.dragging = '';
+    panel.style.transform = `translateY(${fromY}px)`;
+  }
+  ghost.getBoundingClientRect();
+  if (panel) {
+    delete panel.dataset.dragging;
+    panel.style.transform = '';
+    panel.dataset.state = 'closed';
+  }
+  if (backdrop) backdrop.dataset.state = 'closed';
+  window.setTimeout(() => ghost.remove(), SHEET_MS + 40);
+}
+
+/**
+ * Bottom sheet on phones, centred dialog on wider screens. Slides up with a backdrop fade, slides down
+ * on close (it keeps showing its last content while it leaves), and can be dragged down by the grabber
+ * or nav bar: a fast flick or a drag past 30% closes it, anything less springs back.
+ */
 export function Sheet({
   open,
   onClose,
@@ -207,6 +271,54 @@ export function Sheet({
 }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** Set while the sheet is fully open, so an unmount knows to play the exit. */
+  const live = useRef(false);
+  /** Where a drag let go, so the exit starts from the finger, not from the top. */
+  const releasedAt = useRef(0);
+  // While closing, keep rendering what was on screen (callers often clear the data with the flag).
+  const last = useRef({ title, children, footer, header });
+  if (open) last.current = { title, children, footer, header };
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(false);
+  if (open && !mounted) setMounted(true);
+  live.current = open && shown;
+  if (open) releasedAt.current = 0;
+
+  useLayoutEffect(
+    () => () => {
+      const root = rootRef.current;
+      if (live.current && root && !motionOff()) playSheetExit(root, releasedAt.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (open) {
+      if (!mounted) return;
+      // Commit the closed position first, then move to open so the transition runs.
+      if (panelRef.current) panelRef.current.style.transform = '';
+      panelRef.current?.getBoundingClientRect();
+      // The timer covers tabs where animation frames are paused.
+      const go = () => setShown(true);
+      const id = requestAnimationFrame(go);
+      const t = setTimeout(go, 50);
+      return () => {
+        cancelAnimationFrame(id);
+        clearTimeout(t);
+      };
+    }
+    setShown(false);
+    if (!mounted) return;
+    if (motionOff()) {
+      setMounted(false);
+      return;
+    }
+    const t = setTimeout(() => setMounted(false), SHEET_MS);
+    return () => clearTimeout(t);
+  }, [open, mounted]);
+
   useEffect(() => {
     if (!open) return;
     const token = {};
@@ -224,46 +336,105 @@ export function Sheet({
     };
   }, [open]);
 
-  if (!open) return null;
+  // Drag to dismiss. Position is written straight to the panel's style: no React render per move.
+  const drag = useRef<{ id: number; y: number; dy: number; lastY: number; lastT: number; v: number; on: boolean } | null>(null);
+  const onDragStart = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    drag.current = { id: e.pointerId, y: e.clientY, dy: 0, lastY: e.clientY, lastT: e.timeStamp, v: 0, on: false };
+  };
+  const onDragMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const panel = panelRef.current;
+    if (!d || d.id !== e.pointerId || !panel) return;
+    const raw = e.clientY - d.y;
+    if (!d.on) {
+      if (Math.abs(raw) < 6) return;
+      d.on = true;
+      panel.dataset.dragging = '';
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* pointer already gone */
+      }
+    }
+    // 1:1 downwards; upwards only a little rubber band.
+    d.dy = raw > 0 ? raw : raw / 6;
+    const dt = Math.max(1, e.timeStamp - d.lastT);
+    d.v = 0.7 * ((e.clientY - d.lastY) / dt) + 0.3 * d.v;
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+    panel.style.transform = `translateY(${d.dy}px)`;
+  };
+  const onDragEnd = () => {
+    const d = drag.current;
+    const panel = panelRef.current;
+    drag.current = null;
+    if (!d?.on || !panel) return;
+    delete panel.dataset.dragging;
+    if (d.dy > panel.offsetHeight * 0.3 || (d.v > 0.5 && d.dy > 24)) {
+      releasedAt.current = d.dy;
+      // Carry on down from the finger; cleared again when the sheet next opens.
+      panel.style.transform = 'translateY(100%)';
+      closeRef.current();
+    } else {
+      panel.style.transform = '';
+      panel.dataset.settle = '';
+      window.setTimeout(() => panel && delete panel.dataset.settle, 300);
+    }
+  };
+
+  if (!mounted) return null;
+  const c = last.current;
+  const state = open && shown ? 'open' : 'closed';
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
+    <div
+      ref={rootRef}
+      className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center', !open && 'pointer-events-none')}
+      role="dialog"
+      aria-modal="true"
+      aria-label={c.title}
+    >
+      <div data-state={state} className="sheet-backdrop absolute inset-0 bg-black/40" onClick={onClose} />
       <div
+        ref={panelRef}
+        data-state={state}
         className={cx(
-          'animate-sheet relative flex w-full min-w-0 max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface shadow-[0_-4px_24px_rgba(0,0,0,0.12)] sm:rounded-3xl',
+          'sheet-panel relative flex w-full min-w-0 max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface shadow-[0_-4px_24px_rgba(0,0,0,0.12)] sm:rounded-3xl',
           tall ? 'h-[92dvh]' : 'max-h-[92dvh]',
         )}
       >
-        <div className="mx-auto mt-1.5 h-[5px] w-9 shrink-0 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
-        {header ?? (
-          // iOS sheet nav bar: Cancel on the left for forms (the footer holds Save), Done on the right otherwise.
-          <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pb-1">
-            <div className="min-w-0">
-              {footer && (
-                <button type="button" onClick={onClose} className="-ml-1 h-11 px-1 text-[17px] text-accent">
-                  Cancel
-                </button>
-              )}
+        <div className="shrink-0 touch-none" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
+          <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
+          {c.header ?? (
+            // iOS sheet nav bar: Cancel on the left for forms (the footer holds Save), Done on the right otherwise.
+            <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pb-1">
+              <div className="min-w-0">
+                {c.footer && (
+                  <button type="button" onClick={onClose} className="-ml-1 h-11 px-1 text-[17px] text-accent">
+                    Cancel
+                  </button>
+                )}
+              </div>
+              <h3 className="max-w-[60vw] truncate text-center text-[17px] font-semibold">{c.title}</h3>
+              <div className="flex min-w-0 justify-end">
+                {!c.footer && (
+                  <button type="button" onClick={onClose} className="-mr-1 h-11 px-1 text-[17px] font-semibold text-accent">
+                    Done
+                  </button>
+                )}
+              </div>
             </div>
-            <h3 className="max-w-[60vw] truncate text-center text-[17px] font-semibold">{title}</h3>
-            <div className="flex min-w-0 justify-end">
-              {!footer && (
-                <button type="button" onClick={onClose} className="-mr-1 h-11 px-1 text-[17px] font-semibold text-accent">
-                  Done
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-        <div className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4', tall && 'flex-1')}>
-          {children}
+          )}
         </div>
-        {footer && <div className="pb-safe hairline-t px-4 py-3">{footer}</div>}
+        <div className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4', tall && 'flex-1')}>
+          {c.children}
+        </div>
+        {c.footer && <div className="pb-safe hairline-t px-4 py-3">{c.footer}</div>}
       </div>
     </div>
   );
 }
-
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label
@@ -474,15 +645,6 @@ export function friendlyDate(iso: string): string {
   return formatDateLong(iso);
 }
 
-/** Open the native picker on desktop browsers too (iOS opens it on tap by itself). */
-export function openNativePicker(e: { currentTarget: HTMLInputElement }) {
-  try {
-    e.currentTarget.showPicker?.();
-  } catch {
-    /* not allowed here; the tap still focuses the input */
-  }
-}
-
 /** "10:29 AM" from "HH:mm". */
 export function time12(time: string): string {
   const [h = NaN, m = NaN] = time.split(':').map(Number);
@@ -497,7 +659,7 @@ const PICKER_RE: Record<PickerMode, RegExp> = {
   datetime: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/,
 };
 
-/** Readable text for a native picker value: "Today", "6:58 PM" or "Today, 6:58 PM". */
+/** Readable text for a picker value: "Today", "6:58 PM" or "Today, 6:58 PM". */
 export function pickerLabel(mode: PickerMode, value: string, today = isoDate()): string {
   if (!value) return '';
   const dayText = (d: string) => (d === today ? 'Today' : friendlyDate(d));
@@ -508,7 +670,7 @@ export function pickerLabel(mode: PickerMode, value: string, today = isoDate()):
 }
 
 /**
- * Clean up what the native picker sends: seconds dropped, values outside min / max pulled back in,
+ * Clean up a picked value: seconds dropped, values outside min / max pulled back in,
  * and '' or junk turned into null (keep the old value) unless clearing is allowed.
  */
 export function normalizePick(mode: PickerMode, raw: string, opts: { min?: string; max?: string; clearable?: boolean } = {}): string | null {
@@ -521,9 +683,8 @@ export function normalizePick(mode: PickerMode, raw: string, opts: { min?: strin
 }
 
 /**
- * The phone's own date / time picker. A real `<input type="date" | "time" | "datetime-local">` lies
- * transparently over a readable label, so a tap opens Safari's wheel picker. `variant="field"` is a
- * full-width form field, `variant="pill"` a compact pill for a settings-style row.
+ * Date / time field. A tap opens the iPhone-style wheel picker in a bottom sheet (`DateTimeField`).
+ * `variant="field"` is a full-width form field, `variant="pill"` a compact pill for a settings-style row.
  * Values: date YYYY-MM-DD, time HH:mm, datetime YYYY-MM-DDTHH:mm (min / max in the same format).
  */
 export function DateTimeInput({
@@ -545,65 +706,27 @@ export function DateTimeInput({
   min?: string;
   max?: string;
   placeholder?: string;
-  /** true = shows an × and accepts the picker's "Clear". */
+  /** true = shows an × to clear the value. */
   clearable?: boolean;
   disabled?: boolean;
   variant?: 'field' | 'pill';
   className?: string;
   'aria-label'?: string;
 }) {
-  const label = pickerLabel(mode, value) || placeholder || (mode === 'time' ? 'Choose time' : 'Choose date');
-  const Icon = mode === 'time' ? Clock : CalendarDays;
-  const showClear = clearable && !!value && !disabled;
-  const pill = variant === 'pill';
   return (
-    <div className={cx('relative', pill ? 'inline-flex shrink-0' : 'block', disabled && 'opacity-50', className)}>
-      <div
-        aria-hidden="true"
-        className={cx(
-          'pointer-events-none flex items-center',
-          pill ? 'h-8 gap-2 rounded-lg bg-muted px-3 text-[17px] text-ink' : cx(inputCls, 'gap-2'),
-          showClear && (pill ? 'pr-9' : 'pr-11'),
-          !value && 'text-ink-3',
-        )}
-      >
-        {!pill && <Icon size={16} className="shrink-0 text-ink-3" />}
-        <span className="truncate tabular-nums">{label}</span>
-      </div>
-      <input
-        type={mode === 'datetime' ? 'datetime-local' : mode}
-        value={value}
-        min={min}
-        max={max}
-        disabled={disabled}
-        required={!clearable}
-        aria-label={ariaLabel ? `${ariaLabel}: ${label}` : label}
-        onClick={openNativePicker}
-        onChange={(e) => {
-          const v = normalizePick(mode, e.target.value, { min, max, clearable });
-          if (v != null && v !== value) onChange(v);
-        }}
-        // 16px keeps iOS from zooming when the picker opens.
-        className={cx('absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0', pill ? 'rounded-lg' : 'rounded-xl')}
-      />
-      {showClear && (
-        <button
-          type="button"
-          aria-label={mode === 'time' ? 'Clear time' : 'Clear date'}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onChange('');
-          }}
-          className={cx(
-            'absolute top-1/2 z-10 flex -translate-y-1/2 items-center justify-center rounded-full text-ink-2',
-            pill ? 'right-1 h-6 w-6 bg-muted' : 'right-2 h-7 w-7 bg-muted',
-          )}
-        >
-          <X size={pill ? 12 : 14} />
-        </button>
-      )}
-    </div>
+    <DateTimeField
+      mode={mode}
+      value={value}
+      onChange={onChange}
+      min={min}
+      max={max}
+      placeholder={placeholder}
+      clearable={clearable}
+      disabled={disabled}
+      variant={variant}
+      className={className}
+      aria-label={ariaLabel}
+    />
   );
 }
 
@@ -652,6 +775,20 @@ export function TimeInput({
   return <DateTimeInput mode="time" value={value} onChange={onChange} placeholder={placeholder} clearable={clearable} disabled={disabled} className={className} aria-label={ariaLabel} />;
 }
 
+/**
+ * The selected-segment thumb for a segmented control: one surface that slides between segments
+ * (transform only) instead of each segment fading its own background.
+ */
+export function SegmentThumb({ index, count }: { index: number; count: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-[7px] bg-surface shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] transition-transform duration-(--duration-base) ease-(--ease-out) motion-reduce:transition-none dark:bg-[#636366]"
+      style={{ width: `calc((100% - 4px) / ${count})`, transform: `translateX(${index * 100}%)` }}
+    />
+  );
+}
+
 export function Segmented<T extends string>({
   value,
   options,
@@ -663,8 +800,10 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   'aria-label'?: string;
 }) {
+  const index = options.findIndex((o) => o.value === value);
   return (
-    <div className="flex min-w-0 rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label={ariaLabel}>
+    <div className="relative flex min-w-0 rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label={ariaLabel}>
+      {index >= 0 && <SegmentThumb index={index} count={options.length} />}
       {options.map((o) => (
         <button
           key={o.value}
@@ -673,8 +812,8 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-8 min-w-0 flex-1 truncate rounded-[7px] px-1 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-200',
-            value === o.value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink',
+            'relative h-8 min-w-0 flex-1 truncate rounded-[7px] px-1 text-[13px] text-ink transition-[opacity,scale] active:scale-100',
+            value === o.value ? 'font-semibold' : 'font-medium',
           )}
         >
           {o.label}

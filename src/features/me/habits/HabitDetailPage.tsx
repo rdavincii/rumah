@@ -120,7 +120,7 @@ export function HabitDetailPage() {
                     (st === 'off' || st === 'upcoming') && 'border-transparent text-ink-2/60',
                     date === today && 'ring-2 ring-accent/40')}>
                   <span className="text-[11px] leading-none absolute top-1 left-1.5 tabular-nums">{parts(date).d}</span>
-                  {st === 'done' && <Check size={16} strokeWidth={3} aria-hidden />}
+                  {st === 'done' && <Check size={16} strokeWidth={3} className="check-draw" aria-hidden />}
                   {st === 'skipped' && <Minus size={16} aria-hidden />}
                   {st === 'progress' && <span className="size-2 rounded-full bg-accent" aria-hidden />}
                 </button>

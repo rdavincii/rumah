@@ -26,7 +26,7 @@ export function CompactRow({ period, label, done, highlight, note, to, onClick, 
       {note}
       {done ? (
         <span className="grid size-5 shrink-0 place-items-center rounded-full bg-accent text-accent-ink" aria-hidden>
-          <Check size={12} strokeWidth={3} />
+          <Check size={12} strokeWidth={3} className="check-draw" />
         </span>
       ) : (
         <span className={cn('size-5 shrink-0 rounded-full border-2', highlight ? 'border-accent' : 'border-ink-2/40')} aria-hidden />

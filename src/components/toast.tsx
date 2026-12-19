@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { invertOps } from '@/lib/ops';
 import type { Op } from '@/lib/types';
 import { appStore } from '@/app/state';
@@ -40,21 +40,36 @@ export function Toaster() {
     },
     () => current,
   );
-  if (!t) return null;
+  // Keep the last toast on screen while it slides out; slide each new one in from below.
+  const [shown, setShown] = useState<Toast | null>(t);
+  const [openId, setOpenId] = useState<number | null>(null);
+  useEffect(() => {
+    if (t) {
+      setShown(t);
+      const id = requestAnimationFrame(() => requestAnimationFrame(() => setOpenId(t.id)));
+      return () => cancelAnimationFrame(id);
+    }
+    setOpenId(null);
+    const timer = setTimeout(() => setShown(null), 260);
+    return () => clearTimeout(timer);
+  }, [t]);
+  const view = t ?? shown;
+  if (!view) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(140px+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4">
       <div
-        key={t.id}
+        key={view.id}
         role="status"
-        className="animate-sheet pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-bg shadow-lg"
+        data-state={t && openId === view.id ? 'open' : 'closed'}
+        className="toast pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[15px] text-bg shadow-lg"
       >
-        <span className="flex-1">{t.message}</span>
-        {t.undo && (
+        <span className="flex-1">{view.message}</span>
+        {view.undo && (
           <button
             type="button"
-            className="font-semibold text-accent-soft"
+            className="-my-2 -mr-2 min-h-11 px-2 font-semibold text-accent-soft"
             onClick={() => {
-              t.undo?.();
+              view.undo?.();
               current = null;
               emit();
             }}

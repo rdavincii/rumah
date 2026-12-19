@@ -1,6 +1,6 @@
 import { CheckCheck, ListPlus, Minus, PackageOpen, ShoppingCart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { appStore, useMe, type ItemWithForecast } from '@/app/state';
+import { appStore, useApp, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { addToShopping, deleteItemOps, finishItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
@@ -211,6 +211,42 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
         <RowQuickButtons item={item} f={f} />
       </div>
     </SwipeActions>
+  );
+}
+
+/**
+ * Two small labelled buttons under a grid tile: "Used" (or Open / Finished for days-in-use items)
+ * and "Buy" (adds to the shopping list; reads "On list" when it is already there).
+ * Drawn 32px tall with a 44pt hit area.
+ */
+export function TileActions({ item, f, className }: ItemWithForecast & { className?: string }) {
+  const q = useQuickActions();
+  const me = useMe();
+  const { tables } = useApp();
+  const onList = tables.shopping.some((s) => s.itemId === item.id && !s.checked);
+  const out = item.qty <= 0;
+  const base = 'hit-44 flex h-8 min-w-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold leading-none whitespace-nowrap active:opacity-60 disabled:opacity-35';
+  const duration = f.mode === 'duration';
+  const useBtn = duration
+    ? item.openedAt || out
+      ? { label: 'Finished', aria: `Finished one ${item.name}`, run: () => q.finishOne(item), disabled: out }
+      : { label: 'Open', aria: `Open a new ${item.name}`, run: () => q.open(item), disabled: false }
+    : { label: 'Used', aria: `Used ${item.name}`, run: () => q.used(item), disabled: out };
+  return (
+    <div className={cx('grid grid-cols-2 gap-1.5', className)} onClick={(e) => e.stopPropagation()}>
+      <button type="button" aria-label={useBtn.aria} disabled={useBtn.disabled} onClick={useBtn.run} className={cx(base, 'bg-muted text-accent')}>
+        {useBtn.label}
+      </button>
+      <button
+        type="button"
+        aria-label={onList ? `${item.name} is on the shopping list` : `Add ${item.name} to the shopping list`}
+        aria-pressed={onList}
+        onClick={() => addItemToList(item, f, me?.id)}
+        className={cx(base, onList ? 'bg-muted text-ink-3' : 'bg-accent-soft text-accent')}
+      >
+        {onList ? 'On list' : 'Buy'}
+      </button>
+    </div>
   );
 }
 

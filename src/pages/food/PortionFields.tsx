@@ -15,13 +15,15 @@ const fmtQty = (q: number) => String(Math.round(q * 100) / 100);
 
 /** Native select with a quiet chevron; text vertically centred and never clipped. */
 export function UnitSelect({
-  value, choices, onChange, label, className,
+  value, choices, onChange, label, className, labels,
 }: {
   value: string;
   choices: string[];
   onChange: (unit: string) => void;
   label: string;
   className?: string;
+  /** Display names for unit ids (cup -> cawan). */
+  labels?: Record<string, string>;
 }) {
   return (
     <div className={cx('relative', className ?? 'w-28 shrink-0')}>
@@ -33,7 +35,7 @@ export function UnitSelect({
       >
         {choices.map((u) => (
           <option key={u} value={u}>
-            {u}
+            {labels?.[u] ?? u}
           </option>
         ))}
       </select>

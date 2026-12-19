@@ -27,7 +27,7 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
           done ? 'bg-muted text-ink-2' : highlight ? 'bg-accent-soft text-accent' : 'bg-muted text-ink',
         )}
       >
-        {done ? <Check size={16} aria-hidden /> : <IconC size={16} aria-hidden />}
+        {done ? <Check size={16} className="check-draw" aria-hidden /> : <IconC size={16} aria-hidden />}
         {mode === 'morning' ? 'Morning' : 'Evening'}
         <span className="sr-only">{done ? ' done' : ' not done'}</span>
       </Link>

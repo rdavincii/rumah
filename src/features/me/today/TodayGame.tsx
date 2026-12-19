@@ -69,7 +69,7 @@ export function TodayGame(props: { data?: HabitData; due?: number; done?: number
         <ul className="space-y-1.5">
           {quests.map(q => (
             <li key={q.key} className={cn('flex items-center gap-2.5 text-sm rounded-xl px-3 py-2', q.done ? 'bg-accent-soft' : 'bg-muted')}>
-              {q.done ? <Check size={16} className="text-accent shrink-0" aria-hidden /> : <Circle size={16} className="text-ink-2 shrink-0" aria-hidden />}
+              {q.done ? <Check size={16} className="check-draw text-accent shrink-0" aria-hidden /> : <Circle size={16} className="text-ink-2 shrink-0" aria-hidden />}
               <span className={cn('flex-1 min-w-0', q.done && 'line-through text-ink-2')}>{q.title}</span>
               {q.progress && <span className="text-xs text-ink-2 tabular-nums">{q.progress}</span>}
               <span className="sr-only">{q.done ? 'done' : 'not done'}</span>

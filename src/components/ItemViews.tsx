@@ -5,7 +5,7 @@ import { categoryInfo } from '@/lib/categories';
 import { fmtQty, stockLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import type { Item, Purchase } from '@/lib/types';
-import { ItemThumb, RowQuickButtons, StatusBadge } from './ItemCard';
+import { ItemThumb, RowQuickButtons, StatusBadge, TileActions } from './ItemCard';
 import { Card, cx } from './ui';
 import { SortableGrid } from './SortableGrid';
 import { itemFacts, lastPurchaseByItem } from './viewMode';
@@ -95,7 +95,7 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
         onKeyDown={onActivate(() => open(item.id))}
       >
         <TilePhoto item={item} />
-        <div className="px-2.5 pb-2.5 pt-2">
+        <div className="px-2.5 pt-2">
           <p className="line-clamp-2 min-h-[2.5em] text-[15px] font-medium leading-[1.25] break-words">{item.name}</p>
           <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{stockLabel(item)}</p>
           <div className="mt-1.5 min-h-[20px]">
@@ -103,12 +103,7 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
           </div>
         </div>
       </div>
-      <RowQuickButtons
-        item={item}
-        f={f}
-        small
-        className="absolute right-1.5 top-1.5 rounded-full bg-surface/80 p-0.5 shadow-sm backdrop-blur"
-      />
+      <TileActions item={item} f={f} className="px-2.5 pb-2.5 pt-2" />
     </div>
   );
 }
@@ -142,25 +137,25 @@ function SmallTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean 
   const open = useOpenItem();
   const tone = f.status === 'out' ? 'bg-danger-soft text-danger' : f.status === 'low' ? 'bg-warn-soft text-warn' : 'bg-surface/85 text-ink backdrop-blur';
   return (
-    <div
-      role={sorting ? undefined : 'button'}
-      tabIndex={sorting ? undefined : 0}
-      aria-label={sorting ? undefined : `${item.name}, ${stockLabel(item)}`}
-      className={cx(
-        'relative min-w-0 overflow-hidden rounded-xl bg-surface',
-        sorting ? 'pointer-events-none' : 'cursor-pointer transition-transform active:opacity-60',
-      )}
-      onClick={sorting ? undefined : () => open(item.id)}
-      onKeyDown={sorting ? undefined : onActivate(() => open(item.id))}
-    >
-      <TilePhoto item={item} iconSize={28} />
-      <span
-        aria-hidden="true"
-        className={cx('absolute right-1 top-1 min-w-[20px] rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums shadow-sm', tone)}
+    <div className={cx('relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-surface', sorting && 'pointer-events-none')}>
+      <div
+        role={sorting ? undefined : 'button'}
+        tabIndex={sorting ? undefined : 0}
+        aria-label={sorting ? undefined : `${item.name}, ${stockLabel(item)}`}
+        className={cx('relative min-w-0', !sorting && 'cursor-pointer transition-transform active:opacity-60')}
+        onClick={sorting ? undefined : () => open(item.id)}
+        onKeyDown={sorting ? undefined : onActivate(() => open(item.id))}
       >
-        {fmtQty(item.qty)}
-      </span>
-      <p className="truncate px-2 py-1.5 text-[13px] font-medium leading-tight">{item.name}</p>
+        <TilePhoto item={item} iconSize={28} />
+        <span
+          aria-hidden="true"
+          className={cx('absolute right-1 top-1 min-w-[20px] rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums shadow-sm', tone)}
+        >
+          {fmtQty(item.qty)}
+        </span>
+        <p className="line-clamp-2 min-h-[2.5em] px-2 pt-1.5 text-[13px] font-medium leading-[1.25] break-words">{item.name}</p>
+      </div>
+      {!sorting && <TileActions item={item} f={f} className="mt-auto gap-1 px-1.5 pb-1.5 pt-1.5" />}
     </div>
   );
 }

@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.36',
+    date: '2026-12-19',
+    items: [
+      'Dates and times use an iPhone-style wheel picker everywhere.',
+      'Recipe photos sit on the left.',
+      'Tap an ingredient unit to pick senduk, cup, g and more. The macros update to match.',
+      'See your recipes as a grid or a list.',
+      'Inventory grid tiles have Used and Buy buttons.',
+      'Smoother, iPhone-style animations: sheets you can drag down, pages that slide, rows that fold away when deleted.',
+      'Buttons look and feel the same everywhere.',
+    ],
+  },
+  {
     version: '1.35',
     date: '2026-12-19',
     items: [

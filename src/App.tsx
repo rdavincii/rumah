@@ -5,6 +5,7 @@ import { appStore, useApp } from '@/app/state';
 import { SheetsProvider } from '@/app/sheets';
 import { Layout } from '@/components/Layout';
 import { Toaster } from '@/components/toast';
+import { Button } from '@/components/ui';
 import { UpdatePrompt } from '@/components/UpdatePrompt';
 import { WhatsNewAuto, markWhatsNewSeen } from '@/components/WhatsNew';
 import { HomePage } from '@/pages/Home';
@@ -107,15 +108,15 @@ function SyncError({ message }: { message?: string }) {
       <p className="font-medium">Couldn&apos;t load your household</p>
       <p className="mt-2 text-sm text-ink-3">{message}</p>
       <div className="mt-5 flex gap-2">
-        <button className="h-10 rounded-xl bg-accent px-4 text-sm font-medium text-accent-ink" onClick={() => void appStore.sync()}>
+        <Button variant="filled" className="px-5" onClick={() => void appStore.sync()}>
           Try again
-        </button>
-        <button className="h-10 rounded-xl bg-muted px-4 text-sm font-medium" onClick={() => {
+        </Button>
+        <Button variant="tinted" className="px-5" onClick={() => {
             if (confirm('Start over? This disconnects this phone and drops any changes not yet synced. Data already in your Google Sheet stays safe.')) void appStore.reset();
           }}
         >
           Start over
-        </button>
+        </Button>
       </div>
       <Toaster />
     </div>

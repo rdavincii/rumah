@@ -51,7 +51,18 @@
   --radius-2xl: 12px;
   --radius-3xl: 14px;
 
-  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Motion tokens (DESIGN.md: Motion). Ease-out only on entrances; transform and opacity only. */
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1); /* sheets, pushes, swipe settle */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* small UI: fades, toasts, rows, thumbs */
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* things moving across the screen, e.g. segmented thumb */
+  /* Gentle spring (bounce ~0.15) for a release after a drag: swipe rows, sheet snap back. */
+  --ease-spring: linear(0, 0.157 4.6%, 0.494 11%, 0.786 17.6%, 0.976 24.4%, 1.071 31%, 1.097 37.3%, 1.083 44%, 1.046 51.6%, 1.012 60.5%, 0.995 70%, 0.997 84%, 1);
+
+  --duration-press: 90ms;
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --duration-page: 320ms;
+  --duration-sheet: 360ms;
 
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -237,17 +248,27 @@ input[type='number'] {
   padding-bottom: max(env(safe-area-inset-bottom), 0px);
 }
 
-/* iOS press feedback: the control dims while held. Low specificity so explicit states win. */
-:where(button, a, [role='button'], summary, label:has(> input[type='file'])) {
-  transition-property: opacity, background-color, color, transform, box-shadow;
-  transition-duration: 0.18s;
-  transition-timing-function: var(--ease-ios);
+/* iOS press feedback: the control shrinks to 0.97 and dims a little while held, and springs back fast
+   on release. Uses the scale property so it stacks with Tailwind translate classes. Low specificity,
+   so explicit classes win; rows opt in with .press. */
+:where(button, a, [role='button'], summary, label:has(> input[type='file']), .press) {
+  transition-property: opacity, background-color, color, scale, box-shadow;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out);
 }
-:where(button, a, [role='button'], summary, label:has(> input[type='file'])):active:not(:disabled) {
+:where(button, [role='button'], summary, label:has(> input[type='file']), .press):active:not(:disabled) {
+  scale: 0.97;
+  opacity: 0.7;
+  transition-duration: var(--duration-press);
+}
+/* Links and full-width rows dim without shrinking (a 0.97 row would jump at its edges). */
+:where(a, .press-dim):active {
   opacity: 0.6;
-  transition-duration: 0s;
+  transition-duration: var(--duration-press);
 }
-
+:where(.press-dim):active:not(:disabled) {
+  scale: 1;
+}
 /* Translucent material for the navigation bar and tab bar. */
 .ios-bar {
   background: var(--bar);
@@ -306,51 +327,166 @@ input[type='number'] {
   display: none;
 }
 
+/* ---------- Motion (DESIGN.md: Motion) ---------- */
+
+/* Sheets: the panel slides up and the backdrop fades. Sheet in ui.tsx drives these with transitions
+   (so a close mid-open retargets instead of jumping); the classes below are the end states. */
+.sheet-panel {
+  transition: transform var(--duration-sheet) var(--ease-ios);
+  will-change: transform;
+}
+.sheet-backdrop {
+  transition: opacity var(--duration-sheet) var(--ease-ios);
+}
+.sheet-panel[data-state='closed'] {
+  transform: translateY(100%);
+}
+.sheet-backdrop[data-state='closed'] {
+  opacity: 0;
+}
+.sheet-panel[data-dragging] {
+  transition: none;
+}
+.sheet-panel[data-settle] {
+  transition: transform var(--duration-base) var(--ease-spring);
+}
+
+/* Older call sites (toasts, Me sheets): one-shot entrance. */
 @keyframes sheet-up {
   from {
     transform: translateY(100%);
   }
-  to {
-    transform: translateY(0);
-  }
 }
 .animate-sheet {
-  animation: sheet-up 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: sheet-up var(--duration-sheet) var(--ease-ios);
 }
 @keyframes fade-in {
   from {
     opacity: 0;
   }
-  to {
-    opacity: 1;
-  }
 }
 .animate-fade {
-  animation: fade-in 0.15s ease-out;
+  animation: fade-in var(--duration-fast) var(--ease-out);
 }
+
+/* Route changes. Push: the new page comes in from the right. Pop: it comes back from the left.
+   Tab switch: a quick crossfade. ackwards only, so no transform is left behind (a leftover
+   transform would trap fixed children such as the round button). */
+@keyframes page-push {
+  from {
+    opacity: 0;
+    transform: translateX(28%);
+  }
+}
+@keyframes page-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-20%);
+  }
+}
+.page-push {
+  animation: page-push var(--duration-page) var(--ease-ios) backwards;
+}
+.page-pop {
+  animation: page-pop var(--duration-page) var(--ease-ios) backwards;
+}
+.page-fade {
+  animation: fade-in var(--duration-fast) var(--ease-out) backwards;
+}
+
+/* Toasts come up from the bottom and leave the same way. */
+.toast {
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+.toast[data-state='closed'] {
+  transform: translateY(16px) scale(0.97);
+  opacity: 0;
+}
+
+/* List rows: a new row fades in as its height opens; a deleted row collapses (SwipeActions). */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    grid-template-rows: 0fr;
+  }
+}
+.row-in {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: row-in var(--duration-base) var(--ease-out);
+}
+.row-in > * {
+  min-height: 0;
+}
+.row-out {
+  overflow: hidden;
+  transition:
+    height var(--duration-base) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+  height: 0 !important;
+  opacity: 0;
+}
+
+/* Checkmarks draw their stroke when they appear. Put on the svg (lucide Check). */
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.check-draw path,
+.check-draw polyline {
+  stroke-dasharray: 24;
+  animation: check-draw var(--duration-base) var(--ease-out) backwards;
+}
+
 /* Food round-button long-press menu: options pop up from the button. */
 @keyframes fab-item-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.85);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(14px) scale(0.96);
   }
 }
 .animate-fab-item {
-  animation: fab-item-in 0.22s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  animation: fab-item-in var(--duration-base) var(--ease-ios) backwards;
   transform-origin: right center;
 }
 
+/* Reduced motion: nothing slides or scales; things fade instead. */
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet,
-  .animate-fade,
+  .page-push,
+  .page-pop,
   .animate-fab-item {
-    animation: none;
+    animation-name: fade-in;
   }
-  /* Covers spinners, Me tab bursts/checks/water level, presses and toggles. */
+  .sheet-panel,
+  .sheet-panel[data-settle] {
+    transition: opacity var(--duration-fast) linear;
+  }
+  .sheet-panel[data-state='closed'] {
+    transform: none;
+    opacity: 0;
+  }
+  .toast[data-state='closed'] {
+    transform: none;
+  }
+  .row-in {
+    animation-name: fade-in;
+  }
+  :where(button, [role='button'], summary, .press):active:not(:disabled) {
+    scale: 1;
+  }
+  .check-draw path,
+  .check-draw polyline {
+    animation: none;
+    stroke-dasharray: none;
+  }
+  /* Me tab bursts, water level, presses, toggles, thumbs: near-instant. */
   *,
   *::before,
   *::after {
@@ -359,8 +495,26 @@ input[type='number'] {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* ...except the fades above, which keep a short duration. */
+  .animate-sheet,
+  .animate-fade,
+  .page-push,
+  .page-pop,
+  .page-fade,
+  .animate-fab-item,
+  .row-in {
+    animation-duration: var(--duration-fast) !important;
+  }
+  .sheet-panel,
+  .sheet-backdrop,
+  .toast {
+    transition-duration: var(--duration-fast) !important;
+  }
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
-
 /* Number fields app-wide: grey tile, no tint ring or border on focus (the selected value is
    the focus cue). Matches text inputs with the decimal or numeric keypad; the money keypad
    field (inputmode="none") is left alone. */

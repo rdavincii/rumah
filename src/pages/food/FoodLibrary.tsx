@@ -1,21 +1,24 @@
 // Recipes and My foods: saved foods you log often, and recipes built from ingredients.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Plus, Trash2 } from 'lucide-react';
-import { commitWithUndo } from '@/components/toast';
-import { Badge, Button, Card, Empty, Field, IconButton, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
+import { ArrowLeft, BookOpen, ChefHat, LayoutGrid, List, Plus, Trash2 } from 'lucide-react';
+import { commitWithUndo, toast } from '@/components/toast';
+import { Badge, Button, Card, cx, Empty, Field, IconButton, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
+import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
 import { PageHeader } from '@/components/Layout';
 import type { FoodRef } from '@/lib/food/model';
 import { useEnergy } from '@/lib/food/energy';
 import { KJ_PER_KCAL } from '@/lib/units';
 import { saveFoodOps } from '@/lib/food/ops';
 import { itemAsFood } from '@/lib/food/stockSuggest';
-import { recipeToFood, sumRecipe, type RecipeLine } from '@/lib/food/recipe';
+import { lineFromIngredient, lineMacros, lineUnits, recipeToFood, setLineUnit, sumRecipe, UNIT_LABELS, type RecipeLine } from '@/lib/food/recipe';
 import type { FoodRow } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
 import type { Item } from '@/lib/types';
 import { FoodPicker } from './FoodPicker';
 import { InventoryPicker } from './InventoryPicker';
+import { PhotoButton } from './PhotoSourceSheet';
+import { QtyInput, UnitSelect } from './PortionFields';
 import { StockMealSheet } from './StockMealSheet';
 import { toRef, useFood } from './useFood';
 
@@ -29,6 +32,8 @@ export function FoodLibrary() {
   const [tab, setTab] = useState<Tab>('foods');
   const [editing, setEditing] = useState<Editing>(null);
   const [eating, setEating] = useState<Item | null>(null);
+  const [view, setView] = useRecipeView();
+  const grid = tab === 'recipes' && view === 'grid';
   const list = useMemo(
     () => foodRows.filter((f) => (tab === 'recipes' ? !!f.ingredients?.length : !f.ingredients?.length)).sort((a, b) => a.name.localeCompare(b.name)),
     [foodRows, tab],
@@ -65,7 +70,7 @@ export function FoodLibrary() {
       <Button variant="primary" className="mt-3 w-full" onClick={() => setEditing({ kind: tab === 'recipes' ? 'recipe' : 'food' })}>
         <Plus size={16} /> {tab === 'recipes' ? 'New recipe' : 'New food'}
       </Button>
-      <SectionTitle>{tab === 'recipes' ? 'Recipes' : 'My foods'}</SectionTitle>
+      <SectionTitle action={tab === 'recipes' ? <RecipeViewToggle value={view} onChange={setView} /> : undefined}>{tab === 'recipes' ? 'Recipes' : 'My foods'}</SectionTitle>
       {list.length === 0 ? (
         <Card>
           <Empty
@@ -74,6 +79,12 @@ export function FoodLibrary() {
             body={tab === 'recipes' ? 'Build a recipe from ingredients once, then log it by name.' : 'Foods you log with your own calories are saved here automatically.'}
           />
         </Card>
+      ) : grid ? (
+        <div className="grid grid-cols-2 gap-2.5">
+          {list.map((f) => (
+            <RecipeTile key={f.id} row={f} onOpen={() => setEditing({ kind: 'recipe', row: f })} />
+          ))}
+        </div>
       ) : (
         <Card>
           <ul className="divide-y divide-line">
@@ -105,6 +116,85 @@ export function FoodLibrary() {
 
 function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'food';
+}
+
+type RecipeView = 'grid' | 'list';
+const VIEW_KEY = 'rumah.view.recipes';
+
+/** List or grid for recipes, remembered on this device. */
+function useRecipeView(): [RecipeView, (v: RecipeView) => void] {
+  const [v, setV] = useState<RecipeView>(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  return [
+    v,
+    (next) => {
+      setV(next);
+      try {
+        localStorage.setItem(VIEW_KEY, next);
+      } catch {
+        /* storage blocked: keep it for this session */
+      }
+    },
+  ];
+}
+
+const VIEW_OPTIONS = [
+  { value: 'grid', label: 'Grid view', icon: LayoutGrid },
+  { value: 'list', label: 'List view', icon: List },
+] as const;
+
+/** Same icon segmented control as the inventory views, with just Grid and List. */
+function RecipeViewToggle({ value, onChange }: { value: RecipeView; onChange: (v: RecipeView) => void }) {
+  return (
+    <div className="inline-flex shrink-0 rounded-[9px] bg-muted p-0.5" role="group" aria-label="View recipes as">
+      {VIEW_OPTIONS.map(({ value: v, label, icon: Icon }) => {
+        const active = value === v;
+        return (
+          <button
+            key={v}
+            type="button"
+            aria-label={label}
+            title={label}
+            aria-pressed={active}
+            onClick={() => onChange(v)}
+            className={cx(
+              'flex h-8 w-9 items-center justify-center rounded-[7px] transition-[background-color,color,box-shadow] active:opacity-60',
+              active ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink-2',
+            )}
+          >
+            <Icon size={17} strokeWidth={1.75} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Square photo (or a quiet chef's hat), name and energy per serving. */
+function RecipeTile({ row, onOpen }: { row: FoodRow; onOpen: () => void }) {
+  const en = useEnergy();
+  const pending = usePendingPhoto(row.id);
+  const src = pending ?? photoUrl(row.photoUrl, 400);
+  return (
+    <button type="button" onClick={onOpen} aria-label={`${row.name}, ${en.fmt(row.kcal)} per serving`} className="min-w-0 overflow-hidden rounded-2xl bg-surface text-left active:opacity-60">
+      {src ? (
+        <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="aspect-square w-full bg-muted object-cover" />
+      ) : (
+        <span className="flex aspect-square w-full items-center justify-center bg-muted text-ink-3">
+          <ChefHat size={40} strokeWidth={1.5} />
+        </span>
+      )}
+      <span className="block px-2.5 pt-2 pb-2.5">
+        <span className="line-clamp-2 min-h-[2.5em] text-[15px] leading-[1.25] font-medium break-words">{row.name}</span>
+        <span className="mt-1 block truncate text-[13px] text-ink-3 tabular-nums">{en.fmt(row.kcal)} per serving</span>
+      </span>
+    </button>
+  );
 }
 
 function DeleteBtn({ row, onDone }: { row?: FoodRow; onDone: () => void }) {
@@ -194,25 +284,41 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
   const [name, setName] = useState(row?.name ?? '');
   const en = useEnergy();
   const [servings, setServings] = useState<number | undefined>(Number(row?.note?.match(/makes (\d+(?:\.\d+)?) serving/)?.[1]) || 1);
-  // Stored lines hold totals; rebuild a per-serving food so the amount stays editable.
-  const [lines, setLines] = useState<RecipeLine[]>(
-    (row?.ingredients ?? []).map((i) => {
-      const q = i.qty > 0 ? i.qty : 1;
-      const per = (v: number) => Math.round((v / q) * 10) / 10;
-      return {
-        qty: q,
-        food: { key: `ing-${slug(i.name)}`, name: i.name, aliases: [], serving: i.serving, kcal: per(i.kcal), proteinG: per(i.proteinG), carbsG: per(i.carbsG), fatG: per(i.fatG), kcalLow: per(i.kcal), kcalHigh: per(i.kcal) },
-      };
-    }),
-  );
+  // Stored lines hold totals; rebuild a per-serving food so the amount and unit stay editable.
+  const [lines, setLines] = useState<RecipeLine[]>((row?.ingredients ?? []).map((i) => lineFromIngredient(i, `ing-${slug(i.name)}`)));
   const [adding, setAdding] = useState(false);
   const s = servings && servings > 0 ? servings : 1;
   const total = sumRecipe(lines, s).perServing;
 
+  // Photo: an existing recipe attaches straight away (like a meal); a new one keeps it until saved.
+  const live = row ? foodRows.find((f) => f.id === row.id) : undefined;
+  const pending = usePendingPhoto(row?.id);
+  const [newPhoto, setNewPhoto] = useState<File | null>(null);
+  const preview = useMemo(() => (newPhoto ? URL.createObjectURL(newPhoto) : null), [newPhoto]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const img = preview ?? pending ?? photoUrl(live?.photoUrl, 200) ?? null;
+  const recipeName = name.trim() || row?.name || 'Recipe';
+  const attach = (id: string, file: Blob) =>
+    attachPhotoTo({ table: 'foods', field: 'photoUrl', id, name: recipeName, file, maxSide: 800, quality: 0.7 }).catch((e: Error) => toast(`Photo not saved: ${e.message}`));
+  function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    if (row) void attach(row.id, file);
+    else setNewPhoto(file);
+  }
+  function removePhoto() {
+    if (row) commitWithUndo([{ t: 'upsert', table: 'foods', row: { id: row.id, photoUrl: '' } }], 'Photo removed');
+    else setNewPhoto(null);
+  }
+
+  const update = (i: number, fn: (l: RecipeLine) => RecipeLine) => setLines((all) => all.map((x, j) => (j === i ? fn(x) : x)));
+
   function save() {
     if (!name.trim() || !lines.length) return;
     const food = recipeToFood(row?.key ?? `recipe-${slug(name)}-${newId().slice(0, 4)}`, name.trim(), lines, s);
-    commitWithUndo(saveFoodOps(food, row ? row.memberId ?? '' : memberId, foodRows), `Saved ${food.name}`);
+    const ops = saveFoodOps(food, row ? row.memberId ?? '' : memberId, foodRows);
+    commitWithUndo(ops, `Saved ${food.name}`);
+    const id = ops[0]?.t === 'upsert' ? (ops[0].row as { id?: string }).id : undefined;
+    if (newPhoto && id) void attach(id, newPhoto);
     onClose();
   }
 
@@ -228,59 +334,91 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
         </div>
       }
     >
-      <div className="grid grid-cols-3 gap-2">
-        <div className="col-span-2">
-          <Field label="Recipe name"><Input name="recipe-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Chicken curry…" /></Field>
+      <div className="-mx-4 min-w-0 overflow-x-hidden px-4">
+        {/* Photo + name take three of four columns; servings takes the fourth, like the meal sheet. */}
+        <div className="mb-3 grid min-w-0 grid-cols-4 items-end gap-2">
+          <div className="col-span-3 flex min-w-0 items-end gap-2">
+            <PhotoButton src={img} name={name.trim() || 'this recipe'} onPick={pickPhoto} onRemove={removePhoto} />
+            <div className="min-w-0 flex-1 [&>label]:mb-0">
+              <Field label="Recipe name">
+                <Input name="recipe-name" autoComplete="off" enterKeyHint="done" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Chicken curry…" />
+              </Field>
+            </div>
+          </div>
+          <div className="min-w-0 [&>label]:mb-0">
+            <Field label="Servings">
+              <NumberInput aria-label="Servings" className="px-2! text-right tabular-nums" value={servings} onChange={setServings} min={1} step={1} />
+            </Field>
+          </div>
         </div>
-        <Field label="Servings"><NumberInput value={servings} onChange={setServings} min={1} step={1} /></Field>
+        <span className="mb-1 block text-[13px] font-medium text-ink-2">Ingredients</span>
+        {lines.length === 0 && <p className="mb-2 text-[15px] text-ink-3">Add what goes into the whole pot.</p>}
+        <ul className="mb-2 divide-y divide-line">
+          {lines.map((l, i) => {
+            const units = lineUnits(l.food);
+            const m = lineMacros(l, units);
+            const label = l.food.name;
+            return (
+              <li key={i} className="min-w-0 py-2">
+                <div className="flex min-h-11 min-w-0 items-center gap-2">
+                  <p className="min-w-0 flex-1 truncate text-[15px] font-medium">{label}</p>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${label}`}
+                    className="hit-44 -mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 active:opacity-60"
+                    onClick={() => setLines((all) => all.filter((_, j) => j !== i))}
+                  >
+                    <Trash2 size={16} strokeWidth={1.75} />
+                  </button>
+                </div>
+                <div className="grid w-full min-w-0 grid-cols-[72px_minmax(0,1fr)_88px] items-center gap-2">
+                  <QtyInput label={`Amount of ${label}`} value={l.qty} max={100000} onChange={(q) => update(i, (x) => ({ ...x, qty: q }))} className="min-w-0" />
+                  <UnitSelect
+                    label={`Unit of ${label}`}
+                    value={l.unit ?? 'serving'}
+                    choices={Object.keys(units)}
+                    labels={{ ...UNIT_LABELS, serving: l.food.serving && l.food.serving !== '1 serving' ? `serving (${l.food.serving})` : 'serving' }}
+                    onChange={(u) => update(i, (x) => setLineUnit(x, u, units))}
+                    className="min-w-0"
+                  />
+                  <span className="min-w-0 truncate text-right text-[15px] font-medium tabular-nums">{en.fmt(m.kcal)}</span>
+                </div>
+                <p className="mt-1 truncate text-[13px] text-ink-3 tabular-nums">
+                  Protein {m.proteinG}g · Carbs {m.carbsG}g · Fat {m.fatG}g
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+        {adding ? (
+          <div className="mb-3 rounded-xl bg-muted/50 p-2">
+            <FoodPicker
+              myFoods={myFoods.filter((f) => !f.ingredients?.length)}
+              onPick={(f) => {
+                setLines((all) => [...all, { food: f, qty: 1 }]);
+                setAdding(false);
+              }}
+              onPickItem={(item) => {
+                setLines((all) => [...all, { food: itemAsFood(item, foodRows), qty: 1 }]);
+                setAdding(false);
+              }}
+            />
+            <Button variant="ghost" size="sm" className="mt-1 w-full" onClick={() => setAdding(false)}>Cancel</Button>
+          </div>
+        ) : (
+          <Button variant="soft" className="mb-3 w-full" onClick={() => setAdding(true)}>
+            <Plus size={16} /> Add ingredient
+          </Button>
+        )}
+        {lines.length > 0 && (
+          <div className="rounded-xl bg-muted p-3 text-[15px]" aria-live="polite">
+            <p className="font-semibold tabular-nums">Per serving: {en.fmt(total.kcal)}</p>
+            <p className="text-ink-2 tabular-nums">
+              Protein {total.proteinG}g · Carbs {total.carbsG}g · Fat {total.fatG}g
+            </p>
+          </div>
+        )}
       </div>
-      <span className="mb-1 block text-[13px] font-medium text-ink-2">Ingredients</span>
-      {lines.length === 0 && <p className="mb-2 text-[15px] text-ink-3">Add what goes into the whole pot.</p>}
-      <ul className="mb-2 divide-y divide-line overflow-hidden rounded-xl bg-muted">
-        {lines.map((l, i) => (
-          <li key={i} className="flex items-center gap-2 px-3 py-2">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-medium">{l.food.name}</p>
-              <p className="text-[13px] text-ink-3 tabular-nums">{en.fmt(l.food.kcal * l.qty)}</p>
-            </div>
-            <div className="w-20">
-              <NumberInput aria-label={`Amount of ${l.food.name}`} className="tabular-nums" value={l.qty} min={0} step={0.5} onChange={(q) => setLines((all) => all.map((x, j) => (j === i ? { ...x, qty: q ?? 0 } : x)))} />
-            </div>
-            <span className="w-14 truncate text-[13px] text-ink-3">× {l.food.serving}</span>
-            <button type="button" aria-label={`Remove ${l.food.name}`} className="hit-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-muted" onClick={() => setLines((all) => all.filter((_, j) => j !== i))}>
-              <Trash2 size={15} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {adding ? (
-        <div className="mb-3 rounded-xl bg-muted/50 p-2">
-          <FoodPicker
-            myFoods={myFoods.filter((f) => !f.ingredients?.length)}
-            onPick={(f) => {
-              setLines((all) => [...all, { food: f, qty: 1 }]);
-              setAdding(false);
-            }}
-            onPickItem={(item) => {
-              setLines((all) => [...all, { food: itemAsFood(item, foodRows), qty: 1 }]);
-              setAdding(false);
-            }}
-          />
-          <Button variant="ghost" size="sm" className="mt-1 w-full" onClick={() => setAdding(false)}>Cancel</Button>
-        </div>
-      ) : (
-        <Button variant="soft" className="mb-3 w-full" onClick={() => setAdding(true)}>
-          <Plus size={16} /> Add ingredient
-        </Button>
-      )}
-      {lines.length > 0 && (
-        <div className="rounded-xl bg-muted p-3 text-[15px]">
-          <p className="font-semibold">Per serving: {en.fmt(total.kcal)}</p>
-          <p className="text-ink-2">
-            Protein {total.proteinG}g · Carbs {total.carbsG}g · Fat {total.fatG}g
-          </p>
-        </div>
-      )}
     </Sheet>
   );
 }
