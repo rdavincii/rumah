@@ -39,7 +39,7 @@ export function HabitRow({ habit, map, date, showDots = false }: { habit: Habit;
   const label = `${habit.name}, ${checkState === 'done' ? 'done' : checkState === 'skipped' ? 'skipped' : 'not done'}. Tap to ${checkState === 'done' ? 'undo' : 'mark done'}.`;
 
   return (
-    <li className="flex items-center gap-3 bg-surface border border-line rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.04)] pl-3 pr-1 py-2.5">
+    <li className="flex items-center gap-3 bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06] rounded-2xl pl-3 pr-1 py-2.5">
       <HabitCheck state={checkState} label={label} color={habit.color} onToggle={() => toggleHabit(ctx, habit, day)} />
       <Link to={`/me/habits/${habit.id}`} className="flex-1 min-w-0 flex items-center gap-3 py-1 rounded-xl">
         <span className="size-9 rounded-xl grid place-items-center shrink-0 bg-accent-soft text-accent" style={habit.color ? { color: habit.color } : undefined}>
@@ -78,7 +78,7 @@ export function HabitRow({ habit, map, date, showDots = false }: { habit: Habit;
               toast('Day cleared', { action: { label: 'Undo', run: () => setCompletion(ctx, habit, day, snap) } });
             }
           }}>Clear this day</Button>}
-          <Link to={`/me/habits/${habit.id}`} className="press flex min-h-11 items-center justify-center rounded-xl border border-line font-medium" onClick={() => setMenu(false)}>Open history and details</Link>
+          <Link to={`/me/habits/${habit.id}`} className="press flex min-h-11 items-center justify-center rounded-xl bg-muted font-medium" onClick={() => setMenu(false)}>Open history and details</Link>
         </div>
       </Sheet>
     </li>

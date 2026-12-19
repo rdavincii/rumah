@@ -121,8 +121,8 @@ function LocalSetup({ onBack }: { onBack: () => void }) {
             onClick={() => setSample(o.v)}
             aria-pressed={sample === o.v}
             className={cx(
-              'rounded-2xl border p-3 text-left transition',
-              sample === o.v ? 'border-accent bg-accent-soft' : 'border-line bg-surface',
+              'rounded-xl p-3 text-left transition',
+              sample === o.v ? 'bg-accent-soft' : 'bg-muted',
             )}
           >
             <p className="text-sm font-medium">{o.t}</p>

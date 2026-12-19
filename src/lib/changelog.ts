@@ -1,0 +1,71 @@
+// What's new, newest first. Each release adds one entry at the top, written for the person using the app:
+// short, plain sentences about what they can now do or will notice. No commit hashes or code names.
+// The version is the app version shown in Settings (1.<commit count>); the date is the release day.
+
+export interface ChangelogEntry {
+  version: string;
+  /** ISO date, yyyy-mm-dd. */
+  date: string;
+  items: string[];
+}
+
+export const changelog: ChangelogEntry[] = [
+  {
+    version: '1.29',
+    date: '2026-12-19',
+    items: [
+      'Cleaner screens: fewer boxes and lines, and text lines up on the same edges.',
+      'Nothing scrolls sideways any more. Filter chips wrap onto a second line instead.',
+      'Number fields accept a comma or a dot, and open the number keypad.',
+      'Tap the version in Settings to see what changed in each update.',
+    ],
+  },
+  {
+    version: '1.28',
+    date: '2026-12-19',
+    items: [
+      'The item form has a photo header and shows nutrition for each portion.',
+      'Prices always show two decimals, like RM 3.60.',
+      'Long lists in Settings fold away until you open them.',
+      'Today swaps the calories and water cards, and pairs skincare with the journal.',
+      'Badges and the habit garden can be sorted.',
+      'The meal builder lets you change units and portions.',
+    ],
+  },
+  {
+    version: '1.26',
+    date: '2026-12-18',
+    items: [
+      'Dates and times use the iPhone pickers everywhere.',
+      'The money sheet keeps its tabs in place when you switch between them.',
+      'Portion names are filled in for you.',
+      'The water card has a tidier layout, and Me shows your skincare week.',
+    ],
+  },
+  {
+    version: '1.25',
+    date: '2026-12-18',
+    items: [
+      'Log a meal quickly from the meal builder.',
+      'Me pairs the check-in with water, and skincare gets a week strip and a toner step.',
+      'Bills use one sheet for adding and editing.',
+      'Scan a receipt right inside the add sheet.',
+      'Photos are made smaller before saving, so the app stays quick.',
+    ],
+  },
+  {
+    version: '1.24',
+    date: '2026-12-18',
+    items: [
+      'New water and calories cards on Today.',
+      'Drag inventory tiles into the order you like.',
+      'Month bars are stacked by category.',
+      'One add sheet for expenses, income and bills.',
+      'Payment chips can be sorted, and a note is optional.',
+      'Header buttons sit in the same place on every tab.',
+    ],
+  },
+];
+
+/** The newest version in the changelog. */
+export const latestChangelogVersion = changelog[0]?.version ?? '';

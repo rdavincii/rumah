@@ -457,7 +457,7 @@ export function SpendingPage() {
                   );
                 })}
               </Card>
-              {isCurrent && <p className="mt-1 px-1 text-[11px] text-ink-3">Last month counted up to the same day.</p>}
+              {isCurrent && <p className="mt-1 text-[11px] text-ink-3">Last month counted up to the same day.</p>}
             </>
           )}
           </Slot>
@@ -541,7 +541,7 @@ export function SpendingPage() {
               <EntryRow key={e.kind + e.id} e={e} onEdit={onEdit} onDelete={onDelete} />
             ))}
           </Card>
-          <p className="mt-1 px-1 text-[11px] text-ink-3">Swipe a spend right to edit, left to delete. Or tap it.</p>
+          <p className="mt-1 text-[11px] text-ink-3">Swipe a spend right to edit, left to delete. Or tap it.</p>
           {inMonth.length > 8 && (
             <Button variant="ghost" className="mt-1 w-full" onClick={() => setShowAll(!showAll)}>
               {showAll ? 'Show fewer' : `Show all (${inMonth.length})`}

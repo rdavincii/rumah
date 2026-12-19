@@ -25,7 +25,7 @@ export function ExercisePicker({ open, onClose, onPick, place, muscle: initial =
     <Sheet open={open} onClose={onClose} title="Add exercise">
       <div className="space-y-4">
         <TextInput aria-label="Search exercises" placeholder="Search exercises" value={query} onChange={e => setQuery(e.target.value)} />
-        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5" role="group" aria-label="Filter by muscle">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by muscle">
           <Chip selected={muscle === 'all'} onClick={() => setMuscle('all')}>All</Chip>
           {MUSCLES.map(m => <Chip key={m.id} selected={muscle === m.id} onClick={() => setMuscle(m.id)}>{m.label}</Chip>)}
         </div>
@@ -37,7 +37,7 @@ export function ExercisePicker({ open, onClose, onPick, place, muscle: initial =
           {list.map(e => (
             <li key={e.id}>
               <button type="button" onClick={() => pick({ ex: e.id, sets: [] })}
-                className="press w-full text-left rounded-xl border border-line bg-surface px-3 py-2.5 hover:bg-muted min-h-11">
+                className="press w-full text-left rounded-xl bg-muted px-3 py-2.5 hover:bg-line min-h-11">
                 <span className="block font-medium">{e.name}</span>
                 <span className="block text-xs text-ink-2">{muscleLabel(e.primary)} · {e.equipment}{e.compound ? ' · compound' : ''}{e.unit === 'sec' ? ' · timed' : ''}</span>
               </button>

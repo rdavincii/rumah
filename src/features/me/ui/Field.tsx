@@ -85,12 +85,12 @@ export function Segmented<T extends string | number>({ value, onChange, options,
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; aria?: string }[]; label: string; className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex w-full p-1 gap-1 rounded-2xl bg-muted', className)}>
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex w-full p-1 gap-1 rounded-xl bg-muted', className)}>
       {options.map(o => (
         <button
           key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} aria-label={o.aria}
           onClick={() => onChange(o.value)}
-          className={cn('press flex-1 min-h-9 px-2 rounded-xl text-sm font-medium transition-colors',
+          className={cn('press min-w-0 flex-1 min-h-9 px-2 rounded-lg text-[13px] font-medium transition-colors',
             o.value === value ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(0,0,0,0.04)]' : 'text-ink-2 hover:text-ink')}
         >{o.label}</button>
       ))}
@@ -101,8 +101,8 @@ export function Segmented<T extends string | number>({ value, onChange, options,
 export function Chip({ selected, onClick, children, className, ...rest }: { selected?: boolean; onClick?: () => void; children: ReactNode; className?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
   return (
     <button type="button" aria-pressed={selected} onClick={onClick}
-      className={cn('press inline-flex items-center gap-1.5 min-h-9 px-3 rounded-full text-sm border transition-colors',
-        selected ? 'bg-accent text-accent-ink border-accent' : 'bg-surface text-ink border-line hover:bg-muted', className)}
+      className={cn('press inline-flex max-w-full items-center gap-1.5 min-h-9 px-3 rounded-full text-[13px] font-medium transition-colors',
+        selected ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2 hover:bg-line', className)}
       {...rest}>{children}</button>
   );
 }

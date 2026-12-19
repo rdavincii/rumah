@@ -41,14 +41,14 @@ export function HabitsPage() {
         <>
           <Card className="p-3"><Garden data={data} /><p className="text-xs text-ink-2 text-center mt-1">Each habit is a flower. It grows a little every day you do it.</p></Card>
           {cats.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 dm-fade-x" role="group" aria-label="Filter by category">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by category">
               <Chip selected={filter === 'all'} onClick={() => setFilter('all')}>All</Chip>
               {cats.map(c => <Chip key={c} selected={filter === c} onClick={() => setFilter(c)}>{categoryLabel(c)}</Chip>)}
             </div>
           )}
           {sorting && data.active.length > 1 ? (
             <section className="space-y-2">
-              <p className="px-1 text-sm text-ink-2">Drag the handles to reorder your habits. The order syncs to your other devices.</p>
+              <p className="text-sm text-ink-2">Drag the handles to reorder your habits. The order syncs to your other devices.</p>
               <div className="rounded-2xl bg-muted/40">
                 <SortableList
                   className="divide-y divide-line"

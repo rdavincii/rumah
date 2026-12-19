@@ -1,13 +1,14 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Archive, Camera, ChevronDown, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Archive, Camera, ChevronDown, LoaderCircle, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { commit, useApp, useMe } from '@/app/state';
+import { commit, remoteConfig, useApp, useMe } from '@/app/state';
 import type { ItemDraft } from '@/app/sheets';
 import { adjustItem, deleteItemOps } from '@/lib/actions';
 import { useInventoryCategories } from '@/lib/categoryOrder';
 import { isoDate } from '@/lib/dates';
 import { eatLogPref, isFoodItem, setEatLogPref } from '@/lib/food/stockMeals';
 import { macrosLine, macrosPerPortion } from '@/lib/itemNutrition';
+import { suggestItemNutrition, type SuggestResult } from '@/lib/itemNutritionAi';
 import { newId, round } from '@/lib/ops';
 import { plural, portionWord, singular } from '@/lib/format';
 import { defaultPortion, isAutoPortion, portionForUnit } from '@/lib/portionDefaults';
@@ -27,6 +28,10 @@ const PERSONAL: Category[] = ['skincare', 'bath', 'toiletries'];
 const ROUTINE_LABEL: Record<Routine, string> = { am: 'AM', pm: 'PM', both: 'AM + PM' };
 
 type SectionId = 'portions' | 'tracking' | 'nutrition' | 'buying' | 'more';
+type SuggestState = { status: 'idle' } | { status: 'loading' } | { status: 'review'; result: SuggestResult } | { status: 'error'; message: string };
+
+/** A card of cells split by hairlines (the gap shows the line colour), so the form has few edges. */
+const cells = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-line';
 
 export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; draft?: ItemDraft; onClose: () => void }) {
   const { tables } = useApp();
@@ -61,6 +66,11 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const [fat, setFat] = useState<number | undefined>(numOrUndef(base.unitFatG));
   const [eatLog, setEatLog] = useState(() => eatLogPref({ id: existing?.id ?? '', category: base.category ?? 'pantry' }));
   const [eatLogTouched, setEatLogTouched] = useState(false);
+  // AI suggestion for the four fields: shown muted for review, never written over what the user typed.
+  const [suggest, setSuggest] = useState<SuggestState>({ status: 'idle' });
+  const suggestRun = useRef(0);
+  const autoTried = useRef(false);
+  useEffect(() => () => void (suggestRun.current = -1), []);
   // Secondary sections start closed so the form fits on one screen.
   const [open, setOpen] = useState<Partial<Record<SectionId, boolean>>>({});
   const toggle = (id: SectionId) => setOpen((o) => ({ ...o, [id]: !o[id] }));
@@ -126,7 +136,58 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const duration = usageMode === 'duration';
   const showPersonal = duration || PERSONAL.includes(category);
   const food = isFoodItem({ category });
-  const perPortion = macrosPerPortion({ usesPerUnit: portions || undefined, unitKcal: kcal, unitProteinG: protein, unitCarbsG: carbs, unitFatG: fat });
+  const hint = suggest.status === 'review' ? suggest.result : undefined;
+  const perPortion = macrosPerPortion({
+    usesPerUnit: portions || undefined,
+    unitKcal: kcal ?? hint?.kcal,
+    unitProteinG: protein ?? hint?.proteinG,
+    unitCarbsG: carbs ?? hint?.carbsG,
+    unitFatG: fat ?? hint?.fatG,
+  });
+  const macrosEmpty = kcal === undefined && protein === undefined && carbs === undefined && fat === undefined;
+
+  const runSuggest = async () => {
+    const cfg = remoteConfig();
+    if (!name.trim()) return setSuggest({ status: 'error', message: 'Add a name first' });
+    if (!cfg) return setSuggest({ status: 'error', message: 'AI needs the household Sheet connected' });
+    const run = ++suggestRun.current;
+    setSuggest({ status: 'loading' });
+    try {
+      const result = await suggestItemNutrition(cfg, {
+        name: name.trim(),
+        brand: brand.trim(),
+        unit: unit.trim(),
+        portions: portions || undefined,
+        portionName: portions ? pName(2) : undefined,
+        barcode,
+      });
+      if (run !== suggestRun.current) return;
+      setSuggest(result ? { status: 'review', result } : { status: 'error', message: 'No good estimate. Enter them from the label' });
+    } catch {
+      if (run === suggestRun.current) setSuggest({ status: 'error', message: 'Couldn’t reach the AI. Try again later' });
+    }
+  };
+  /** Take the suggestion into every field that's still empty. */
+  const acceptSuggestion = () => {
+    if (!hint) return;
+    setKcal((v) => v ?? hint.kcal);
+    setProtein((v) => v ?? hint.proteinG);
+    setCarbs((v) => v ?? hint.carbsG);
+    setFat((v) => v ?? hint.fatG);
+    setSuggest({ status: 'idle' });
+  };
+  /** Editing any field during review accepts the rest first. */
+  const editMacro = (set: (n: number | undefined) => void) => (n: number | undefined) => {
+    acceptSuggestion();
+    set(n);
+  };
+  // The first time Nutrition opens with nothing filled in, ask straight away.
+  useEffect(() => {
+    if (!open.nutrition || autoTried.current || !food) return;
+    autoTried.current = true;
+    if (macrosEmpty && name.trim() && remoteConfig()) void runSuggest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open.nutrition]);
 
   const save = () => {
     if (!name.trim()) return;
@@ -232,7 +293,14 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
     tracking: duration
       ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(' · ')
       : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
-    nutrition: perPortion?.kcal !== undefined ? `${perPortion.kcal} kcal per ${portions ? pName(1) : unitWord}` : 'Not set',
+    nutrition:
+      suggest.status === 'loading'
+        ? 'Looking up…'
+        : suggest.status === 'review'
+          ? 'Suggested, check it'
+          : perPortion?.kcal !== undefined
+            ? `${perPortion.kcal} kcal per ${portions ? pName(1) : unitWord}`
+            : 'Not set',
     buying: [price !== undefined ? formatPrice(price) : '', store].filter(Boolean).join(' · ') || 'Not set',
     more: [barcode ? 'Barcode' : '', notes ? 'Note' : ''].filter(Boolean).join(' · ') || 'Barcode, notes',
   };
@@ -335,7 +403,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         </Button>
       }
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className={cells}>
         <TextTile label="Brand" value={brand} onChange={setBrand} placeholder="Optional" name="item-brand" />
         <SelectTile
           label="Category"
@@ -357,7 +425,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         />
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className={cx(cells, 'mt-3')}>
         {stockTiles}
         <DateTile label="Expiry" value={expiry} onChange={setExpiry} className={expirySpan ? 'col-span-2' : undefined} />
       </div>
@@ -366,12 +434,12 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         <Section title="Portions" summary={summaries.portions} open={!!open.portions} onToggle={() => toggle('portions')}>
           <NumTile label={`1 ${unitWord} has`} value={per} onChange={setPer} integer placeholder="14" />
           <ComboTile label="Portion name" value={portionName} onChange={pickPortion} options={portionOptions} placeholder="slices" emptyLabel="portions" />
-          <Hint>{portions ? `“Used” takes 1 ${pName(1)} at a time` : 'Like 14 slices in a loaf. Empty counts whole ones'}</Hint>
+          <Hint>{portions ? `“Used” takes 1 ${pName(1)} at a time` : 'Like 14 slices in a loaf. Leave empty to count whole ones'}</Hint>
         </Section>
 
         <Section title="Tracking" summary={summaries.tracking} open={!!open.tracking} onToggle={() => toggle('tracking')}>
           {showPersonal && (
-            <div className="col-span-2">
+            <div className="col-span-2 bg-muted px-4 py-2">
               <Seg
                 label="How do you track it?"
                 value={usageMode}
@@ -395,7 +463,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
                 onChange={(v) => setPao(v ? Number(v) : undefined)}
                 options={[{ value: '', label: 'Not set' }, ...PAO_OPTIONS.map((m) => ({ value: String(m), label: `${m} months` }))]}
               />
-              <div className="col-span-2">
+              <div className="col-span-2 bg-muted px-4 py-2">
                 <Seg
                   label="Routine"
                   value={routine || 'none'}
@@ -427,7 +495,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
                   </div>
                 )}
               </div>
-              <div className="col-span-2">{lastsAbout}</div>
+              <div className="col-span-2 grid">{lastsAbout}</div>
               {portions > 0 && routine && <Hint>Leave “lasts” empty to work it out from the routine</Hint>}
             </>
           ) : (
@@ -440,13 +508,27 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
 
         {food && (
           <Section title="Nutrition" summary={summaries.nutrition} open={!!open.nutrition} onToggle={() => toggle('nutrition')}>
-            <Hint>Per whole {unitWord}, from the label</Hint>
-            <NumTile label="Calories" value={kcal} onChange={setKcal} suffix="kcal" placeholder="0" />
-            <NumTile label="Protein" value={protein} onChange={setProtein} suffix="g" placeholder="0" />
-            <NumTile label="Carbs" value={carbs} onChange={setCarbs} suffix="g" placeholder="0" />
-            <NumTile label="Fat" value={fat} onChange={setFat} suffix="g" placeholder="0" />
-            {portions > 0 && perPortion && <Hint>Per {pName(1)}: {macrosLine(perPortion)}</Hint>}
-            <label className="col-span-2 flex h-11 items-center justify-between gap-3 rounded-lg bg-surface px-3">
+            <SuggestRow
+              state={suggest}
+              unitWord={unitWord}
+              canSuggest={kcal === undefined || protein === undefined || carbs === undefined || fat === undefined}
+              onSuggest={runSuggest}
+              onAccept={acceptSuggestion}
+              onEdit={() => {
+                acceptSuggestion();
+                requestAnimationFrame(() => document.getElementById('ifs-kcal')?.focus());
+              }}
+            />
+            <NumTile id="ifs-kcal" label="Calories" value={kcal} suggested={hint?.kcal} onChange={editMacro(setKcal)} suffix="kcal" placeholder="0" />
+            <NumTile label="Protein" value={protein} suggested={hint?.proteinG} onChange={editMacro(setProtein)} suffix="g" placeholder="0" />
+            <NumTile label="Carbs" value={carbs} suggested={hint?.carbsG} onChange={editMacro(setCarbs)} suffix="g" placeholder="0" />
+            <NumTile label="Fat" value={fat} suggested={hint?.fatG} onChange={editMacro(setFat)} suffix="g" placeholder="0" />
+            {portions > 0 && perPortion && (
+              <Hint>
+                Per {pName(1)}: {macrosLine(perPortion)}
+              </Hint>
+            )}
+            <label className="col-span-2 flex h-11 items-center justify-between gap-3 bg-muted px-4">
               <span className="text-base text-ink">Log to Food when used</span>
               <Toggle
                 on={eatLog}
@@ -493,17 +575,13 @@ function numOrUndef(v: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-/* ── Tiles: label on top, value below, like the rest of Rumah's sheets ─────── */
+/* ── Cells: label on top, value below. They sit inside a hairline grid card, text on one left edge ── */
 
-/** Tiles inside an opened section sit on the card, so they take the sheet colour instead. */
-const Inset = createContext(false);
-const tileBg = (inset: boolean) => (inset ? 'bg-surface rounded-lg' : 'bg-muted rounded-xl');
 const valueCls = 'w-full min-w-0 bg-transparent text-base leading-5 text-ink caret-accent outline-none placeholder:text-ink-3';
 
 function Tile({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  const inset = useContext(Inset);
   return (
-    <label className={cx('relative flex h-[52px] min-w-0 flex-col justify-center px-3', tileBg(inset), className)}>
+    <label className={cx('relative flex h-[52px] min-w-0 flex-col justify-center bg-muted px-4', className)}>
       <span className="truncate text-xs leading-4 text-ink-3">{label}</span>
       <span className="flex min-w-0 items-center gap-1">{children}</span>
     </label>
@@ -554,6 +632,8 @@ function NumTile({
   integer,
   decimals,
   className,
+  suggested,
+  id,
 }: {
   label: string;
   value: number | undefined;
@@ -564,11 +644,13 @@ function NumTile({
   integer?: boolean;
   decimals?: number;
   className?: string;
+  suggested?: number;
+  id?: string;
 }) {
   return (
     <Tile label={label} className={className}>
       {prefix && <span className="shrink-0 text-base leading-5 text-ink-3">{prefix}</span>}
-      <NumField value={value} onChange={onChange} suffix={suffix} placeholder={placeholder} integer={integer} decimals={decimals} ariaLabel={label} fill />
+      <NumField id={id} value={value} suggested={suggested} onChange={onChange} suffix={suffix} placeholder={placeholder} integer={integer} decimals={decimals} ariaLabel={label} fill />
     </Tile>
   );
 }
@@ -583,6 +665,8 @@ function NumField({
   decimals,
   ariaLabel,
   fill,
+  suggested,
+  id,
 }: {
   value: number | undefined;
   onChange: (n: number | undefined) => void;
@@ -593,6 +677,9 @@ function NumField({
   ariaLabel: string;
   /** The suffix takes the leftover width (the last field in a tile). */
   fill?: boolean;
+  /** Shown muted while the field is empty (an AI suggestion under review). Typing edits it. */
+  suggested?: number;
+  id?: string;
 }) {
   const show = (n: number | undefined) => (n === undefined || n === null ? '' : decimals === 2 ? formatPriceInput(n) : String(n));
   const [text, setText] = useState(() => show(value));
@@ -601,20 +688,23 @@ function NumField({
     if (!focused.current) setText(show(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  const isSuggestion = value === undefined && text === '' && suggested !== undefined;
+  const shown = isSuggestion ? show(suggested) : text;
   return (
     <>
       <span className={cx('grid min-w-0', !suffix && 'flex-1')}>
         {suffix && (
           <span aria-hidden="true" className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre text-base leading-5 tabular-nums">
-            {(text || placeholder || '') + ' '}
+            {(shown || placeholder || '') + ' '}
           </span>
         )}
       <input
+        id={id}
         type="text"
         size={1}
         inputMode={integer ? 'numeric' : 'decimal'}
         autoComplete="off"
-        value={text}
+        value={shown}
         placeholder={placeholder}
         onFocus={() => (focused.current = true)}
         onChange={(e) => {
@@ -629,8 +719,13 @@ function NumField({
           focused.current = false;
           setText(show(value));
         }}
-        aria-label={ariaLabel}
-        className={cx(valueCls, 'col-start-1 row-start-1 tabular-nums', suffix && 'w-0! min-w-full!')}
+        aria-label={isSuggestion ? `${ariaLabel}, suggested` : ariaLabel}
+        className={cx(
+          valueCls,
+          'col-start-1 row-start-1 tabular-nums',
+          suffix && 'w-0! min-w-full!',
+          isSuggestion && 'text-ink-2 underline decoration-ink-3 decoration-dotted underline-offset-4',
+        )}
       />
       </span>
       {suffix && <span className={cx('truncate text-base leading-5 text-ink-3', fill ? 'min-w-0 flex-1' : 'mr-2 shrink-0')}>{suffix}</span>}
@@ -773,7 +868,7 @@ function DateTile({
             e.preventDefault();
             onChange('');
           }}
-          className="relative z-10 -mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3"
+          className="relative z-10 -my-1.5 -mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3"
         >
           <X size={16} strokeWidth={1.75} />
         </button>
@@ -791,17 +886,81 @@ function Section({ title, summary, open, onToggle, children }: { title: string; 
         <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-3">{summary}</span>
         <ChevronDown size={16} strokeWidth={2} className={cx('shrink-0 text-ink-3 transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </button>
-      {open && (
-        <Inset.Provider value>
-          <div className="grid grid-cols-2 gap-2 px-2 pb-2">{children}</div>
-        </Inset.Provider>
-      )}
+      {open && <div className="grid grid-cols-2 gap-px border-t border-line bg-line">{children}</div>}
     </div>
   );
 }
 
 function Hint({ children }: { children: ReactNode }) {
-  return <p className="col-span-2 px-2 text-[13px] leading-[18px] text-ink-3">{children}</p>;
+  return <p className="col-span-2 bg-muted px-4 py-2.5 text-[13px] leading-[18px] text-ink-3">{children}</p>;
+}
+
+/** AI suggestion strip at the top of Nutrition: action, progress, review or a quiet error. */
+function SuggestRow({
+  state,
+  unitWord,
+  canSuggest,
+  onSuggest,
+  onAccept,
+  onEdit,
+}: {
+  state: SuggestState;
+  unitWord: string;
+  canSuggest: boolean;
+  onSuggest: () => void;
+  onAccept: () => void;
+  onEdit: () => void;
+}) {
+  const per = `Per whole ${unitWord}`;
+  if (state.status === 'loading') {
+    return (
+      <div className="col-span-2 flex h-11 items-center gap-2 bg-muted px-4 text-[15px] text-ink-3" role="status">
+        <LoaderCircle size={16} strokeWidth={2} className="shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        Looking up…
+      </div>
+    );
+  }
+  if (state.status === 'review') {
+    const { result } = state;
+    return (
+      <div className="col-span-2 bg-muted px-4 py-2.5" role="status">
+        <p className="line-clamp-2 text-[15px] leading-5 text-ink-2">{result.basis || per}</p>
+        <p className="mt-0.5 text-[13px] leading-[18px] text-ink-3">
+          {result.fromLabel ? 'Label values, scaled by AI' : 'AI estimate, check the label'}
+          {result.confidence === 'low' && <span className="text-warn"> · Low confidence</span>}
+        </p>
+        <div className="mt-2 flex gap-2">
+          <Button size="sm" variant="tint" onClick={onAccept}>
+            Use these
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onEdit}>
+            Edit
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (state.status === 'error') {
+    return (
+      <div className="col-span-2 flex min-h-11 items-center gap-3 bg-muted px-4 py-2">
+        <p className="min-w-0 flex-1 text-[13px] leading-[18px] text-ink-3">{state.message}</p>
+        {canSuggest && (
+          <button type="button" onClick={onSuggest} className="shrink-0 text-[15px] text-accent">
+            Try again
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (!canSuggest) {
+    return <p className="col-span-2 flex h-11 items-center bg-muted px-4 text-[15px] text-ink-3">{per}</p>;
+  }
+  return (
+    <button type="button" onClick={onSuggest} className="col-span-2 flex h-11 items-center gap-3 bg-muted px-4 text-left">
+      <span className="text-base text-accent">Suggest with AI</span>
+      <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-3">{per.toLowerCase()}</span>
+    </button>
+  );
 }
 
 /** Neutral segmented control for use inside an opened section (no accent). */

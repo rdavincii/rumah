@@ -21,7 +21,7 @@ export function UnitSelect({
   className?: string;
 }) {
   return (
-    <div className={cx('relative w-28 shrink-0', className)}>
+    <div className={cx('relative', className ?? 'w-28 shrink-0')}>
       <select
         aria-label={label}
         value={value}
@@ -63,7 +63,9 @@ export function QtyInput({
   return (
     <input
       aria-label={label}
+      type="text"
       inputMode="decimal"
+      enterKeyHint="done"
       autoComplete="off"
       value={text}
       onChange={(e) => {
@@ -71,7 +73,7 @@ export function QtyInput({
         const q = parseQty(e.target.value);
         if (q != null && q <= max) onChange(q);
       }}
-      className={cx(field, 'w-16 shrink-0 px-3 text-right tabular-nums', className)}
+      className={cx(field, 'px-3 text-right tabular-nums', className ?? 'w-16 shrink-0')}
     />
   );
 }
@@ -92,10 +94,13 @@ export function KcalInput({
     if ((text.trim() === '' ? null : Math.round(Number(text))) !== value) setText(value == null ? '' : String(value));
   }
   return (
-    <div className={cx('relative w-24 shrink-0', className)}>
+    <div className={cx('relative', className ?? 'w-24 shrink-0')}>
       <input
         aria-label={label}
+        type="text"
         inputMode="numeric"
+        pattern="[0-9]*"
+        enterKeyHint="done"
         autoComplete="off"
         placeholder="–"
         value={text}

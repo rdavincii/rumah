@@ -248,8 +248,8 @@ function ChoiceTile({ icon: Icon, label, selected, onClick }: { icon: LucideIcon
       type="button"
       onClick={onClick}
       className={cx(
-        'flex flex-col items-center gap-2 rounded-2xl border px-2 py-4 text-sm font-medium transition active:scale-[0.98]',
-        selected ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface text-ink',
+        'flex flex-col items-center gap-2 rounded-xl px-2 py-4 text-sm font-medium transition active:scale-[0.98]',
+        selected ? 'bg-accent-soft text-accent' : 'bg-muted text-ink',
       )}
     >
       <Icon size={24} className="text-accent" />
@@ -280,14 +280,14 @@ export function HomeTabs() {
     { to: '/chores', label: 'To-do' },
   ];
   return (
-    <div className="-mt-1 mb-4 flex rounded-xl bg-muted p-1">
+    <div className="mb-4 flex rounded-xl bg-muted p-1">
       {tabs.map((t) => (
         <NavLink
           key={t.to}
           to={t.to}
           className={({ isActive }) =>
             cx(
-              'relative flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium transition',
+              'relative flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium transition',
               isActive ? 'bg-surface text-ink shadow-sm' : 'text-ink-3',
             )
           }
@@ -327,7 +327,7 @@ export function PageHeader({
   return (
     <header className="mb-4 flex items-start justify-between gap-3 pt-3">
       <div className="min-w-0">
-        <h1 className="text-[34px] font-semibold leading-[1.1] tracking-[-0.02em]">{title}</h1>
+        <h1 className="break-words text-[34px] font-semibold leading-[1.1] tracking-[-0.02em]">{title}</h1>
         {subtitle && <div className="mt-1 text-sm text-ink-3">{subtitle}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
@@ -373,8 +373,8 @@ export function MemberSwitch({ always }: { always?: boolean }) {
         {me ? <Avatar member={me} size={32} /> : <User size={20} className="text-ink-2" />}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={tables.members.length > 1 ? "Who's using Rumah?" : 'Profile'}>
-        <p className="-mt-1 mb-3 text-sm text-ink-3">Food, habits, journal and personal spending are saved for this person.</p>
-        <div className="space-y-1.5 pb-2">
+        <p className="mb-3 text-sm text-ink-3">Food, habits, journal and personal spending are saved for this person.</p>
+        <div className="space-y-1 pb-2">
           {tables.members.map((m) => (
             <button
               key={m.id}
@@ -385,12 +385,12 @@ export function MemberSwitch({ always }: { always?: boolean }) {
                 if (m.id !== me?.id) toast(`Now using as ${m.name}`);
               }}
               className={cx(
-                'flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition',
-                m.id === me?.id ? 'border-accent bg-accent-soft' : 'border-line bg-surface',
+                'flex min-h-14 w-full items-center gap-3 rounded-xl px-4 py-2 text-left transition',
+                m.id === me?.id ? 'bg-accent-soft' : 'bg-muted',
               )}
             >
               <Avatar member={m} size={36} />
-              <span className="flex-1 font-medium">{m.name}</span>
+              <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
               {m.id === me?.id && <Check size={18} className="text-accent" />}
             </button>
           ))}
@@ -400,7 +400,7 @@ export function MemberSwitch({ always }: { always?: boolean }) {
               setOpen(false);
               navigate('/settings');
             }}
-            className="flex w-full items-center justify-center rounded-2xl px-3 py-2.5 text-[15px] font-medium text-accent"
+            className="flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2 text-[15px] font-medium text-accent"
           >
             Manage people in Settings
           </button>

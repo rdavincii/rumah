@@ -119,7 +119,9 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         )
       }
     >
-      <div className="flex items-start gap-3">
+      {/* Clip sideways: nothing in the sheet may scroll horizontally on a phone. */}
+      <div className="-mx-5 min-w-0 overflow-x-hidden px-5">
+      <div className="flex min-w-0 items-end gap-3">
         <div className="min-w-0 flex-1">
           <Field label="Food">
             <Input name="food" autoComplete="off" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
@@ -127,18 +129,18 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         </div>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
         {img ? (
-          <div className="relative mt-1 shrink-0">
-            <button type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()}>
-              <img src={img} alt="" width={72} height={72} decoding="async" className="aspect-square h-[72px] w-[72px] rounded-xl bg-muted object-cover" />
+          <div className="relative mb-3 shrink-0">
+            <button type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()} className="block">
+              <img src={img} alt="" width={44} height={44} decoding="async" className="block size-11 rounded-xl bg-muted object-cover" />
             </button>
             <button
               type="button"
               aria-label="Remove photo"
               onClick={() => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed')}
-              className="absolute -right-0.5 -top-0.5 flex h-9 w-9 items-center justify-center"
+              className="absolute -top-3 -right-3 flex size-8 items-center justify-center"
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white">
-                <X size={14} />
+              <span className="flex size-5 items-center justify-center rounded-full bg-black/60 text-white">
+                <X size={12} aria-hidden />
               </span>
             </button>
           </div>
@@ -147,16 +149,16 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
             type="button"
             aria-label="Add photo"
             onClick={() => fileRef.current?.click()}
-            className="mt-6 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dashed border-line text-ink-3"
+            className="mb-3 flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-ink-3 transition-colors active:bg-line"
           >
-            <Camera size={18} />
+            <Camera size={18} strokeWidth={1.5} aria-hidden />
           </button>
         )}
       </div>
       <Group label="Meal">
         <Segmented aria-label="Meal" value={m.mealType} onChange={(v) => setM({ ...m, mealType: v })} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
       </Group>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid min-w-0 grid-cols-2 gap-2">
         <Field label="Date">
           <DateInput value={when.date} clearable={false} aria-label="Date" onChange={(v) => { const ts = fromFormFields(v, when.time, TZ); if (ts) setM({ ...m, ts }); }} />
         </Field>
@@ -166,7 +168,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       </div>
       {!parts && (
         <Field label={`Amount (${m.unit && m.unit !== 'serving' ? m.unit : 'servings'})`}>
-          <Input inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
+          <Input type="text" inputMode="decimal" enterKeyHint="done" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
         </Field>
       )}
       {parts ? (
@@ -177,23 +179,51 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
           <p className="-mt-1 mb-3 text-xs text-ink-3">Totals for what you ate. Leave calories empty if you don’t know.</p>
         </>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Price (RM)">
-          <Input inputMode="decimal" name="price" autoComplete="off" className="tabular-nums" value={priceText} placeholder="Optional" onChange={(e) => setPriceText(e.target.value)} onBlur={() => setPriceText((t) => settlePriceText(t))} />
-        </Field>
-        {!expense && priceSen != null && priceSen > 0 ? (
-          <Group label="Spend goes to">
-            <Segmented aria-label="Spend goes to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Home' }]} />
-          </Group>
-        ) : (
-          <p className="mt-6 text-xs text-ink-3">
-            {expense ? `Linked spend${expense.merchant ? ` at ${expense.merchant}` : ''}. Clear the price to remove it.` : 'Add a price to log it as a spend.'}
-          </p>
+
+      {/* Price and note: one quiet group of two rows. */}
+      <div className="mb-3 min-w-0">
+        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-bg transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+          <label className="flex h-11 min-w-0 items-center gap-3 px-3">
+            <span className="w-12 shrink-0 text-[15px] text-ink-2">Price</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              pattern="[0-9]*[.,]?[0-9]*"
+              enterKeyHint="done"
+              name="price"
+              autoComplete="off"
+              aria-label="Price (RM)"
+              placeholder="0.00"
+              value={priceText}
+              onChange={(e) => setPriceText(e.target.value)}
+              onBlur={() => setPriceText((t) => settlePriceText(t))}
+              className="min-w-0 flex-1 bg-transparent text-right text-base tabular-nums outline-none placeholder:text-ink-3"
+            />
+            <span className="shrink-0 text-[15px] text-ink-3">RM</span>
+          </label>
+          <label className="flex h-11 min-w-0 items-center gap-3 px-3">
+            <span className="w-12 shrink-0 text-[15px] text-ink-2">Note</span>
+            <input
+              name="note"
+              autoComplete="off"
+              aria-label="Note"
+              placeholder="Optional"
+              value={m.note ?? ''}
+              onChange={(e) => setM({ ...m, note: e.target.value })}
+              className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3"
+            />
+          </label>
+        </div>
+        <p className="mt-1 px-1 text-xs text-ink-3">
+          {expense ? `Linked to a spend${expense.merchant ? ` at ${expense.merchant}` : ''}. Clear the price to remove it.` : 'A price also logs a spend in Money.'}
+        </p>
+        {!expense && priceSen != null && priceSen > 0 && (
+          <div className="mt-2">
+            <Segmented aria-label="Spend goes to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
+          </div>
         )}
       </div>
-      <Field label="Note (optional)">
-        <Input name="note" autoComplete="off" value={m.note ?? ''} onChange={(e) => setM({ ...m, note: e.target.value })} />
-      </Field>
+      </div>
     </Sheet>
   );
 }

@@ -13,6 +13,7 @@ import { buildSampleData, memberColor, sampleDataOps } from '@/lib/seed';
 import type { Tables } from '@/lib/types';
 import { ImportOldApps } from '@/components/ImportOldApps';
 import { TabOrderSheet } from '@/components/TabOrderSheet';
+import { WhatsNewSheet } from '@/components/WhatsNew';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -56,6 +57,7 @@ export function SettingsPage() {
   const [theme, setTheme] = useState<Theme>(getTheme());
   const [connect, setConnect] = useState(false);
   const [tabOrder, setTabOrder] = useState(false);
+  const [whatsNew, setWhatsNew] = useState(false);
   const [edit, setEdit] = useState<{ kind: 'member' | 'location'; id?: string; name: string } | null>(null);
 
   useEffect(() => {
@@ -254,7 +256,7 @@ export function SettingsPage() {
             </button>
           ))}
         </Card>
-        <p className="mt-2 px-1 text-xs text-ink-3">These apply to {me?.name ?? 'the person using this device'}</p>
+        <p className="mt-2 text-xs text-ink-3">These apply to {me?.name ?? 'the person using this device'}</p>
       </CollapsibleSection>
 
       <Heading>Reminders</Heading>
@@ -305,7 +307,7 @@ export function SettingsPage() {
           <Button size="sm" variant="outline" onClick={exportJson}>
             <Download size={15} /> Export backup
           </Button>
-          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 text-[13px] font-medium text-ink-2 hover:bg-muted active:bg-muted focus-within:ring-2 focus-within:ring-accent">
+          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl bg-muted px-3 text-[13px] font-medium text-ink-2 hover:bg-line active:bg-line focus-within:ring-2 focus-within:ring-accent">
             <Upload size={15} /> Import backup
             <input type="file" accept="application/json" className="sr-only" onChange={(e) => void importJson(e.target.files?.[0])} />
           </label>
@@ -327,7 +329,15 @@ export function SettingsPage() {
       <Button variant="danger" className="mt-6 w-full" onClick={() => void reset()}>
         <Trash2 size={16} /> {config.mode === 'sheets' ? 'Disconnect this device' : 'Erase data on this device'}
       </Button>
-      <p className="mt-6 text-center text-xs text-ink-3 tabular-nums">Rumah · v{__APP_VERSION__}</p>
+      <button
+        type="button"
+        onClick={() => setWhatsNew(true)}
+        className="mx-auto mt-6 flex min-h-11 flex-col items-center justify-center rounded-xl px-4 text-xs text-ink-3 tabular-nums hover:bg-muted"
+      >
+        <span>Rumah · v{__APP_VERSION__}</span>
+        <span className="font-medium text-accent">What's new</span>
+      </button>
+      <WhatsNewSheet open={whatsNew} onClose={() => setWhatsNew(false)} />
 
       {edit && (
         <Sheet

@@ -48,3 +48,113 @@ export function macrosLine(m: Macros | null): string {
   if (m.fatG !== undefined) parts.push(`F ${m.fatG} g`);
   return parts.join(' · ');
 }
+
+/* ── AI suggestion: prompt in, checked numbers out (pure) ──────────────────── */
+
+export type SuggestConfidence = 'high' | 'medium' | 'low';
+
+export interface NutritionSuggestion {
+  kcal: number;
+  proteinG?: number;
+  carbsG?: number;
+  fatG?: number;
+  /** What the numbers are for, e.g. "Gardenia Original Classic 600 g loaf, label values". */
+  basis: string;
+  confidence: SuggestConfidence;
+  /** kcal is more than 25% away from 4P + 4C + 9F. */
+  mismatch: boolean;
+}
+
+/** Highest believable amount in one whole unit as sold (a 5 kg bag of rice is about 18,000 kcal). */
+const LIMITS = { kcal: 20000, proteinG: 2000, carbsG: 5000, fatG: 2200 } as const;
+
+export interface SuggestInput {
+  name: string;
+  brand?: string;
+  unit?: string;
+  portions?: number;
+  portionName?: string;
+  /** Label values already known for this barcode (Open Food Facts), passed on so the AI scales them. */
+  label?: { name: string; serving: string; kcal: number; proteinG: number; carbsG: number; fatG: number };
+}
+
+export const SUGGEST_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    kcal: { type: 'NUMBER' },
+    protein_g: { type: 'NUMBER' },
+    carbs_g: { type: 'NUMBER' },
+    fat_g: { type: 'NUMBER' },
+    basis: { type: 'STRING' },
+    confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] },
+  },
+  required: ['kcal', 'protein_g', 'carbs_g', 'fat_g', 'basis', 'confidence'],
+};
+
+const clip = (s: string | undefined, n: number) => (s ?? '').replace(/["\n\r]/g, ' ').trim().slice(0, n);
+
+export function suggestPrompt(i: SuggestInput): string {
+  const unit = clip(i.unit, 30) || 'piece';
+  const product = [clip(i.brand, 60), clip(i.name, 80)].filter(Boolean).join(' ');
+  const lines = [
+    `Grocery item bought in Malaysia: "${product}". It is bought by the ${unit}.`,
+    i.portions && i.portions > 1 ? `One ${unit} is used as ${i.portions} ${clip(i.portionName, 30) || 'portions'}.` : '',
+    i.label
+      ? `Open Food Facts label for its barcode ("${clip(i.label.name, 80)}"), per ${clip(i.label.serving, 40)}: ${i.label.kcal} kcal, protein ${i.label.proteinG} g, carbs ${i.label.carbsG} g, fat ${i.label.fatG} g. Scale these to the whole ${unit} using its pack size.`
+      : '',
+    `Give the nutrition for ONE WHOLE ${unit} as sold (the entire pack, not per 100 g and not per serving): kcal, protein_g, carbs_g, fat_g.`,
+    'Use the real label of this exact product if you know it; otherwise a typical product of the same kind and size.',
+    `basis = one short line naming the product and pack size you assumed and where the values come from, like "Gardenia Original Classic 600 g loaf, label values".`,
+    'confidence = high if you know this exact product label, medium for a typical similar product, low if guessing.',
+    'Keep kcal consistent with the macros (4 kcal per g of protein and carbs, 9 per g of fat).',
+  ];
+  return lines.filter(Boolean).join(' ');
+}
+
+function toData(input: unknown): unknown {
+  if (typeof input !== 'string') return input;
+  try {
+    return JSON.parse(input.replace(/^\s*```(?:json)?|```\s*$/g, '').trim());
+  } catch {
+    return undefined;
+  }
+}
+
+/** A finite, non-negative number (numeric strings allowed), else undefined. */
+function readNum(v: unknown): number | undefined {
+  if (typeof v === 'string' && !/\d/.test(v)) return undefined;
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v.replace(/[^\d.-]/g, '')) : NaN;
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+/** Model reply -> checked suggestion, or null when there's no usable calorie figure. Never throws. */
+export function parseNutritionSuggestion(input: unknown): NutritionSuggestion | null {
+  const o = toData(input) as Record<string, unknown> | undefined;
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  let kcal = readNum(o.kcal);
+  if (kcal === undefined || kcal <= 0) return null;
+  let clamped = false;
+  const cap = (v: number | undefined, max: number) => {
+    if (v === undefined || v <= max) return v;
+    clamped = true;
+    return max;
+  };
+  kcal = cap(kcal, LIMITS.kcal)!;
+  const p = cap(readNum(o.protein_g ?? o.proteinG), LIMITS.proteinG);
+  const c = cap(readNum(o.carbs_g ?? o.carbsG), LIMITS.carbsG);
+  const f = cap(readNum(o.fat_g ?? o.fatG), LIMITS.fatG);
+  const complete = p !== undefined && c !== undefined && f !== undefined;
+  const fromMacros = complete ? 4 * p + 4 * c + 9 * f : 0;
+  const mismatch = complete && Math.abs(fromMacros - kcal) / kcal > 0.25;
+  const said = o.confidence === 'high' || o.confidence === 'medium' || o.confidence === 'low' ? o.confidence : 'medium';
+  const r = (v?: number) => (v === undefined ? undefined : r1(v));
+  return {
+    kcal: Math.round(kcal),
+    proteinG: r(p),
+    carbsG: r(c),
+    fatG: r(f),
+    basis: typeof o.basis === 'string' ? o.basis.trim().slice(0, 120) : '',
+    confidence: mismatch || clamped || !complete ? 'low' : said,
+    mismatch,
+  };
+}

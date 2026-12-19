@@ -22,8 +22,8 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
       <Link
         to={`/me/journal?checkin=${mode}`}
         className={cn(
-          'press flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium',
-          done ? 'border-line text-ink-2' : highlight ? 'border-accent/40 bg-accent-soft text-accent' : 'border-line text-ink',
+          'press flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-medium',
+          done ? 'bg-muted text-ink-2' : highlight ? 'bg-accent-soft text-accent' : 'bg-muted text-ink',
         )}
       >
         {done ? <Check size={16} aria-hidden /> : <IconC size={16} aria-hidden />}
@@ -40,8 +40,8 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
         <Link
           to={`/me/journal?checkin=${mode}`}
           className={cn(
-            'press flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium',
-            done ? 'border-accent/30 bg-accent-soft text-accent' : highlight ? 'border-accent/50 text-ink' : 'border-line text-ink',
+            'press flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium',
+            done ? 'bg-accent-soft text-accent' : highlight ? 'bg-muted text-ink ring-1 ring-inset ring-accent/50' : 'bg-muted text-ink',
           )}
         >
           <IconC size={16} aria-hidden className={done ? undefined : 'text-ink-2'} />

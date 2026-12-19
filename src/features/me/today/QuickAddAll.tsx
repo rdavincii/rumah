@@ -112,7 +112,7 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
         <div className="flex-1 relative">
           <TextInput aria-label="Quick add: a to-do, a habit tick, food or a spend" value={text}
             onChange={e => { source.current = 'text'; setText(e.target.value); setResolved(null); }}
-            enterKeyHint="done" autoCapitalize="sentences" maxLength={300} className="pr-10"
+            enterKeyHint="done" autoCapitalize="sentences" maxLength={300} className="pr-10 border-transparent! bg-muted!"
             placeholder={placeholder ?? 'did yoga · nasi lemak rm5 · call mum tmr 7pm'} />
           <Sparkles size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-2 pointer-events-none" aria-hidden />
         </div>
@@ -148,8 +148,8 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
         </div>
       )}
 
-      {voice.hint && !voiceOpen && <p role="status" className="text-xs font-medium text-accent px-1">{voice.hint} — press and hold the mic while you speak.</p>}
-      {voice.error && !voiceOpen && <p className="text-xs text-warn px-1">{voice.error}</p>}
+      {voice.hint && !voiceOpen && <p role="status" className="text-xs font-medium text-accent">{voice.hint} — press and hold the mic while you speak.</p>}
+      {voice.error && !voiceOpen && <p className="text-xs text-warn">{voice.error}</p>}
       {voiceOpen && (
         <VoiceSheet
           voice={voice}

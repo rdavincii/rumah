@@ -88,7 +88,7 @@ const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia
 const KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '.'];
 
 function SectionLabel({ children }: { children: string }) {
-  return <p className="mb-2 mt-5 px-1 text-[13px] font-medium text-ink-3">{children}</p>;
+  return <p className="mb-2 mt-5 text-[13px] font-medium text-ink-3">{children}</p>;
 }
 
 /** The amount text as a number (works out a sum like "12.50+3"). */
@@ -776,7 +776,7 @@ export function MoneyEntrySheet({
         ))}
       </datalist>
       {kind === 'bill' && (
-        <p className="mt-2 px-1 text-[13px] text-ink-3">
+        <p className="mt-2 text-[13px] text-ink-3">
           {remind ? 'Shows in the daily “Bills due” reminder (Settings › Notifications)' : 'Paused: no reminder and left out of the monthly bills total'}
         </p>
       )}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { CalendarDays, Clock, X } from 'lucide-react';
 import { isoDate } from '@/lib/dates';
+import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/decimal';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "Thu, 18 Dec 2026" from YYYY-MM-DD, without time-zone surprises. */
@@ -65,9 +66,9 @@ export function Button({
         size === 'lg' && 'h-12 px-5 text-[15px]',
         variant === 'primary' && 'bg-accent text-accent-ink hover:brightness-110',
         variant === 'tint' && 'bg-accent-soft text-accent hover:brightness-110',
-        variant === 'soft' && 'bg-muted text-ink-2 hover:bg-line',
+        // 'outline' is kept for old call sites; DESIGN.md has no outlined buttons, so it renders as soft.
+        (variant === 'soft' || variant === 'outline') && 'bg-muted text-ink-2 hover:bg-line',
         variant === 'ghost' && 'text-ink-2 hover:bg-muted',
-        variant === 'outline' && 'border border-line text-ink-2 hover:bg-muted',
         variant === 'danger' && 'bg-danger-soft text-danger hover:brightness-95',
         className,
       )}
@@ -161,8 +162,8 @@ export function Avatar({ member, size = 28, ring }: { member?: Member; size?: nu
 
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-2.5 mt-6 flex items-center justify-between">
-      <h2 className="text-[20px] font-semibold tracking-tight">{children}</h2>
+    <div className="mb-3 mt-6 flex items-center justify-between gap-3">
+      <h2 className="min-w-0 text-[20px] font-semibold tracking-tight">{children}</h2>
       {action}
     </div>
   );
@@ -240,7 +241,7 @@ export function Sheet({
             </IconButton>
           </div>
         )}
-        <div className={cx('overflow-y-auto overscroll-contain px-5 pb-4', tall && 'flex-1')}>
+        <div className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-5 pb-4', tall && 'flex-1')}>
           {children}
         </div>
         {footer && <div className="pb-safe border-t border-line px-5 py-3">{footer}</div>}
@@ -279,8 +280,6 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 export function NumberInput({
   value,
   onChange,
-  step,
-  min,
   placeholder,
   className,
   inputMode = 'decimal',
@@ -304,34 +303,40 @@ export function NumberInput({
   const [draft, setDraft] = useState(() => show(value));
   useEffect(() => {
     if (value === undefined && draft !== '') return;
-    if (value !== undefined && Number(draft) !== value) setDraft(show(value));
+    if (value !== undefined && parseDecimal(draft) !== value) setDraft(show(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  const integer = inputMode === 'numeric';
+  // Text field + inputMode: iOS shows the right keypad, and a comma ("3,60") is read as a decimal point.
   return (
     <input
-      type="number"
+      {...decimalInputProps}
       inputMode={inputMode}
+      pattern={integer ? '[0-9]*' : decimalInputProps.pattern}
       name={name}
       aria-label={ariaLabel}
-      autoComplete="off"
-      step={step ?? 'any'}
-      min={min}
       placeholder={placeholder}
       value={draft}
       onChange={(e) => {
-        setDraft(e.target.value);
-        const n = e.target.value === '' ? undefined : Number(e.target.value);
-        onChange(n === undefined || Number.isNaN(n) ? undefined : n);
+        const text = integer ? e.target.value.replace(/\D/g, '') : cleanDecimalTyping(e.target.value);
+        setDraft(text);
+        const n = text === '' ? undefined : parseDecimal(text);
+        onChange(n == null ? undefined : n);
       }}
       onBlur={
         money
           ? () => {
-              if (draft === '' || Number.isNaN(Number(draft))) return;
-              const n = Math.round(Number(draft) * 100) / 100;
+              const parsed = parseDecimal(draft);
+              if (parsed == null) return;
+              const n = Math.round(parsed * 100) / 100;
               setDraft(formatPriceInput(n));
               if (n !== value) onChange(n);
             }
-          : undefined
+          : () => {
+              // Tidy "3," or "3." back to the stored number.
+              const parsed = parseDecimal(draft);
+              if (parsed != null && draft !== String(parsed)) setDraft(String(parsed));
+            }
       }
       className={cx(inputCls, money && 'tabular-nums', className)}
     />
@@ -650,13 +655,22 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-9 flex-1 rounded-lg text-[13px] font-medium transition-[background-color,color,box-shadow]',
+            'h-9 min-w-0 flex-1 truncate rounded-lg px-1 text-[13px] font-medium transition-[background-color,color,box-shadow]',
             value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-3',
           )}
         >
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** A group of chips that wraps onto more lines; never scrolls sideways. */
+export function ChipRow({ children, className, 'aria-label': ariaLabel }: { children: ReactNode; className?: string; 'aria-label'?: string }) {
+  return (
+    <div className={cx('flex flex-wrap gap-2', className)} role={ariaLabel ? 'group' : undefined} aria-label={ariaLabel}>
+      {children}
     </div>
   );
 }

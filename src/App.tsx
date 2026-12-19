@@ -6,6 +6,7 @@ import { SheetsProvider } from '@/app/sheets';
 import { Layout } from '@/components/Layout';
 import { Toaster } from '@/components/toast';
 import { UpdatePrompt } from '@/components/UpdatePrompt';
+import { WhatsNewAuto, markWhatsNewSeen } from '@/components/WhatsNew';
 import { HomePage } from '@/pages/Home';
 import { InventoryPage } from '@/pages/Inventory';
 import { ItemDetailPage } from '@/pages/ItemDetail';
@@ -47,7 +48,11 @@ export function App() {
   }, []);
 
   if (!ready) return <Splash />;
-  if (config.mode === 'none') return <SetupPage />;
+  if (config.mode === 'none') {
+    // A fresh install starts on setup: it has nothing to catch up on, so skip the release notes.
+    markWhatsNewSeen();
+    return <SetupPage />;
+  }
 
   const me = tables.members.find((m) => m.id === config.memberId);
   if (!me) {
@@ -82,6 +87,7 @@ export function App() {
         </Routes>
       </SheetsProvider>
       <UpdatePrompt />
+      <WhatsNewAuto />
     </HashRouter>
   );
 }

@@ -59,7 +59,7 @@ export default function SearchPage() {
       <div className="flex gap-2 flex-wrap" role="group" aria-label="What to search">
         {(Object.keys(KIND_LABEL) as Kind[]).filter(k => unlocked || !PRIVATE_KINDS.includes(k)).map(k => <Chip key={k} selected={kinds.includes(k)} onClick={() => toggle(k)}>{KIND_LABEL[k]}</Chip>)}
       </div>
-      {!unlocked && <p className="flex items-center gap-1.5 px-1 text-xs text-ink-2"><Lock size={12} aria-hidden /> Your journal is locked, so it isn't searched. <Link to="/me/journal" className="text-accent font-medium">Unlock it</Link></p>}
+      {!unlocked && <p className="flex items-center gap-1.5 text-xs text-ink-2"><Lock size={12} aria-hidden /> Your journal is locked, so it isn't searched. <Link to="/me/journal" className="text-accent font-medium">Unlock it</Link></p>}
       <div className="grid grid-cols-2 gap-3">
         <DateField label="From" value={from} onChange={setFrom} max={to || undefined} placeholder="Any date" />
         <DateField label="To" value={to} onChange={setTo} min={from || undefined} placeholder="Any date" />
@@ -69,20 +69,20 @@ export default function SearchPage() {
           <option value="">Any</option>{categories.map(c => <option key={c}>{c}</option>)}</Select>
       )}
 
-      {!res ? <p className="text-sm text-ink-2 px-1">Type something or choose a date range.</p>
+      {!res ? <p className="text-sm text-ink-2">Type something or choose a date range.</p>
         : total === 0 ? <Card><EmptyState icon={<Search size={22} />} title="No matches">Try fewer words or a wider date range.</EmptyState></Card>
         : (
           <div className="space-y-5">
-            <p className="text-sm text-ink-2 px-1" role="status">{total} result{total === 1 ? '' : 's'}{total >= 50 ? ' (showing up to 50 per type)' : ''}</p>
-            {res.habits.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Habits</h2>
+            <p className="text-sm text-ink-2" role="status">{total} result{total === 1 ? '' : 's'}{total >= 50 ? ' (showing up to 50 per type)' : ''}</p>
+            {res.habits.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2">Habits</h2>
               <ul className="space-y-2">{res.habits.map(h => <li key={h.id}><Link to={`/me/habits/${h.id}`} className="press block"><Card className="p-3 flex items-center gap-3"><span className="size-9 rounded-xl grid place-items-center bg-accent-soft text-accent shrink-0" style={h.color ? { color: h.color } : undefined}><Icon name={h.icon} size={18} /></span><span className="min-w-0 flex-1"><span className="block font-medium truncate">{h.name}</span>{h.archived_at && <span className="block text-xs text-ink-2">Archived</span>}</span></Card></Link></li>)}</ul></section>}
-            {res.plans.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">To-dos</h2>
+            {res.plans.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2">To-dos</h2>
               <ul className="space-y-2">{res.plans.map(p => <PlanRow key={p.id} plan={p} showDate />)}</ul></section>}
-            {res.journal.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Journal</h2>
+            {res.journal.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2">Journal</h2>
               {res.journal.map(e => <button key={e.id} className="press w-full text-left" onClick={() => setOpen({ type: 'journal', entry: e })}><Card className="p-4"><p className="font-medium">{e.title || 'Untitled'}</p><p className="text-xs text-ink-2">{date(e.local_date)}</p><p className="text-sm text-ink-2 mt-1 line-clamp-2">{journalSnippet(e)}</p></Card></button>)}</section>}
-            {res.gratitude.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Gratitude</h2>
+            {res.gratitude.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2">Gratitude</h2>
               {res.gratitude.map(g => <button key={g.id} className="press w-full text-left" onClick={() => setOpen({ type: 'gratitude', date: g.local_date })}><Card className="p-4"><p className="text-xs text-ink-2">{date(g.local_date)}</p><p className="text-sm mt-1 line-clamp-2">{gratitudeLines(g).map(l => l.text).join(' · ')}</p></Card></button>)}</section>}
-            {res.checkins.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2 px-1">Check-ins</h2>
+            {res.checkins.length > 0 && <section className="space-y-2"><h2 className="text-sm font-medium text-ink-2">Check-ins</h2>
               {res.checkins.map(c => <button key={c.id} className="press w-full text-left" onClick={() => setOpen({ type: 'checkin', date: c.local_date })}><Card className="p-4"><p className="text-xs text-ink-2">{date(c.local_date)}</p><p className="text-sm mt-1 line-clamp-2">{[c.morning_priority, c.evening_went_well, c.evening_improve].filter(Boolean).join(' · ')}</p></Card></button>)}</section>}
           </div>
         )}

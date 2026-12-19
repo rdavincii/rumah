@@ -44,7 +44,7 @@ export function PlanCard({ data, place }: { data: WorkoutData; place: Place }) {
       <div role="group" aria-label="Goal" className="grid gap-2 sm:grid-cols-2">
         {GOAL_IDS.map(g => (
           <button key={g} type="button" aria-pressed={plan.goal === g} onClick={() => save({ goal: g })}
-            className={cn('press text-left rounded-xl border px-3 py-2.5 min-h-11', plan.goal === g && data.configured ? 'border-accent bg-accent-soft' : 'border-line bg-surface hover:bg-muted')}>
+            className={cn('press text-left rounded-xl px-3 py-2.5 min-h-11', plan.goal === g && data.configured ? 'bg-accent-soft' : 'bg-muted hover:bg-line')}>
             <span className="block font-medium">{GOALS[g].label}</span>
             <span className="block text-xs text-ink-2">{GOALS[g].blurb}</span>
           </button>
@@ -58,7 +58,7 @@ export function PlanCard({ data, place }: { data: WorkoutData; place: Place }) {
           {[1, 2, 3, 4, 5, 6, 0].map(d => {
             const on = data.weekdays.includes(d);
             return <button key={d} type="button" aria-pressed={on} onClick={() => toggle(d)}
-              className={cn('press min-h-11 min-w-12 rounded-xl border px-3 text-sm font-medium', on ? 'border-accent bg-accent-soft text-accent' : 'border-line bg-surface')}>{weekdayName(d)}</button>;
+              className={cn('press min-h-11 min-w-12 rounded-xl px-3 text-sm font-medium', on ? 'bg-accent-soft text-accent' : 'bg-muted')}>{weekdayName(d)}</button>;
           })}
         </div>
         <p className="text-xs text-ink-2">{data.weekdays.length} training {data.weekdays.length === 1 ? 'day' : 'days'}; {7 - data.weekdays.length} rest. {data.daysChosen ? '' : 'Tap a day to confirm your own days. '}We plan the routine on these days and shows the rest of the week as rest days.</p>

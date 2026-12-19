@@ -170,7 +170,7 @@ export function ShoppingPage() {
       ) : (
         byStore.map(([store, list]) => (
           <section key={store} className="mb-5">
-            <div className="mb-2 flex items-baseline justify-between px-1">
+            <div className="mb-2 flex items-baseline justify-between">
               <h2 className="text-[13px] font-medium text-ink-3">{store}</h2>
               <span className="text-xs text-ink-3 tabular-nums">
                 {list.length} item{list.length === 1 ? '' : 's'}
@@ -238,10 +238,10 @@ const rowId = (r: Row) => (r.item ? `i:${r.item.id}` : r.key);
 function ShoppingSort({ byStore, onStores, onItems }: { byStore: [string, Row[]][]; onStores: (ids: string[]) => void; onItems: (ids: string[]) => void }) {
   return (
     <div className="space-y-5">
-      <p className="px-1 text-sm text-ink-3">Drag the handles to match the way you walk the shop. The order is saved on this device.</p>
+      <p className="text-sm text-ink-3">Drag the handles to match the way you walk the shop. The order is saved on this device.</p>
       {byStore.length > 1 && (
         <section>
-          <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">Shop order</h2>
+          <h2 className="mb-2 text-[13px] font-medium text-ink-3">Shop order</h2>
           <Card className="bg-muted/40">
             <SortableList
               className="divide-y divide-line"
@@ -257,7 +257,7 @@ function ShoppingSort({ byStore, onStores, onItems }: { byStore: [string, Row[]]
       )}
       {byStore.map(([store, list]) => (
         <section key={store}>
-          <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">{store}</h2>
+          <h2 className="mb-2 text-[13px] font-medium text-ink-3">{store}</h2>
           <Card className="bg-muted/40">
             <SortableList
               className="divide-y divide-line"

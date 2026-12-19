@@ -9,7 +9,7 @@ export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
 export function Section({ title, action, children, className, id }: { title: string; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
     <section className={cn('space-y-2', className)} aria-labelledby={id ? `${id}-h` : undefined}>
-      <div className="flex items-center justify-between gap-3 px-1">
+      <div className="flex items-center justify-between gap-3">
         <h2 id={id ? `${id}-h` : undefined} className="text-[20px] font-semibold tracking-tight text-ink">{title}</h2>
         {action}
       </div>

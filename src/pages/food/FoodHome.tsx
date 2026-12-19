@@ -288,9 +288,9 @@ export function FoodHome() {
           </Button>
         </div>
         {favourites.length > 0 && (
-          <div className="no-scrollbar -mx-3 mt-3 flex gap-2 overflow-x-auto px-3">
+          <div className="mt-3 flex flex-wrap gap-2">
             {favourites.map((f) => (
-              <Chip key={f.name} onClick={() => submit(f.name)} className="max-w-[14rem] shrink-0">
+              <Chip key={f.name} onClick={() => submit(f.name)} className="max-w-full">
                 <span className="truncate">+ {f.name}</span>
               </Chip>
             ))}

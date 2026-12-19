@@ -6,7 +6,7 @@ type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-accent text-accent-ink hover:brightness-110',
-  secondary: 'bg-surface text-ink border border-line hover:bg-muted',
+  secondary: 'bg-muted text-ink hover:bg-line',
   soft: 'bg-accent-soft text-accent hover:bg-accent-soft/70',
   ghost: 'text-ink hover:bg-muted',
   danger: 'bg-danger text-accent-ink hover:opacity-90',
@@ -49,7 +49,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
           'press inline-grid place-items-center size-11 rounded-full shrink-0',
           variant === 'ghost' && 'text-ink hover:bg-muted',
           variant === 'soft' && 'bg-accent-soft text-accent hover:bg-accent-soft/70',
-          variant === 'secondary' && 'bg-surface border border-line hover:bg-muted',
+          variant === 'secondary' && 'bg-muted text-ink hover:bg-line',
           className,
         )}
         {...rest}

@@ -17,7 +17,7 @@ export function PlanRow({ plan, showDate = false, compact = false, flat = false 
   const when = plan.all_day ? 'All day' : plan.start_time ? `${formatTime(plan.start_time, timeFormat)}${plan.end_time ? ' – ' + formatTime(plan.end_time, timeFormat) : ''}` : null;
 
   return (
-    <li className={cn('flex items-center gap-3', flat ? 'pl-1 pr-3.5' : 'bg-surface border border-line rounded-2xl pl-2 pr-3', flat ? 'py-1' : compact ? 'py-1.5' : 'py-2')}>
+    <li className={cn('flex items-center gap-3', flat ? 'pl-1 pr-3.5' : 'bg-surface ring-1 ring-black/[0.04] dark:ring-white/[0.06] rounded-2xl pl-2 pr-3', flat ? 'py-1' : compact ? 'py-1.5' : 'py-2')}>
       <button type="button" role="checkbox" aria-checked={done} aria-label={`${plan.title}: ${done ? 'completed, tap to reopen' : 'tap to complete'}`}
         onClick={() => setPlanDone(ctx, plan, !done)}
         className="press size-11 grid place-items-center shrink-0">

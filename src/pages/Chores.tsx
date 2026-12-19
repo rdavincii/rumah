@@ -112,7 +112,7 @@ export function ChoresPage() {
     if (cs.length + ps.length === 0) return null;
     return (
       <section className="mb-5">
-        <h2 className={`mb-2 px-1 text-[13px] font-medium ${tone ?? 'text-ink-3'}`}>
+        <h2 className={`mb-2 text-[13px] font-medium ${tone ?? 'text-ink-3'}`}>
           {title} · {cs.length + ps.length}
         </h2>
         <Card>
@@ -170,7 +170,7 @@ export function ChoresPage() {
       <HomeTabs />
       {sorting && view !== 'history' ? (
         <div className="space-y-5">
-          <p className="px-1 text-sm text-ink-3">Drag the handles to set your own order. Due dates still group the list; this order is used inside each group and saved on this device.</p>
+          <p className="text-sm text-ink-3">Drag the handles to set your own order. Due dates still group the list; this order is used inside each group and saved on this device.</p>
           {showChores && chores.length > 0 && (
             <SortBlock
               title="Household chores"
@@ -207,7 +207,7 @@ export function ChoresPage() {
         />
       </div>
       {me && view !== 'history' && (
-        <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4">
+        <div className="mb-4 flex flex-wrap gap-2">
           <Chip active={show === 'everything'} onClick={() => setShow('everything')}>Everything</Chip>
           <Chip active={show === 'household'} onClick={() => setShow('household')}>
             <HomeIcon size={13} /> Household
@@ -230,7 +230,7 @@ export function ChoresPage() {
           {section('Overdue', groups.overdue, planGroups.overdue, 'text-danger', true)}
           {section('Today', groups.today, planGroups.today, 'text-accent')}
           {todayCount > 0 && (groups.week.length > 0 || planGroups.week.length > 0) && (
-            <button type="button" onClick={() => setView('due')} className="mb-5 px-1 text-sm font-medium text-accent">
+            <button type="button" onClick={() => setView('due')} className="mb-5 text-sm font-medium text-accent">
               See what is coming up this week
             </button>
           )}
@@ -309,7 +309,7 @@ export function ChoresPage() {
                 type="button"
                 aria-expanded={showDone}
                 onClick={() => setShowDone((s) => !s)}
-                className="flex min-h-11 items-center gap-2 px-1 text-[13px] font-medium text-ink-3"
+                className="flex min-h-11 items-center gap-2 text-[13px] font-medium text-ink-3"
               >
                 <ChevronDown size={16} className={showDone ? '' : '-rotate-90'} aria-hidden /> Completed · {planGroups.done.length}
               </button>
@@ -417,7 +417,7 @@ export function ChoresPage() {
 function SortBlock<T>({ title, items, getId, getLabel, subtitle, onReorder }: { title: string; items: T[]; getId: (t: T) => string; getLabel: (t: T) => string; subtitle: (t: T) => string; onReorder: (ids: string[]) => void }) {
   return (
     <section>
-      <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">{title}</h2>
+      <h2 className="mb-2 text-[13px] font-medium text-ink-3">{title}</h2>
       <Card className="bg-muted/40">
         <SortableList
           className="divide-y divide-line"
@@ -436,7 +436,7 @@ function SortBlock<T>({ title, items, getId, getLabel, subtitle, onReorder }: { 
 function ListBlock({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-5">
-      <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">{title}</h2>
+      <h2 className="mb-2 text-[13px] font-medium text-ink-3">{title}</h2>
       <Card>{children}</Card>
     </section>
   );
@@ -447,7 +447,7 @@ function AddChoice({ icon, title, body, onClick }: { icon: ReactNode; title: str
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-2xl border border-line px-4 py-3.5 text-left hover:bg-muted active:scale-[0.99]"
+      className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-3.5 text-left hover:bg-line active:scale-[0.99]"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent" aria-hidden>
         {icon}

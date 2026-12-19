@@ -72,7 +72,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           <div className="grid grid-cols-7 sm:grid-cols-10 gap-1.5" role="radiogroup" aria-label="Icon">
             {HABIT_ICON_NAMES.map(n => (
               <button key={n} type="button" role="radio" aria-checked={icon === n} aria-label={n.replace(/-/g, ' ')} onClick={() => setIcon(n)}
-                className={cn('press aspect-square rounded-xl grid place-items-center border', icon === n ? 'bg-accent text-accent-ink border-accent' : 'bg-surface border-line text-ink hover:bg-muted')}>
+                className={cn('press aspect-square rounded-xl grid place-items-center', icon === n ? 'bg-accent text-accent-ink' : 'bg-muted text-ink hover:bg-line')}>
                 <Icon name={n} size={20} />
               </button>
             ))}
@@ -82,7 +82,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
         <Field label="Colour (optional)">
           <div className="flex flex-wrap gap-2 items-center" role="radiogroup" aria-label="Colour">
             <button type="button" role="radio" aria-checked={color === null} onClick={() => setColor(null)}
-              className={cn('press min-h-9 px-3 rounded-full border text-sm', color === null ? 'border-accent bg-accent-soft text-accent' : 'border-line')}>Default</button>
+              className={cn('press min-h-9 px-3 rounded-full text-[13px] font-medium', color === null ? 'bg-accent-soft text-accent' : 'bg-muted text-ink-2')}>Default</button>
             {COLORS.map(c => (
               <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`Colour ${c}`} onClick={() => setColor(c)}
                 className={cn('press size-9 rounded-full border-2', color === c ? 'border-ink' : 'border-transparent')} style={{ backgroundColor: c }} />

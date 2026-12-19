@@ -230,7 +230,7 @@ export function CategoryPicker({
               />
             ))}
           </ul>
-          <p className="px-1 text-[12px] text-ink-3">Renaming or removing a category doesn't change past entries.</p>
+          <p className="text-[12px] text-ink-3">Renaming or removing a category doesn't change past entries.</p>
         </div>
       )}
     </Sheet>

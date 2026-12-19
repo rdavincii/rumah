@@ -79,7 +79,7 @@ export function BillsSection({ view, memberId, onEdit }: { view: View; memberId:
               {showAll ? 'Show fewer' : `Show all (${bills.length})`}
             </Button>
           )}
-          <p className="mt-1 flex items-center gap-1 px-1 text-[11px] text-ink-3">
+          <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
             <BellRing size={11} aria-hidden="true" /> Get a daily “Bills due” reminder: Settings › Notifications.
           </p>
         </>

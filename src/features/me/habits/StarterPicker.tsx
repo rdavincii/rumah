@@ -24,14 +24,14 @@ export function StarterPicker({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] font-medium text-ink-2 px-1">Examples to start from (not saved until you add them)</p>
+      <p className="text-[13px] font-medium text-ink-2">Examples to start from (not saved until you add them)</p>
       <ul className="grid gap-2">
         {STARTER_HABITS.map(s => {
           const on = picked.includes(s.id);
           return (
             <li key={s.id}>
               <button type="button" aria-pressed={on} onClick={() => toggle(s.id)}
-                className={cn('press w-full flex items-center gap-3 text-left rounded-2xl border border-dashed px-3 py-2.5 min-h-14', on ? 'border-accent bg-accent-soft' : 'border-line bg-surface')}>
+                className={cn('press w-full flex items-center gap-3 text-left rounded-xl px-3 py-2.5 min-h-14', on ? 'bg-accent-soft' : 'bg-surface')}>
                 <span className="size-9 rounded-xl grid place-items-center bg-accent-soft text-accent"><Icon name={s.icon} size={18} /></span>
                 <span className="flex-1 min-w-0">
                   <span className="block font-medium truncate">{s.name}</span>

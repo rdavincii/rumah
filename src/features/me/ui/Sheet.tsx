@@ -37,7 +37,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
             <h2 id={titleId} className="tracking-tight text-lg font-semibold truncate">{title}</h2>
             <IconButton label="Close" onClick={onClose}><X size={20} /></IconButton>
           </div>
-          <div className="px-5 pb-4 pt-2 overflow-y-auto scroll-contain flex-1">{children}</div>
+          <div className="min-w-0 px-5 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1">{children}</div>
           {footer && <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-line shrink-0 bg-bg sm:rounded-b-3xl">{footer}</div>}
           {!footer && <div className="pb-[env(safe-area-inset-bottom)]" />}
         </div>

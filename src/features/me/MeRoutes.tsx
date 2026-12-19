@@ -103,7 +103,7 @@ function MeHome() {
 
       <Slot layout={layout} k="more">
         <section className="space-y-2">
-          <h2 className="px-1 text-sm font-semibold text-ink-2">More</h2>
+          <h2 className="text-sm font-semibold text-ink-2">More</h2>
           <div className="grid grid-cols-2 gap-3">
             {hubSorted.map((h) => (
               <HubTile key={h.to} {...h} />
@@ -126,7 +126,7 @@ function MeHome() {
           }}
           onClose={() => setArrange(false)}
         >
-          <h3 className="mb-2 mt-5 px-1 text-sm font-semibold text-ink-2">More links</h3>
+          <h3 className="mb-2 mt-5 text-sm font-semibold text-ink-2">More links</h3>
           <Card className="bg-muted/40">
             <SortableList
               className="divide-y divide-line"

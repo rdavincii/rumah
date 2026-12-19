@@ -48,7 +48,7 @@ export function QuickAdd({ defaultDate, placeholder }: { defaultDate?: LocalDate
         <Button type="submit" disabled={!parsed.title || !!pending} aria-label="Add to-do" icon={<CornerDownLeft size={18} />}>Add</Button>
       </form>
 
-      {parsed.title && !pending && <p className="text-xs text-ink-2 px-1" aria-live="polite">{parsed.title} → <strong className="text-ink">{preview}</strong>{parsed.priority ? ` · priority ${parsed.priority}` : ''}{parsed.category ? ` · #${parsed.category}` : ''}</p>}
+      {parsed.title && !pending && <p className="text-xs text-ink-2" aria-live="polite">{parsed.title} → <strong className="text-ink">{preview}</strong>{parsed.priority ? ` · priority ${parsed.priority}` : ''}{parsed.category ? ` · #${parsed.category}` : ''}</p>}
 
       {pending && (
         <div role="group" aria-label="Clarify" className="rounded-xl bg-accent-soft px-3 py-2.5 space-y-2">

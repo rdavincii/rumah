@@ -154,9 +154,9 @@ export default function ProgressPage() {
             ))}
           </Card>
         )}
-        {ranked.length === 0 && perHabit.length > 0 && <p className="text-sm text-ink-2 px-1">Strongest and needs-attention habits show up once a habit has at least {MIN_OPPORTUNITIES} check-ins in the period.</p>}
-        {strongest.length > 0 && <p className="text-sm px-1"><span className="font-medium">Strongest:</span> {strongest.map(p => `${p.habit.name} (${pct(p.stats.rate)})`).join(', ')}</p>}
-        {attention.length > 0 && <p className="text-sm px-1"><span className="font-medium">Could use some care:</span> {attention.map(p => `${p.habit.name} (${pct(p.stats.rate)})`).join(', ')}</p>}
+        {ranked.length === 0 && perHabit.length > 0 && <p className="text-sm text-ink-2">Strongest and needs-attention habits show up once a habit has at least {MIN_OPPORTUNITIES} check-ins in the period.</p>}
+        {strongest.length > 0 && <p className="text-sm"><span className="font-medium">Strongest:</span> {strongest.map(p => `${p.habit.name} (${pct(p.stats.rate)})`).join(', ')}</p>}
+        {attention.length > 0 && <p className="text-sm"><span className="font-medium">Could use some care:</span> {attention.map(p => `${p.habit.name} (${pct(p.stats.rate)})`).join(', ')}</p>}
       </Section>
 
       <Section title="Habits completed">
@@ -173,7 +173,7 @@ export default function ProgressPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-xs text-ink-2 px-1 pt-2 tabular-nums">
+          <p className="text-xs text-ink-2 pt-2 tabular-nums">
             {totalDone === 0 ? `Nothing completed in the last 12 ${unitWord}s yet.`
               : `${totalDone} completed in 12 ${unitWord}s · about ${(totalDone / 12).toFixed(1).replace(/\.0$/, '')} per ${unitWord} · best: ${bestBucket.label} (${bestBucket.count}). The last bar is this ${unitWord} so far.`}
           </p>
@@ -181,8 +181,8 @@ export default function ProgressPage() {
       </Section>
 
       <Section title="Last 12 weeks">
-        <Card className="p-4 overflow-x-auto">
-          <div className="flex gap-1 min-w-max" role="img" aria-label="Heatmap of habits completed per day over the last 12 weeks">
+        <Card className="p-4">
+          <div className="flex gap-1" role="img" aria-label="Heatmap of habits completed per day over the last 12 weeks">
             {heat.map((w, i) => (
               <div key={i} className="grid gap-1">
                 {w.map(d => (
@@ -219,7 +219,7 @@ export default function ProgressPage() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <p className="text-xs text-ink-2 px-1 pt-2"><span className="text-accent" aria-hidden>■</span> Completed · <span className="text-ink-3" aria-hidden>■</span> Planned</p>
+            <p className="text-xs text-ink-2 pt-2"><span className="text-accent" aria-hidden>■</span> Completed · <span className="text-ink-3" aria-hidden>■</span> Planned</p>
           </Card>
         )}
       </Section>

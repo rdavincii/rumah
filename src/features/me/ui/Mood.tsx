@@ -18,8 +18,8 @@ export function MoodPicker({ value, onChange, label = 'How are you feeling?' }: 
         const on = value === v;
         return (
           <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange(on ? null : v)}
-            className={cn('press flex flex-col items-center gap-1 rounded-xl py-2.5 border text-xs font-medium min-h-16',
-              on ? 'bg-accent text-accent-ink border-accent' : 'bg-surface text-ink border-line hover:bg-muted')}>
+            className={cn('press flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-medium min-h-16',
+              on ? 'bg-accent text-accent-ink' : 'bg-muted text-ink hover:bg-line')}>
             <Icon size={22} aria-hidden /><span>{l}</span>
           </button>
         );

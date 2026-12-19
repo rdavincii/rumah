@@ -33,7 +33,7 @@ function WeekStrip({ data, onSetup }: { data: WorkoutData; onSetup: () => void }
     <Card className="p-3 space-y-2">
       <ol className="grid grid-cols-7 gap-1.5" aria-label="This week's plan">
         {data.week.map(d => (
-          <li key={d.date} className={cn('rounded-xl border px-1 py-2 text-center min-w-0', d.isToday ? 'border-accent bg-accent-soft' : 'border-line')}
+          <li key={d.date} className={cn('rounded-xl px-1 py-2 text-center min-w-0', d.isToday ? 'bg-accent-soft' : 'bg-muted')}
             aria-label={`${weekdayName(d.weekday, true)}: ${d.done ? `done, ${d.label}` : d.kind === 'rest' ? 'rest day' : d.missed ? 'missed' : d.label ?? 'workout'}`}>
             <p className="text-[11px] font-semibold text-ink-2">{weekdayName(d.weekday)}</p>
             <p className="h-5 grid place-items-center text-accent">{d.done ? <Check size={16} aria-hidden /> : d.kind === 'rest' ? <span className="text-[11px] text-ink-2">Rest</span> : <Dumbbell size={14} aria-hidden className={d.missed ? 'text-ink-2' : ''} />}</p>
@@ -119,7 +119,7 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
                 const def = EXERCISE_BY_ID.get(id)!;
                 const s = suggestProgression(id, data.sessions, today, weekSets(def.primary), data.plan);
                 return (
-                  <li key={id} className="rounded-xl border border-line px-3 py-2">
+                  <li key={id} className="rounded-xl bg-muted px-3 py-2">
                     <p className="text-sm font-medium">{def.name}</p>
                     <p className="text-xs text-ink-2">{s.tag === 'start' ? `Start with 3 sets of ${def.reps[0]}–${amount(def.reps[1], def.unit)}` : `${s.sets} × ${amount(s.reps, s.unit)}${s.kg > 0 ? ` at ${s.kg} kg` : ''} · ${s.headline}`}</p>
                   </li>

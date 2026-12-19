@@ -56,7 +56,7 @@ export function ImportOldApps() {
 
   const pick = (app: 'Daywell' | 'Daymark', hint: string) => (
     <label
-      className={`flex cursor-pointer items-center gap-3 rounded-xl border border-line px-4 py-3 hover:bg-muted/50 ${busy || !who ? 'pointer-events-none opacity-50' : ''}`}
+      className={`flex cursor-pointer items-center gap-3 rounded-xl bg-muted px-4 py-3 hover:bg-line ${busy || !who ? 'pointer-events-none opacity-50' : ''}`}
     >
       <Upload size={18} className="text-accent" />
       <span className="flex-1">

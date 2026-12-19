@@ -72,7 +72,7 @@ export default function BadgesPage() {
       />
 
       {sorting ? (
-        <p className="px-1 text-sm text-ink-2">Drag {gamification ? 'badges and plants' : 'plants'} to rearrange. Saved on this device.</p>
+        <p className="text-sm text-ink-2">Drag {gamification ? 'badges and plants' : 'plants'} to rearrange. Saved on this device.</p>
       ) : (
         <figure className="flex gap-3 rounded-2xl bg-accent-soft px-4 py-3">
           <Quote size={16} className="mt-1 shrink-0 text-accent" aria-hidden />

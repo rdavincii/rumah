@@ -131,7 +131,7 @@ export function InventoryPage() {
           className="pl-10"
         />
       </div>
-      <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+      <div className="mb-3 flex flex-wrap gap-2">
         <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
           All
         </Chip>
@@ -148,7 +148,7 @@ export function InventoryPage() {
         ))}
       </div>
       {(hasOwners || hasRoutines) && (
-        <div className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+        <div className="mb-3 flex flex-wrap gap-2">
           {hasOwners &&
             tables.members.map((m) => (
               <Chip key={m.id} active={owner === m.id} onClick={() => setOwner(owner === m.id ? '' : m.id)}>
@@ -185,7 +185,7 @@ export function InventoryPage() {
       <SwipeHint show={forecasts.length > 0 && view === 'list' && !sorting} />
 
       {sorting && groups.length > 0 && (
-        <div className="mt-3 flex items-center gap-2 px-1">
+        <div className="mt-3 flex items-center gap-2">
           <p className="min-w-0 flex-1 text-sm text-ink-3">{view === 'small' || view === 'grid' ? 'Drag the tiles' : 'Drag the handles'} to order items in each group. Saved on this device and used in every view.</p>
           <ArrangeButton label={group === 'category' ? 'Sort categories' : group === 'owner' ? 'Sort people' : 'Sort locations'} onClick={() => setSortGroups(true)} />
         </div>
@@ -198,7 +198,7 @@ export function InventoryPage() {
       ) : (
         groups.map((g) => (
           <section key={g.key || 'none'} className="mt-5">
-            <h2 className="mb-2 px-1 text-[13px] font-medium text-ink-3">
+            <h2 className="mb-2 text-[13px] font-medium text-ink-3">
               {g.label} · <span className="tabular-nums">{g.items.length}</span>
             </h2>
             {sorting && view === 'small' ? (

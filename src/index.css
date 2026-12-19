@@ -95,6 +95,19 @@ html,
 body,
 #root {
   min-height: 100%;
+  max-width: 100%;
+  /* Nothing ever scrolls sideways (clip, unlike hidden, keeps position: sticky working). */
+  overflow-x: clip;
+}
+
+/* Long words (URLs, product names) wrap instead of pushing the page wider. */
+body {
+  overflow-wrap: break-word;
+}
+img,
+video,
+canvas {
+  max-width: 100%;
 }
 
 /* No double-tap or pinch zoom: it's an app, not a page. */

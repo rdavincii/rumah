@@ -255,7 +255,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
           )}
           <div className="space-y-2.5">
             {lines.map((l) => (
-              <div key={l.key} className="rounded-2xl border border-line p-3">
+              <div key={l.key} className="rounded-2xl bg-muted p-3">
                 <Input
                   value={l.name}
                   onChange={(e) => update(l.key, { name: e.target.value })}

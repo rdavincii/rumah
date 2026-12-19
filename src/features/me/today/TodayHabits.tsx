@@ -13,7 +13,7 @@ export function TodayHabits({ title = 'Habits today' }: { title?: string } = {})
 
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-ink-2">
           {title}{due > 0 && <span className="ml-1.5 font-normal">· {done} of {due} done</span>}
         </h2>

@@ -129,7 +129,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
           {message && <p className="mt-3 text-sm text-danger" role="alert">{message}</p>}
 
           {unknown && !busy && (
-            <div className="mt-3 rounded-2xl border border-line p-3">
+            <div className="mt-3 rounded-2xl bg-muted p-4">
               <p className="font-medium">New product</p>
               <p className="mt-0.5 text-xs text-ink-3">
                 Barcode <span className="tabular-nums">{unknown}</span> isn’t in the free product databases (common for local brands). The barcode is
@@ -176,7 +176,7 @@ export function ScanSheet({ onClose, onReceipt }: { onClose: () => void; onRecei
           )}
 
           {live && (
-            <div className="mt-3 rounded-2xl border border-line p-3">
+            <div className="mt-3 rounded-2xl bg-muted p-4">
               <div className="mb-3 flex items-center gap-3">
                 <ItemThumb item={live} />
                 <div className="min-w-0 flex-1">

@@ -165,3 +165,9 @@ Data on each device is stored in IndexedDB. Sync works like this:
 - Every change is an *op* (`upsert`, `delete`, or `inc` for quantities, so two people tapping *Used* at once don't overwrite each other).
 - Ops are applied immediately on the device and queued.
 - The queue is pushed to Apps Script, which applies the ops under a lock and returns the latest tables.
+
+### Design and releases
+
+- UI rules (colours, type, spacing, cards, sheets, chips, "fewer alignment lines") live in [DESIGN.md](DESIGN.md). Follow it for every screen.
+- The version in Settings is `1.<commit count> (<short sha>) · <build time>`, generated in `vite.config.ts`, so it bumps with every commit and build.
+- Each release adds an entry at the top of `src/lib/changelog.ts` in plain language. The app shows it once in a "What's new" sheet after updating, and any time from the version line in Settings.

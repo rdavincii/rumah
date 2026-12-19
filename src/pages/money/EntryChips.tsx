@@ -134,7 +134,8 @@ export function paymentList(extras: readonly string[], order?: readonly string[]
 
 export const PAY_ICONS = PAY_ICON;
 
-const ROW = '-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+/** Chips wrap onto a second line rather than scrolling sideways. */
+const ROW = 'flex flex-wrap gap-2';
 
 /** Cash / QR / Card / Bank / extra saved ones / Custom. Tap the active chip again to clear it. */
 export function PaymentChips({

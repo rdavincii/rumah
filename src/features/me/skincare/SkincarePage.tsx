@@ -34,7 +34,7 @@ function Setup({ onSave, initial }: { onSave: (skin: Skin, exp: Experience) => v
         <p className="text-sm font-medium">Experience with retinol</p>
         <div className="space-y-2">{EXPERIENCES.map(e => (
           <button key={e.value} type="button" aria-pressed={exp === e.value} onClick={() => setExp(e.value)}
-            className={cn('press w-full text-left rounded-xl border px-3 py-2', exp === e.value ? 'border-accent bg-accent-soft' : 'border-line')}>
+            className={cn('press w-full text-left rounded-xl px-3 py-2', exp === e.value ? 'bg-accent-soft' : 'bg-muted')}>
             <span className="block text-sm font-medium">{e.label}</span><span className="block text-xs text-ink-2">{e.hint}</span>
           </button>))}
         </div>
@@ -109,7 +109,7 @@ export default function SkincarePage() {
       <Section title="Suggestions">
         <ul className="space-y-2">
           {s.suggestions.map(x => (
-            <li key={x.id} className={cn('rounded-xl px-3 py-2.5 text-sm border space-y-2', x.level === 'warn' ? 'bg-warn-soft text-warn border-warn/30' : x.level === 'good' ? 'bg-accent-soft text-accent border-accent/20' : 'bg-surface text-ink border-line')}>
+            <li key={x.id} className={cn('rounded-xl px-3 py-2.5 text-sm space-y-2', x.level === 'warn' ? 'bg-warn-soft text-warn' : x.level === 'good' ? 'bg-accent-soft text-accent' : 'bg-muted text-ink')}>
               <p>{x.text}</p>
               {x.action === 'step_up' && step && <Button size="sm" onClick={() => save(s.cfg.skin, step)}>Go up to {retinolNights({ ...s.cfg, experience: step })} nights</Button>}
             </li>

@@ -76,13 +76,13 @@ export function Garden({ data, compact, habits, sorting, onReorder }: {
     );
   }
   return (
-    <ul className={cn(compact ? 'flex gap-3 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1' : 'grid grid-cols-3 sm:grid-cols-4 gap-3')} aria-label="Your habit garden">
+    <ul className={cn(compact ? 'grid grid-cols-4 gap-2' : 'grid grid-cols-3 sm:grid-cols-4 gap-3')} aria-label="Your habit garden">
       {list.map(h => {
         const g = growth(doneDays(h, data, today));
         const sp = speciesFor(h.id);
         const doneToday = data.mapFor(h.id).get(today)?.status === 'done';
         return (
-          <li key={h.id} className={cn(compact && 'w-[5.5rem] shrink-0')}>
+          <li key={h.id} className="min-w-0">
             <Link to={`/me/habits/${h.id}`} className="press block text-center rounded-2xl px-1 pt-1 pb-2 hover:bg-muted"
               aria-label={`${h.name}: ${sp.name}, ${g.name.toLowerCase()}, ${g.days} ${g.days === 1 ? 'day' : 'days'} done${doneToday ? ', done today' : ''}`}>
               <div className="mx-auto w-16"><Flower stage={g.stage} species={sp} glow={doneToday} /></div>

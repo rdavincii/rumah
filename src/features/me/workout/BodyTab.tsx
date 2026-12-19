@@ -59,7 +59,7 @@ function MuscleDetail({ id, data, place, onOpen }: { id: MuscleId; data: Workout
           {picks.map(e => {
             const s = suggestProgression(e.id, data.sessions, today, r.weekSets, data.plan);
             return (
-              <li key={e.id} className="rounded-xl border border-line px-3 py-2">
+              <li key={e.id} className="rounded-xl bg-muted px-3 py-2">
                 <p className="font-medium text-sm">{e.name}</p>
                 <p className="text-xs text-ink-2">{s.tag === 'start' ? `Start with 3 sets of ${e.reps[0]}–${amount(e.reps[1], e.unit)}` : `${s.headline} · ${s.sets} × ${amount(s.reps, s.unit)}${s.kg > 0 ? ` at ${s.kg} kg` : ''}`}</p>
               </li>
@@ -91,8 +91,8 @@ export function BodyTab({ data, place, onOpen }: { data: WorkoutData; place: Pla
       <Section title="What the numbers say">
         <ul className="space-y-2">
           {analysis.insights.map(i => (
-            <li key={i.id} className={cn('rounded-xl px-3 py-2.5 text-sm border',
-              i.level === 'warn' ? 'bg-warn-soft text-warn border-warn/30' : i.level === 'good' ? 'bg-accent-soft text-accent border-accent/20' : 'bg-surface text-ink border-line')}>{i.text}</li>
+            <li key={i.id} className={cn('rounded-xl px-3 py-2.5 text-sm',
+              i.level === 'warn' ? 'bg-warn-soft text-warn' : i.level === 'good' ? 'bg-accent-soft text-accent' : 'bg-muted text-ink')}>{i.text}</li>
           ))}
         </ul>
       </Section>
@@ -130,7 +130,7 @@ export function BodyTab({ data, place, onOpen }: { data: WorkoutData; place: Pla
               </div>
             ))}
           </Card>
-          <p className="text-xs text-ink-2 px-1">Estimated from your sets with the Epley formula. Treat it as a trend, not a test result.</p>
+          <p className="text-xs text-ink-2">Estimated from your sets with the Epley formula. Treat it as a trend, not a test result.</p>
         </Section>
       )}
     </div>

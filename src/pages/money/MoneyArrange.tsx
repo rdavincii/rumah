@@ -48,8 +48,8 @@ export function MoneyArrangeSheet({
       }}
       onClose={onClose}
     >
-      <h3 className="mb-1 mt-5 px-1 text-sm font-semibold text-ink-2">Categories</h3>
-      <p className="mb-2 px-1 text-xs text-ink-3">The order categories appear in when you add a spend, a bill or a budget.</p>
+      <h3 className="mb-1 mt-5 text-sm font-semibold text-ink-2">Categories</h3>
+      <p className="mb-2 text-xs text-ink-3">The order categories appear in when you add a spend, a bill or a budget.</p>
       <Card className="bg-muted/40">
         <SortableList
           className="divide-y divide-line"

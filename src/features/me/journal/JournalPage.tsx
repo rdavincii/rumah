@@ -148,9 +148,9 @@ function GratitudeTab() {
       <Section title="Search & browse">
         <TextInput aria-label="Search gratitude" placeholder="Search your entries" value={q} onChange={e => setQ(e.target.value)} />
         <div className="space-y-2">
-          {q.trim() && found.length === 0 && <p className="text-sm text-ink-2 px-1">No matches.</p>}
+          {q.trim() && found.length === 0 && <p className="text-sm text-ink-2">No matches.</p>}
           {(q.trim() ? found : entries.slice(0, 20)).map(g => <GratitudeCard key={g.id} g={g} onClick={() => setSheetDate(g.local_date)} />)}
-          {!q.trim() && entries.length > 20 && <p className="text-xs text-ink-2 px-1">Showing the latest 20. Search to find older entries.</p>}
+          {!q.trim() && entries.length > 20 && <p className="text-xs text-ink-2">Showing the latest 20. Search to find older entries.</p>}
         </div>
       </Section>
 
@@ -176,7 +176,7 @@ function JournalTab() {
         <Card><EmptyState icon={<NotebookPen size={22} />} title="Your journal is empty" action={<Button onClick={() => setEditing('new')}>Write an entry</Button>}>
           Write freely. Unsaved text is kept as a draft on this device.
         </EmptyState></Card>
-      ) : list.length === 0 ? <p className="text-sm text-ink-2 px-1"><Search size={14} className="inline mr-1" />No matches.</p> : (
+      ) : list.length === 0 ? <p className="text-sm text-ink-2"><Search size={14} className="inline mr-1" />No matches.</p> : (
         <ul className="space-y-2">
           {list.map(e => (
             <li key={e.id}>

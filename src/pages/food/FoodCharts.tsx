@@ -4,7 +4,8 @@ import { Trash2 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Button, Card, NumberInput, Segmented } from '@/components/ui';
+import { Button, Card, Input, Segmented } from '@/components/ui';
+import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/food/decimal';
 import { formatDate } from '@/lib/dates';
 import { averageIntake, calorieTrend, type MealLike } from '@/lib/food/stats';
 import { dayKey } from '@/lib/food/time';
@@ -57,7 +58,8 @@ export function CalorieTrend({ meals, todayKey, target }: { meals: MealLike[]; t
 }
 
 export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[]; memberId: string; profile?: FoodProfile }) {
-  const [kg, setKg] = useState<number | undefined>(undefined);
+  const [kgText, setKgText] = useState('');
+  const kg = parseDecimal(kgText) ?? undefined;
   const [showAll, setShowAll] = useState(false);
   const latest = weights[weights.length - 1];
   const data = weights.slice(-60).map((w) => ({ label: shortDay(dayKey(w.ts, TZ)), kg: w.weightKg }));
@@ -71,7 +73,7 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
       { t: 'upsert', table: 'weights', row: { id: newId(), memberId, ts: Date.now(), weightKg: w } },
       { t: 'upsert', table: 'foodProfiles', row: { id: memberId, currentWeightKg: w } },
     ]);
-    setKg(undefined);
+    setKgText('');
     toast(`Weight saved: ${w} kg`);
   }
 
@@ -102,10 +104,24 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
           </ResponsiveContainer>
         </div>
       )}
-      <div className="mt-3 flex gap-2">
-        <NumberInput value={kg} onChange={setKg} step={0.1} min={0} placeholder="Today’s weight (kg)" aria-label="Today’s weight in kg" className="flex-1 tabular-nums" />
-        <Button variant="primary" className="h-11" onClick={save} disabled={!kg}>Save</Button>
-      </div>
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Input
+          {...decimalInputProps}
+          name="weight"
+          value={kgText}
+          onChange={(e) => setKgText(cleanDecimalTyping(e.target.value))}
+          placeholder="Today’s weight (kg)"
+          aria-label="Today’s weight in kg"
+          className="min-w-0 flex-1 tabular-nums"
+        />
+        <Button type="submit" variant="primary" className="h-11" disabled={!kg}>Save</Button>
+      </form>
       {rows.length > 0 && (
         <ul className="mt-3 divide-y divide-line">
           {(showAll ? rows : rows.slice(0, 3)).map((w) => (
