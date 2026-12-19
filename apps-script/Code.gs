@@ -49,7 +49,7 @@ var HEADERS = {
   items: ['id', 'name', 'brand', 'category', 'locationId', 'unit', 'qty', 'lowThreshold', 'useStep', 'lifetimeDays',
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
     'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName', 'routineDays',
-    'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG'],
+    'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'nutritionBasis', 'packG', 'servingG'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod', 'account'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
@@ -92,7 +92,7 @@ var HEADERS = {
 /** Columns stored as numbers / booleans. Everything else is forced to plain text so
  *  Sheets never turns dates, ids or barcodes into Date objects or scientific notation. */
 var NUMERIC = ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'unitPrice', 'total',
-  'itemCount', 'frequencyDays', 'paoMonths', 'usesPerUnit', 'dueDay', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG',
+  'itemCount', 'frequencyDays', 'paoMonths', 'usesPerUnit', 'dueDay', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'packG',
   // food & money
   'ts', 'amountSen', 'quantity', 'kcal', 'proteinG', 'carbsG', 'fatG', 'weightKg', 'kcalLow', 'kcalHigh', 'servingG', 'pieceG',
   'limitSen', 'kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg', 'age', 'heightCm',

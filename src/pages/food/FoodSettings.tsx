@@ -11,6 +11,8 @@ import { DEFAULT_TARGETS } from '@/lib/food/model';
 import { bmr, calculateSuggestedTargetDate, suggestedCalories, suggestMacros } from '@/lib/food/stats';
 import type { ActivityLevel, FoodProfile, Gender, WeightGoal } from '@/lib/food/types';
 import { useFood } from './useFood';
+import { useEnergy } from '@/lib/food/energy';
+import { bodyWeightLabel, KJ_PER_KCAL, kgTo, toKg, useUnitPrefs } from '@/lib/units';
 
 export function FoodSettings() {
   const nav = useNavigate();
@@ -24,6 +26,15 @@ export function FoodSettings() {
     nav('/food');
   };
   const set = (patch: Partial<FoodProfile>) => setP((x) => ({ ...x, ...patch }));
+  const en = useEnergy();
+  const [{ system }] = useUnitPrefs();
+  const wu = bodyWeightLabel(system);
+  // Shown in kg or lb, stored in kg (2 dp so the shown 0.1 survives a round trip).
+  const wShow = (kg: number | undefined) => (kg == null ? undefined : kgTo(kg, system));
+  const wStore = (v: number | undefined) => (v == null ? undefined : Math.round(toKg(v, system) * 100) / 100);
+  // Target shown in kcal or kJ, stored in kcal (0.1 kcal in kJ mode so typed kJ isn't rewritten).
+  const kShow = (kcal: number | undefined) => (kcal == null ? undefined : en.n(kcal));
+  const kStore = (v: number | undefined) => (v == null ? undefined : en.kj ? Math.round((v / KJ_PER_KCAL) * 10) / 10 : v);
 
   const suggestion = suggestedCalories(p);
   const base = bmr(p);
@@ -63,7 +74,7 @@ export function FoodSettings() {
       <SectionTitle>Daily targets</SectionTitle>
       <Card className="p-4">
         <div className="grid grid-cols-2 gap-x-3">
-          <Field label="Calories (kcal)"><NumberInput value={p.kcalTarget} onChange={(v) => set({ kcalTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.kcal)} /></Field>
+          <Field label={`Calories (${en.unit})`}><NumberInput value={kShow(p.kcalTarget)} onChange={(v) => set({ kcalTarget: kStore(v) })} min={0} placeholder={String(en.n(DEFAULT_TARGETS.kcal))} /></Field>
           <Field label="Protein (g)"><NumberInput value={p.proteinTarget} onChange={(v) => set({ proteinTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.protein)} /></Field>
           <Field label="Carbs (g)"><NumberInput value={p.carbsTarget} onChange={(v) => set({ carbsTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.carbs)} /></Field>
           <Field label="Fat (g)"><NumberInput value={p.fatTarget} onChange={(v) => set({ fatTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.fat)} /></Field>
@@ -71,10 +82,10 @@ export function FoodSettings() {
         {suggestion ? (
           <div className="rounded-xl bg-accent-soft p-3 text-[15px]">
             <p className="flex items-center gap-1.5 font-medium text-ink tabular-nums">
-              <Sparkles size={15} className="text-accent" /> Suggested: {suggestion} kcal a day
+              <Sparkles size={15} className="text-accent" /> Suggested: {en.fmt(suggestion)} a day
             </p>
             <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
-              Your body burns about {base} kcal at rest.{' '}
+              Your body burns about {base != null ? en.fmt(base) : ''} at rest.{' '}
               {p.weightGoal === 'lose' ? 'Includes a gentle cut to lose weight.' : p.weightGoal === 'gain' ? 'Includes a small surplus to gain.' : 'Keeps your weight steady.'}
               {macros && ` Protein ${macros.proteinTarget} g, carbs ${macros.carbsTarget} g, fat ${macros.fatTarget} g.`}
             </p>
@@ -90,7 +101,7 @@ export function FoodSettings() {
         <div className="grid grid-cols-2 gap-x-3">
           <Field label="Age"><NumberInput value={p.age} onChange={(v) => set({ age: v })} min={10} step={1} inputMode="numeric" /></Field>
           <Field label="Height (cm)"><NumberInput value={p.heightCm} onChange={(v) => set({ heightCm: v })} min={80} /></Field>
-          <Field label="Weight now (kg)"><NumberInput value={p.currentWeightKg} onChange={(v) => set({ currentWeightKg: v })} min={20} step={0.1} /></Field>
+          <Field label={`Weight now (${wu})`}><NumberInput value={wShow(p.currentWeightKg)} onChange={(v) => set({ currentWeightKg: wStore(v) })} min={20} step={0.1} /></Field>
           <Field label="Sex">
             <Select value={p.gender ?? ''} onChange={(e) => set({ gender: (e.target.value || undefined) as Gender | undefined })}>
               <option value="">Choose…</option>
@@ -119,7 +130,7 @@ export function FoodSettings() {
         </div>
         {p.weightGoal && p.weightGoal !== 'maintain' && (
           <div className="grid grid-cols-2 gap-x-3">
-            <Field label="Goal weight (kg)"><NumberInput value={p.targetWeightKg} onChange={(v) => set({ targetWeightKg: v })} min={20} step={0.1} /></Field>
+            <Field label={`Goal weight (${wu})`}><NumberInput value={wShow(p.targetWeightKg)} onChange={(v) => set({ targetWeightKg: wStore(v) })} min={20} step={0.1} /></Field>
             <Field label="By date">
               <DateInput value={p.targetWeightDate ?? ''} onChange={(v) => set({ targetWeightDate: v || undefined })} />
             </Field>

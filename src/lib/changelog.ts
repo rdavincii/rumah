@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.35',
+    date: '2026-12-19',
+    items: [
+      'Page titles now sit on the same row as the sort, settings and profile buttons.',
+      'Choose how nutrition is entered: per serving, for the whole pack or per 100 g. Set the default in Settings, along with your unit system.',
+      'Build your own skincare routine with your own steps and products, with suggestions to start from.',
+      'Workout has a new, more accurate muscle map with front and back views.',
+    ],
+  },
+  {
     version: '1.34',
     date: '2026-12-19',
     items: [

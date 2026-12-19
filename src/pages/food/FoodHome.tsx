@@ -5,6 +5,7 @@ import { BookOpen, Camera, ChevronLeft, ChevronRight, Flame, Lightbulb, Mic, Sca
 import { PageHeader } from '@/components/Layout';
 import { Badge, Button, Card, Chip, Empty, IconButton, ProgressBar, SectionTitle, cx } from '@/components/ui';
 import { MEAL_TYPES } from '@/lib/food/model';
+import { useEnergy } from '@/lib/food/energy';
 import { parseQuickLog } from '@/lib/food/parser';
 import { insights, mealStreak, nutritionOnDay, topFoods } from '@/lib/food/stats';
 import { addDays, dayHeading, dayKey, timeLabel } from '@/lib/food/time';
@@ -51,6 +52,7 @@ const FOOD_SECTION_LABELS: Record<FoodSection, string> = {
 export function FoodHome() {
   const nav = useNavigate();
   const { tables, me, memberId, meals, weights, foodRows, myFoods, profile, targets, todayKey } = useFood();
+  const en = useEnergy();
   const [day, setDay] = useState(todayKey);
   const [text, setText] = useState('');
   const [review, setReview] = useState<ReviewState | null>(null);
@@ -137,7 +139,7 @@ export function FoodHome() {
     const kcal = d.meal?.kcal;
     commitWithUndo(
       [...draftsToOps([d], { memberId, source: 'text', transcript: text.trim() }), ...stock.ops],
-      `Logged ${d.item}${kcal != null ? ` · ${kcal} kcal` : ''}${stock.used ? '. Stock updated.' : ''}`,
+      `Logged ${d.item}${kcal != null ? ` · ${en.fmt(kcal)}` : ''}${stock.used ? '. Stock updated.' : ''}`,
     );
     setText('');
     builder.clear();
@@ -218,14 +220,14 @@ export function FoodHome() {
             <p className="text-[15px] text-ink-2 tabular-nums">
               {left >= 0 ? (
                 <>
-                  <span className="font-semibold text-ink">{left}</span> kcal left
+                  <span className="font-semibold text-ink">{en.s(left)}</span> {en.unit} left
                 </>
               ) : (
                 <>
-                  <span className="font-semibold text-danger">{-left}</span> kcal over
+                  <span className="font-semibold text-danger">{en.s(-left)}</span> {en.unit} over
                 </>
               )}
-              <span className="text-ink-3"> of {targets.kcal}{burned > 0 ? ` + ${burned} burned` : ''}</span>
+              <span className="text-ink-3"> of {en.s(targets.kcal)}{burned > 0 ? ` + ${en.s(burned)} burned` : ''}</span>
             </p>
             <Macro label="Protein" v={n.proteinG} t={targets.protein} />
             <Macro label="Carbs" v={n.carbsG} t={targets.carbs} />
@@ -322,7 +324,7 @@ export function FoodHome() {
               <Card key={type}>
                 <div className="flex items-center justify-between px-4 pt-3 text-[13px] font-semibold text-ink-2">
                   <span>{type}</span>
-                  <span className="tabular-nums">{list.reduce((s, m) => s + (m.kcal ?? 0), 0)} kcal</span>
+                  <span className="tabular-nums">{en.fmt(list.reduce((s, m) => s + (m.kcal ?? 0), 0))}</span>
                 </div>
                 <ul className="divide-y divide-line [--sep-inset:68px]">
                   {list.map((m) => (
@@ -370,7 +372,7 @@ export function FoodHome() {
             <Card key={h.key}>
               <button type="button" onClick={() => setDay(h.key)} className="flex w-full items-center justify-between px-4 pt-3 text-[13px] font-semibold text-ink-2">
                 <span>{dayHeading(h.key, todayKey)}</span>
-                <span className="tabular-nums">{h.kcal} kcal</span>
+                <span className="tabular-nums">{en.fmt(h.kcal)}</span>
               </button>
               <ul className="divide-y divide-line [--sep-inset:68px]">
                 {h.meals.map((m) => (
@@ -421,6 +423,7 @@ export function FoodHome() {
 }
 
 function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; showType?: boolean }) {
+  const en = useEnergy();
   const qty = m.components?.length
     ? `${m.components.length} foods`
     : m.unit && m.unit !== 'serving' ? `${m.quantity} ${m.unit}` : m.quantity !== 1 ? `${m.quantity} × ${m.servingLabel}` : m.servingLabel;
@@ -456,7 +459,7 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
             {m.expenseId ? ' · paid' : ''}
           </p>
         </div>
-        {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{m.kcal} kcal</span>}
+        {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{en.fmt(m.kcal)}</span>}
       </button>
       <PhotoSourceSheet open={asking} title={`Add a photo of ${m.foodName}`} onPick={attach} onClose={() => setAsking(false)} />
     </li>
@@ -484,6 +487,7 @@ export function Ring({ value, target, size = 112 }: { value: number; target: num
   const c = 2 * Math.PI * r;
   const ratio = target > 0 ? value / target : 0;
   const over = ratio > 1;
+  const en = useEnergy();
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
@@ -502,8 +506,8 @@ export function Ring({ value, target, size = 112 }: { value: number; target: num
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-rounded text-2xl font-semibold leading-none tabular-nums">{Math.round(value)}</span>
-        <span className="mt-1 text-[11px] text-ink-3">kcal eaten</span>
+        <span className="font-rounded text-2xl font-semibold leading-none tabular-nums">{en.s(value)}</span>
+        <span className="mt-1 text-[11px] text-ink-3">{en.unit} eaten</span>
       </div>
     </div>
   );

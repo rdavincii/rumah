@@ -11,6 +11,7 @@ import { draftsStockOps, itemComponent, kcalPerPortion, portionWord } from '@/li
 import { builderToDraft, componentToPart } from '@/lib/food/mealBuilder';
 import { MEAL_TYPES, type MealType } from '@/lib/food/model';
 import { draftsToOps } from '@/lib/food/ops';
+import { useEnergy, type Energy } from '@/lib/food/energy';
 import { localPortionGuess, portionFromUnit, saveItemNutritionOps, withPortionMacros, type PortionMacros } from '@/lib/food/stockSuggest';
 import { suggestItemNutrition, type SuggestResult } from '@/lib/itemNutritionAi';
 import { localNutritionGuess } from '@/lib/itemNutritionQuick';
@@ -22,25 +23,28 @@ type Macro = keyof PortionMacros;
 type Texts = Record<Macro, string>;
 const MACROS: [Macro, string][] = [['kcal', 'kcal'], ['proteinG', 'Protein g'], ['carbsG', 'Carbs g'], ['fatG', 'Fat g']];
 const EMPTY: Texts = { kcal: '', proteinG: '', carbsG: '', fatG: '' };
-const toTexts = (m: PortionMacros): Texts => ({
-  kcal: m.kcal == null ? '' : String(m.kcal),
+/** Texts hold energy in the shown unit (kcal or kJ); values are kcal. */
+const toTexts = (m: PortionMacros, en: Energy): Texts => ({
+  kcal: m.kcal == null ? '' : String(en.n(m.kcal)),
   proteinG: m.proteinG == null ? '' : String(m.proteinG),
   carbsG: m.carbsG == null ? '' : String(m.carbsG),
   fatG: m.fatG == null ? '' : String(m.fatG),
 });
-const fromTexts = (t: Texts): PortionMacros => {
+const fromTexts = (t: Texts, en: Energy): PortionMacros => {
   const n = (s: string) => {
     const v = parseDecimal(s);
     return v != null && v >= 0 ? v : null;
   };
   const k = n(t.kcal);
-  return { kcal: k == null ? null : Math.round(k), proteinG: n(t.proteinG), carbsG: n(t.carbsG), fatG: n(t.fatG) };
+  return { kcal: k == null ? null : en.toKcal(k), proteinG: n(t.proteinG), carbsG: n(t.carbsG), fatG: n(t.fatG) };
 };
 
 type Status = 'off' | 'looking' | 'suggested' | 'none' | 'editing' | 'kept';
 
 export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   const { tables, memberId, config, myFoods } = useFood();
+  const en = useEnergy();
+  const macros = MACROS.map(([k, l]): [Macro, string] => [k, k === 'kcal' ? en.unit : l]);
   const live = tables.items.find((i) => i.id === item.id) ?? item;
   const [qtyText, setQtyText] = useState('1');
   const [mealType, setMealType] = useState<MealType>(() => mealTypeAt(Date.now()));
@@ -51,7 +55,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
   const word = portionWord(live);
   const qty = parseDecimal(qtyText);
   const ok = qty != null && qty > 0;
-  const vals = status === 'suggested' || status === 'editing' || status === 'none' ? fromTexts(texts) : null;
+  const vals = status === 'suggested' || status === 'editing' || status === 'none' ? fromTexts(texts, en) : null;
   const effective = vals && vals.kcal != null ? withPortionMacros(live, vals) : live;
   const comp = itemComponent(effective, tables.foods, ok ? qty : 1);
 
@@ -63,7 +67,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
     const show = (r: SuggestResult | null) => {
       // Never overwrite numbers the person is typing.
       if (!r || ctl.signal.aborted || statusRef.current === 'editing' || statusRef.current === 'kept') return;
-      setTexts(toTexts(portionFromUnit(r, item)));
+      setTexts(toTexts(portionFromUnit(r, item), en));
       setBasis(r.basis);
       setStatus('suggested');
     };
@@ -75,7 +79,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
     const quick = localPortionGuess(item, myFoods);
     if (quick) {
       const { basis: b, ...m } = quick;
-      setTexts(toTexts(m));
+      setTexts(toTexts(m, en));
       setBasis(b);
       setStatus('suggested');
     }
@@ -113,7 +117,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
     const stock = draftsStockOps([draft], tables.items, { memberId });
     commitWithUndo(
       [...saveOps(), ...draftsToOps(stock.drafts, { memberId, source: 'text', transcript: live.name }), ...stock.ops],
-      `Logged ${live.name}${comp.kcal != null ? ` \u00b7 ${comp.kcal} kcal` : ''}${stock.used ? '. Stock updated.' : ''}`,
+      `Logged ${live.name}${comp.kcal != null ? ` \u00b7 ${en.fmt(comp.kcal)}` : ''}${stock.used ? '. Stock updated.' : ''}`,
     );
     onClose();
   }
@@ -125,7 +129,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
       title="Log from stock"
       footer={
         <Button variant="primary" className="w-full tabular-nums" disabled={!ok} onClick={log}>
-          Log meal{comp.kcal != null ? ` \u00b7 ${comp.kcal} kcal` : ''}
+          Log meal{comp.kcal != null ? ` \u00b7 ${en.fmt(comp.kcal)}` : ''}
         </Button>
       }
     >
@@ -136,8 +140,8 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
             <Input {...decimalInputProps} name="portions" className="text-right tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
           </Field>
           <div className="mb-3 flex h-11 items-center justify-end rounded-xl bg-muted px-3 tabular-nums" aria-label="Calories" role="status">
-            <span className="text-[17px] font-medium">{comp.kcal ?? '\u2013'}</span>
-            <span className="ml-1 text-[13px] text-ink-3">kcal</span>
+            <span className="text-[17px] font-medium">{comp.kcal == null ? '\u2013' : en.s(comp.kcal)}</span>
+            <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
           </div>
         </div>
 
@@ -158,7 +162,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
             </div>
             {status === 'suggested' ? (
               <dl className="grid grid-cols-4 gap-2 tabular-nums">
-                {MACROS.map(([k, label]) => (
+                {macros.map(([k, label]) => (
                   <div key={k} className="min-w-0 rounded-lg bg-surface px-2 py-1.5 text-right">
                     <dt className="truncate text-[13px] text-ink-3">{label}</dt>
                     <dd className="text-[17px] font-medium">{texts[k] || '\u2013'}</dd>
@@ -167,7 +171,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
               </dl>
             ) : (
               <div className="grid grid-cols-4 gap-2 [&_label]:mb-0">
-                {MACROS.map(([k, label]) => (
+                {macros.map(([k, label]) => (
                   <Field key={k} label={label}>
                     <Input
                       {...(k === 'kcal' ? integerInputProps : decimalInputProps)}

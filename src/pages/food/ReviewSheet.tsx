@@ -9,6 +9,7 @@ import { PaidWithPicker } from './PaidWithField';
 import { PhotoButton } from './PhotoSourceSheet';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
 import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
+import { useEnergy } from '@/lib/food/energy';
 import { parseToSen, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
 import { decimalInputProps } from '@/lib/decimal';
@@ -371,28 +372,47 @@ export function MacroInputs({
   onChange: (k: 'kcal' | 'proteinG' | 'carbsG' | 'fatG', v: string) => void;
 }) {
   // Uncontrolled-ish text inputs keyed on the value, so "0." can be typed.
+  const en = useEnergy();
   return (
     <div className="grid grid-cols-4 gap-2">
       {([
-        ['kcal', 'kcal'],
+        ['kcal', en.unit],
         ['proteinG', 'Protein g'],
         ['carbsG', 'Carbs g'],
         ['fatG', 'Fat g'],
       ] as const).map(([k, label]) => (
         <Field key={k} label={label}>
-          <MacroBox label={label} value={values[k]} onChange={(v) => onChange(k, v)} placeholder={k === 'kcal' ? '?' : '–'} />
+          <MacroBox
+            label={label}
+            value={values[k]}
+            onChange={(v) => onChange(k, v)}
+            placeholder={k === 'kcal' ? '?' : '–'}
+            {...(k === 'kcal' && en.kj ? { show: en.n, read: en.toKcal } : {})}
+          />
         </Field>
       ))}
     </div>
   );
 }
 
-function MacroBox({ label, value, onChange, placeholder }: { label: string; value: number | null | undefined; onChange: (v: string) => void; placeholder: string }) {
-  const [text, setText] = useState(fmt(value));
+/** `show` / `read` convert between the stored value and the typed one (kcal ↔ kJ). */
+function MacroBox({
+  label, value, onChange, placeholder, show = (v) => v, read = (v) => v,
+}: {
+  label: string;
+  value: number | null | undefined;
+  onChange: (v: string) => void;
+  placeholder: string;
+  show?: (v: number) => number;
+  read?: (v: number) => number;
+}) {
+  const shown = (v: number | null | undefined) => fmt(v == null ? v : show(v));
+  const [text, setText] = useState(shown(value));
   const [last, setLast] = useState(value);
   if (value !== last) {
     setLast(value);
-    if (num(text) !== (value ?? null)) setText(fmt(value));
+    const t = num(text);
+    if ((t == null ? null : read(t)) !== (value ?? null)) setText(shown(value));
   }
   return (
     <Input
@@ -405,7 +425,8 @@ function MacroBox({ label, value, onChange, placeholder }: { label: string; valu
       className="px-2 text-center tabular-nums"
       onChange={(e) => {
         setText(e.target.value);
-        onChange(e.target.value);
+        const t = num(e.target.value);
+        onChange(t == null ? e.target.value : String(read(t)));
       }}
     />
   );

@@ -6,6 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { parseQty } from '@/lib/food/mealBuilder';
 import { selectOnFocusProps } from '@/lib/decimal';
+import { useEnergy } from '@/lib/food/energy';
 
 const field =
   'block h-11 w-full rounded-xl border-0 bg-muted text-base text-ink outline-none placeholder:text-ink-3';
@@ -81,7 +82,7 @@ export function QtyInput({
   );
 }
 
-/** Calories for the current portion, with a quiet "kcal" suffix inside the field. */
+/** Calories for the current portion, with a quiet "kcal" (or "kJ") suffix inside the field. Value is kcal. */
 export function KcalInput({
   value, onChange, label, className,
 }: {
@@ -90,11 +91,16 @@ export function KcalInput({
   label: string;
   className?: string;
 }) {
-  const [text, setText] = useState(value == null ? '' : String(value));
+  const en = useEnergy();
+  const show = (v: number | null) => (v == null ? '' : String(en.n(v)));
+  const [text, setText] = useState(() => show(value));
   const [last, setLast] = useState(value);
-  if (value !== last) {
+  const [lastUnit, setLastUnit] = useState(en.unit);
+  if (value !== last || en.unit !== lastUnit) {
     setLast(value);
-    if ((text.trim() === '' ? null : Math.round(Number(text))) !== value) setText(value == null ? '' : String(value));
+    setLastUnit(en.unit);
+    // Keep what's being typed when it already means this value (kJ rounds to whole kcal).
+    if (en.unit !== lastUnit || (text.trim() === '' ? null : en.toKcal(Number(text))) !== value) setText(show(value));
   }
   return (
     <div className={cx('relative', className ?? 'w-24 shrink-0')}>
@@ -113,11 +119,15 @@ export function KcalInput({
           const v = e.target.value.trim();
           const n = Number(v);
           if (v === '') onChange(null);
-          else if (Number.isFinite(n) && n >= 0 && n <= 5000) onChange(Math.round(n));
+          else if (Number.isFinite(n) && n >= 0) {
+            const k = en.toKcal(n);
+            // "1" kJ is 0 kcal: wait for the next digit rather than zeroing the macros.
+            if (k <= 5000 && !(k === 0 && n > 0)) onChange(k);
+          }
         }}
         className={cx(field, 'pr-10 pl-2 text-right font-medium tabular-nums')}
       />
-      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[13px] text-ink-3">kcal</span>
+      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[13px] text-ink-3">{en.unit}</span>
     </div>
   );
 }

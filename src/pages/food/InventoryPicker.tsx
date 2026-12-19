@@ -6,6 +6,7 @@ import { useApp } from '@/app/state';
 import { Input } from '@/components/ui';
 import { stockLabel } from '@/lib/format';
 import { inventoryFoods, kcalPerPortion, portionWord } from '@/lib/food/inventoryParts';
+import { useEnergy } from '@/lib/food/energy';
 import type { Item } from '@/lib/types';
 
 export function InventoryPicker({ onPick, inset = false }: { onPick: (item: Item) => void; inset?: boolean }) {
@@ -50,6 +51,7 @@ export function InventoryPicker({ onPick, inset = false }: { onPick: (item: Item
 
 export function InventoryRow({ item, kcal, onPick, inset }: { item: Item; kcal: number | null; onPick: () => void; inset?: boolean }) {
   const out = item.qty <= 0;
+  const en = useEnergy();
   const sub = [item.brand?.trim(), `per ${portionWord(item)}`, out ? 'Out of stock' : `${stockLabel(item)} left`].filter(Boolean).join(' · ');
   return (
     <li className="min-w-0">
@@ -63,8 +65,8 @@ export function InventoryRow({ item, kcal, onPick, inset }: { item: Item; kcal: 
           <span className="block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span>
         </span>
         <span className="shrink-0 text-right whitespace-nowrap tabular-nums">
-          <span className="text-[15px]">{kcal ?? '–'}</span>
-          <span className="ml-1 text-[13px] text-ink-3">kcal</span>
+          <span className="text-[15px]">{kcal == null ? '–' : en.s(kcal)}</span>
+          <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
         </span>
       </button>
     </li>

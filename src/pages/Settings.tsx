@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellOff, Check, ChevronRight, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, ChevronsUpDown, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
 import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet, Switch, cx } from '@/components/ui';
 import { PageHeader } from '@/components/Layout';
@@ -18,6 +18,7 @@ import { WhatsNewSheet } from '@/components/WhatsNew';
 import { DefaultPaymentSheet } from './money/DefaultPaymentSheet';
 import { useMoneyPrefs } from './money/prefs';
 import { defaultPaymentLabel } from '@/lib/moneyForm';
+import { useUnitPrefs } from '@/lib/units';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -278,6 +279,9 @@ export function SettingsPage() {
         </Field>
       </Card>
 
+      <Heading>Units</Heading>
+      <UnitsCard />
+
       <Heading>Notifications</Heading>
       <NotificationsCard />
 
@@ -350,6 +354,13 @@ export function SettingsPage() {
         <span className="font-medium text-accent">What's new</span>
       </button>
       <WhatsNewSheet open={whatsNew} onClose={() => setWhatsNew(false)} />
+      <p className="mx-auto mt-2 max-w-[300px] px-4 text-center text-[13px] leading-[18px] text-ink-3">
+        Muscle map shapes from{' '}
+        <a href="https://github.com/giavinh79/react-body-highlighter" target="_blank" rel="noopener noreferrer" className="text-accent">
+          react-body-highlighter
+        </a>{' '}
+        by GV79, MIT licence
+      </p>
 
       {edit && (
         <Sheet
@@ -673,6 +684,72 @@ const KIND_OPTIONS: [NotifyKind, string][] = [
 async function endpointId(endpoint: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint)));
   return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 16);
+}
+
+/** One list row whose value opens the phone's own picker (an invisible native select over the row). */
+function PickRow<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  const shown = options.find((o) => o.value === value)?.label ?? value;
+  return (
+    <label className={cx(ROW, ROW_TAP, 'relative justify-between')}>
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="flex min-w-0 shrink items-center gap-1">
+        <span className="truncate text-[17px] text-ink-3">{shown}</span>
+        <ChevronsUpDown size={16} className="shrink-0 text-ink-3/70" aria-hidden="true" />
+      </span>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Settings → Units: how nutrition is entered, metric or imperial, kcal or kJ. Saved on this device. */
+function UnitsCard() {
+  const [prefs, setPrefs] = useUnitPrefs();
+  return (
+    <>
+      <Card className={LIST}>
+        <PickRow
+          label="Nutrition values"
+          value={prefs.basis}
+          onChange={(basis) => setPrefs({ basis })}
+          options={[
+            { value: 'serving', label: 'Per serving' },
+            { value: 'unit', label: 'Per whole pack' },
+            { value: '100g', label: 'Per 100 g' },
+          ]}
+        />
+        <PickRow
+          label="Measurements"
+          value={prefs.system}
+          onChange={(system) => setPrefs({ system })}
+          options={[
+            { value: 'metric', label: 'Metric' },
+            { value: 'imperial', label: 'Imperial' },
+          ]}
+        />
+        <PickRow
+          label="Energy"
+          value={prefs.energy}
+          onChange={(energy) => setPrefs({ energy })}
+          options={[
+            { value: 'kcal', label: 'kcal' },
+            { value: 'kj', label: 'kJ' },
+          ]}
+        />
+      </Card>
+      <p className="mt-1.5 px-4 text-[13px] leading-[18px] text-ink-3">Saved on this device. Each item can still use its own basis</p>
+    </>
+  );
 }
 
 function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {

@@ -5,40 +5,49 @@ import { Card } from '@/features/me/ui/Card';
 import { logSkincare } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { addDays, startOfWeek, weekdayName, type LocalDate } from '@/lib/me/dates';
-import { ACTIVE_NAME, weekRotation, type Active, type SkincareConfig } from '@/lib/me/skincare';
+import { weekRotation, type SkincareConfig } from '@/lib/me/skincare';
+import { STEP_ACTIVE_NAME, customWeekRotation, type Routines, type StepActive } from '@/lib/me/skincareRoutine';
 import type { RoutineState } from './skincareData';
 
-export const SHORT: Record<Active, string> = { vitamin_c: 'Vit C', niacinamide: 'Niac', retinol: 'Retin' };
+export const SHORT: Record<StepActive, string> = { vitamin_c: 'Vit C', niacinamide: 'Niac', retinol: 'Retin', aha_bha: 'Acid' };
 
-/** Per-active colours: vitamin C orange, niacinamide light blue, retinol light red. Tuned for light and dark mode. */
-export const ACTIVE_TONE: Record<Active, { border: string; text: string; fill: string; dot: string }> = {
+/** Per-active colours: vitamin C orange, niacinamide light blue, retinol light red, acids green. Tuned for light and dark mode. */
+export const ACTIVE_TONE: Record<StepActive, { border: string; text: string; fill: string; dot: string }> = {
   vitamin_c: { border: 'border-orange-400', text: 'text-orange-700 dark:text-orange-300', fill: 'bg-orange-400/20 dark:bg-orange-400/25', dot: 'bg-orange-400' },
   niacinamide: { border: 'border-sky-300 dark:border-sky-400', text: 'text-sky-700 dark:text-sky-300', fill: 'bg-sky-300/30 dark:bg-sky-400/25', dot: 'bg-sky-300 dark:bg-sky-400' },
   retinol: { border: 'border-red-300 dark:border-red-400', text: 'text-red-700 dark:text-red-300', fill: 'bg-red-300/30 dark:bg-red-400/25', dot: 'bg-red-300 dark:bg-red-400' },
+  aha_bha: { border: 'border-emerald-400', text: 'text-emerald-700 dark:text-emerald-300', fill: 'bg-emerald-400/20 dark:bg-emerald-400/25', dot: 'bg-emerald-400' },
 };
+/** A routine with no active that day (just the basics). */
+const PLAIN_TONE = { border: 'border-line', text: 'text-ink-2', fill: 'bg-muted', dot: 'bg-line' };
 
 /**
  * This week, Monday to Sunday, with the active for each morning and night.
  * Tapping a routine on today or an earlier day this week marks it done (or undoes it),
  * writing the same completion as "Mark morning done" / "Mark night done".
  */
-export function WeekStrip({ cfg, on, compact, header }: {
+export function WeekStrip({ cfg, on, compact, header, routines, paused = false }: {
   cfg: SkincareConfig;
   on: (period: 'am' | 'pm', date: LocalDate) => RoutineState;
   /** Shorter legend for the Me page. */
   compact?: boolean;
   /** Optional title row shown inside the card. */
   header?: ReactNode;
+  /** The routine in use (custom steps). Without it the suggested rotation is shown. */
+  routines?: Routines;
+  paused?: boolean;
 }) {
   const { ctx, today } = useSettings();
   const monday = startOfWeek(today, 1);
+  const week: { weekday: number; am: StepActive | null; pm: StepActive | null }[] = routines ? customWeekRotation(routines, paused) : weekRotation(cfg, false);
+  const used = (['vitamin_c', 'niacinamide', 'retinol', 'aha_bha'] as StepActive[]).filter(a => routines ? week.some(d => d.am === a || d.pm === a) : a !== 'aha_bha');
 
-  const cell = (period: 'am' | 'pm', active: Active, date: LocalDate, dayLabel: string) => {
+  const cell = (period: 'am' | 'pm', active: StepActive | null, date: LocalDate, dayLabel: string) => {
     const future = date > today;
     const done = !future && on(period, date).done;
-    const tone = ACTIVE_TONE[active];
+    const tone = active ? ACTIVE_TONE[active] : PLAIN_TONE;
     const Icon = done ? Check : period === 'am' ? Sun : Moon;
-    const name = `${dayLabel} ${period === 'am' ? 'morning' : 'night'}, ${ACTIVE_NAME[active]}`;
+    const name = `${dayLabel} ${period === 'am' ? 'morning' : 'night'}, ${active ? STEP_ACTIVE_NAME[active] : 'basics'}`;
     return (
       <button
         type="button"
@@ -54,7 +63,7 @@ export function WeekStrip({ cfg, on, compact, header }: {
         )}
       >
         <Icon size={done ? 14 : 12} strokeWidth={done ? 3 : 2} aria-hidden />
-        <span>{SHORT[active]}</span>
+        <span>{active ? SHORT[active] : 'Basic'}</span>
       </button>
     );
   };
@@ -63,7 +72,7 @@ export function WeekStrip({ cfg, on, compact, header }: {
     <Card className="p-3 space-y-3">
       {header}
       <div className="grid grid-cols-7 gap-1 text-center" role="list" aria-label="This week's rotation">
-        {weekRotation(cfg, false).map((d, i) => {
+        {week.map((d, i) => {
           const date = addDays(monday, i);
           const isToday = date === today;
           const long = weekdayName(d.weekday, true);
@@ -79,10 +88,10 @@ export function WeekStrip({ cfg, on, compact, header }: {
         })}
       </div>
       <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-2">
-        {(['vitamin_c', 'niacinamide', 'retinol'] as Active[]).map(a => (
+        {used.map(a => (
           <li key={a} className="inline-flex items-center gap-1">
             <span className={cn('size-2 rounded-full', ACTIVE_TONE[a].dot)} aria-hidden />
-            {compact ? ACTIVE_NAME[a] : `${SHORT[a]} = ${ACTIVE_NAME[a].toLowerCase()}`}
+            {compact ? STEP_ACTIVE_NAME[a] : `${SHORT[a]} = ${a === 'aha_bha' ? STEP_ACTIVE_NAME[a] : STEP_ACTIVE_NAME[a].charAt(0).toLowerCase() + STEP_ACTIVE_NAME[a].slice(1)}`}
           </li>
         ))}
       </ul>

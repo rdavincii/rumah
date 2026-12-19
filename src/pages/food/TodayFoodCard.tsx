@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight, Flame, Plus, UtensilsCrossed } from 'lucide-react';
 import { Button, Card, ProgressBar } from '@/components/ui';
 import { nutritionOnDay } from '@/lib/food/stats';
+import { useEnergy } from '@/lib/food/energy';
 import { TZ, useFood } from './useFood';
 import { burnedKcalFrom } from '@/lib/me/burned';
 
@@ -14,6 +15,7 @@ export function TodayKcalWidget() {
   const n = useMemo(() => nutritionOnDay(meals, todayKey, TZ), [meals, todayKey]);
   const burned = useMemo(() => burnedKcalFrom(tables, memberId, todayKey), [tables, memberId, todayKey]);
   const goal = targets.kcal + burned;
+  const en = useEnergy();
   const ratio = goal > 0 ? n.kcal / goal : 0;
   const left = goal - n.kcal;
   const over = ratio > 1;
@@ -26,7 +28,7 @@ export function TodayKcalWidget() {
         <ChevronRight size={16} className="ml-auto text-ink-3" aria-hidden />
       </p>
       <div className="relative mx-auto aspect-square h-full max-h-24 min-h-0">
-        <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90" role="img" aria-label={`${n.kcal} of ${goal} kcal eaten today`}>
+        <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90" role="img" aria-label={`${en.s(n.kcal)} of ${en.fmt(goal)} eaten today`}>
           <circle cx="18" cy="18" r={r} fill="none" stroke="currentColor" strokeWidth="3.5" className="text-muted" />
           <circle
             cx="18"
@@ -42,12 +44,12 @@ export function TodayKcalWidget() {
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-          <span className="text-lg font-semibold tabular-nums tracking-tight">{n.kcal}</span>
-          <span className="mt-0.5 text-[11px] text-ink-3 tabular-nums">/ {goal}</span>
+          <span className="text-lg font-semibold tabular-nums tracking-tight">{en.s(n.kcal)}</span>
+          <span className="mt-0.5 text-[11px] text-ink-3 tabular-nums">/ {en.s(goal)}</span>
         </div>
       </div>
       <p className="truncate text-center text-[13px] text-ink-2 tabular-nums">
-        {n.meals === 0 ? 'Nothing logged yet' : left >= 0 ? `${left} kcal left` : `${-left} kcal over`}
+        {n.meals === 0 ? 'Nothing logged yet' : left >= 0 ? `${en.fmt(left)} left` : `${en.fmt(-left)} over`}
       </p>
     </Card>
   );
@@ -60,6 +62,7 @@ export function TodayFoodCard() {
   const burned = useMemo(() => burnedKcalFrom(tables, memberId, todayKey), [tables, memberId, todayKey]);
   const ratio = targets.kcal > 0 ? n.kcal / (targets.kcal + burned) : 0;
   const left = targets.kcal + burned - n.kcal;
+  const en = useEnergy();
   return (
     <Card className="p-4" onClick={() => nav('/food')}>
       <div className="flex items-center gap-3">
@@ -68,11 +71,11 @@ export function TodayFoodCard() {
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-[15px] font-semibold tabular-nums">
-            {n.kcal} <span className="font-normal text-ink-3">/ {targets.kcal} kcal</span>
+            {en.s(n.kcal)} <span className="font-normal text-ink-3">/ {en.fmt(targets.kcal)}</span>
           </p>
           <p className="text-[13px] text-ink-3 tabular-nums">
-            {n.meals === 0 ? 'Nothing logged today' : left >= 0 ? `${left} kcal left today` : `${-left} kcal over today`}
-            {burned > 0 && ` · ${burned} burned`}
+            {n.meals === 0 ? 'Nothing logged today' : left >= 0 ? `${en.fmt(left)} left today` : `${en.fmt(-left)} over today`}
+            {burned > 0 && ` · ${en.s(burned)} burned`}
           </p>
         </div>
         <Button

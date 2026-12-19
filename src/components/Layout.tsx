@@ -304,36 +304,32 @@ export function HomeTabs() {
   );
 }
 
-/** True once `el` has scrolled up under the top nav bar. */
-export function useScrolledPast(ref: React.RefObject<HTMLElement | null>, barRef: React.RefObject<HTMLElement | null>) {
-  const [past, setPast] = useState(false);
+/** True once the page has scrolled at all, so the header bar can turn translucent. */
+export function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     let raf = 0;
     const check = () => {
       raf = 0;
-      const el = ref.current;
-      const bar = barRef.current?.getBoundingClientRect().bottom ?? 56;
-      if (el) setPast(el.getBoundingClientRect().bottom <= bar + 1);
+      setScrolled(window.scrollY > 2);
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(check);
     };
     check();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
     };
-  }, [ref, barRef]);
-  return past;
+  }, []);
+  return scrolled;
 }
 
 /**
- * iOS large-title header. A nav bar row sits on top (back link on the left, buttons on the right);
- * the large title sits below it. Once the large title scrolls away, the bar turns translucent with a
- * hairline and shows the title small and centred, like Health or Reminders.
+ * Page header: one sticky row with the title on the left and the buttons on the right, both centred
+ * on the same line. Subpages put a back chevron before the title. Once the page scrolls, the bar turns
+ * translucent with a hairline.
  *
  * Tab pages pass `main`: their right side is always, in this order,
  * [page extras] [sort] [settings] [profile], so the last three never move between tabs.
@@ -351,43 +347,40 @@ export function PageHeader({
   actions?: ReactNode;
   sort?: ReactNode;
   main?: boolean;
-  /** iOS back button in the bar, e.g. { to: '/me', label: 'Me' }; to: -1 goes back in history. */
+  /** Back chevron before the title, e.g. { to: '/me', label: 'Me' }; to: -1 goes back in history. */
   back?: { to: string | -1; label: string };
 }) {
   const navigate = useNavigate();
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
-  const collapsed = useScrolledPast(titleRef, barRef);
+  const scrolled = useScrolled();
   return (
     // `contents`: the bar's sticky range is the whole page, not just this header.
     <header className="contents">
       <div
-        ref={barRef}
         className={cx(
           'sticky top-0 z-20 -mx-4 -mt-[max(env(safe-area-inset-top),12px)] px-4 pt-[max(env(safe-area-inset-top),12px)] transition-[background-color,box-shadow] duration-200',
-          collapsed && 'ios-bar hairline-b',
+          scrolled && 'ios-bar hairline-b',
         )}
       >
-        <div className="flex h-11 min-w-0 items-center gap-1">
+        <div className="flex min-h-13 min-w-0 items-center gap-1 py-1">
           {back && (
             <button
               type="button"
+              aria-label={`Back to ${back.label}`}
+              title={back.label}
               onClick={() => (back.to === -1 ? navigate(-1) : navigate(back.to))}
-              className="-ml-2 flex h-11 min-w-0 shrink-0 items-center pr-1 text-[17px] text-accent"
+              className="-ml-3 grid size-11 shrink-0 place-items-center text-accent active:opacity-60"
             >
-              <ChevronLeft size={28} strokeWidth={2} className="-mr-0.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{back.label}</span>
+              <ChevronLeft size={28} strokeWidth={2} aria-hidden="true" />
             </button>
           )}
-          <div
-            aria-hidden={!collapsed}
+          <h1
             className={cx(
-              'min-w-0 flex-1 truncate text-center text-[17px] font-semibold transition-opacity duration-200',
-              collapsed ? 'opacity-100' : 'opacity-0',
+              'min-w-0 flex-1 truncate font-semibold',
+              main ? 'text-[28px] leading-[34px] tracking-[0.01em]' : 'text-[22px] leading-7',
             )}
           >
             {title}
-          </div>
+          </h1>
           <div className="-mr-2 flex shrink-0 items-center">
             <SyncIndicator />
             {actions}
@@ -408,11 +401,8 @@ export function PageHeader({
           </div>
         </div>
       </div>
-      <div className="mb-4 min-w-0">
-        <h1 ref={titleRef} className="mt-0.5 break-words text-[34px] font-semibold leading-[41px] tracking-[0.01em]">
-          {title}
-        </h1>
-        {subtitle && <div className="mt-0.5 text-[15px] leading-5 text-ink-3">{subtitle}</div>}
+      <div className={cx('min-w-0', subtitle ? 'mb-4' : 'mb-3')}>
+        {subtitle && <div className="text-[15px] leading-5 text-ink-3">{subtitle}</div>}
       </div>
     </header>
   );

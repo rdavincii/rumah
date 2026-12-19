@@ -67,11 +67,14 @@ Sentence case everywhere. No uppercase tracked labels, italic, emoji or exclamat
 
 ## Structure
 
-**Page header** (`PageHeader` in Layout): a 44px sticky bar on top of a 34px large title.
-When the large title scrolls under the bar, the bar turns into a blurred `ios-bar` with a hairline and
-a centred 17px inline title fades in. Right side, in order: sync, page extras, sort, settings, profile
-(tab pages pass `main`). Subpages pass `back={{ to, label }}` for a tint chevron and label on the left.
-Never repeat the round button's action in the header.
+**Page header** (`PageHeader` in Layout, `MeHeader` wraps it): one sticky row, at least 52px tall.
+The title sits on the same row as the header buttons: title on the left (28px semibold on tab pages,
+22px on subpages, truncates), buttons on the right, both centred vertically. There is no separate
+large-title row. Subpages pass `back={{ to, label }}`: a tint chevron sits before the title, labelled
+"Back to <label>" for screen readers. Right side, in order: sync, page extras, sort, settings, profile
+(tab pages pass `main`). An optional subtitle is 15px `ink-3` under the row. Once the page scrolls,
+the bar turns into a blurred `ios-bar` with a hairline. Detail pages with their own header row (habit,
+item) follow the same order: back, title, actions. Never repeat the round button's action in the header.
 
 **Tab bar**: blurred `ios-bar`, hairline on top, 50px plus safe area, 24px icons, 11px labels.
 The selected tab is tinted. **Round button** (FAB): 56px, tint, one per tab.

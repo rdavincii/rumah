@@ -6,6 +6,7 @@ import { useApp } from '@/app/state';
 import { Button, Input } from '@/components/ui';
 import { itemComponent } from '@/lib/food/inventoryParts';
 import type { FoodRef } from '@/lib/food/model';
+import { useEnergy } from '@/lib/food/energy';
 import { formatRM } from '@/lib/food/money';
 import {
   componentToPart, localPartFor, manualPart, partNutrition, setPartKcal, setPartQty, setPartUnit, unitChoices, type BuilderPart,
@@ -27,14 +28,15 @@ export function MealBuilder({
   const canLog = b.parts.some((p) => p.name.trim());
   const { tables } = useApp();
   const [stock, setStock] = useState(false);
+  const en = useEnergy();
 
   return (
     <section aria-label="Meal breakdown" className="mt-3 min-w-0 rounded-2xl bg-surface px-4 pt-4 pb-3">
       <div className="flex items-baseline gap-3">
         <p className="min-w-0 flex-1 truncate text-[17px] font-semibold">{b.title}</p>
         <p className="shrink-0 whitespace-nowrap tabular-nums">
-          <span className="text-[22px] leading-none font-semibold">{t.kcal ?? '–'}</span>
-          <span className="ml-1 text-[13px] text-ink-3">kcal</span>
+          <span className="text-[22px] leading-none font-semibold">{t.kcal == null ? '–' : en.s(t.kcal)}</span>
+          <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
         </p>
       </div>
       <div className="mt-1 flex items-baseline gap-3">
@@ -89,7 +91,7 @@ export function MealBuilder({
 
       <div className="mt-2 flex gap-2">
         <Button variant="primary" className="flex-1 tabular-nums" onClick={onLog} disabled={!canLog}>
-          Log meal{t.kcal != null ? ` · ${t.kcal} kcal` : ''}
+          Log meal{t.kcal != null ? ` · ${en.fmt(t.kcal)}` : ''}
         </Button>
         <Button variant="soft" onClick={onReview} disabled={!canLog}>
           More

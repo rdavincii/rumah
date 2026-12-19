@@ -11,6 +11,7 @@ import { Input } from '@/components/ui';
 import { SwipeActions } from '@/components/SwipeActions';
 import { toast } from '@/components/toast';
 import { aiEstimator } from '@/lib/food/ai';
+import { useEnergy } from '@/lib/food/energy';
 import { sumComponents } from '@/lib/food/combined';
 import { rememberFood } from '@/lib/food/foods';
 import { inventoryFoods, itemComponent, kcalPerPortion, portionWord } from '@/lib/food/inventoryParts';
@@ -33,6 +34,7 @@ export function ComponentsEditor({
   startOpen?: number;
 }) {
   const { tables } = useApp();
+  const en = useEnergy();
   const [open, setOpen] = useState<number | null>(startOpen ?? null);
   /** The open item was just added: suggest foods as soon as its name is typed. */
   const [fresh, setFresh] = useState(startOpen != null);
@@ -100,8 +102,8 @@ export function ComponentsEditor({
                     </span>
                   </span>
                   <span className="shrink-0 text-right whitespace-nowrap tabular-nums">
-                    <span className={p.kcal == null ? 'text-[15px] text-warn' : 'text-[15px]'}>{p.kcal ?? '–'}</span>
-                    <span className="ml-1 text-[13px] text-ink-3">kcal</span>
+                    <span className={p.kcal == null ? 'text-[15px] text-warn' : 'text-[15px]'}>{p.kcal == null ? '–' : en.s(p.kcal)}</span>
+                    <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
                   </span>
                 </button>
               </SwipeActions>
@@ -144,7 +146,7 @@ export function ComponentsEditor({
         <span className="min-w-0 flex-1 truncate text-right text-ink-3">
           P {t.proteinG ?? '–'} · C {t.carbsG ?? '–'} · F {t.fatG ?? '–'} g
         </span>
-        <span className="shrink-0 text-[15px] font-medium text-ink">{t.kcal ?? '–'} kcal</span>
+        <span className="shrink-0 text-[15px] font-medium text-ink">{t.kcal == null ? '– ' + en.unit : en.fmt(t.kcal)}</span>
       </p>
     </div>
   );
@@ -379,6 +381,7 @@ function PartEditor({
 }
 
 function SuggestionRow({ name, portion, tag, kcal, onPick }: { name: string; portion: string; tag?: string; kcal: number | null; onPick: () => void }) {
+  const en = useEnergy();
   return (
     <li>
       <button type="button" onClick={onPick} className="flex min-h-11 w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left active:opacity-60">
@@ -387,8 +390,8 @@ function SuggestionRow({ name, portion, tag, kcal, onPick }: { name: string; por
           <span className="block truncate text-[13px] text-ink-3">{[portion, tag].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="shrink-0 text-[15px] tabular-nums">
-          {kcal ?? '–'}
-          <span className="ml-1 text-[13px] text-ink-3">kcal</span>
+          {kcal == null ? '–' : en.s(kcal)}
+          <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
         </span>
       </button>
     </li>

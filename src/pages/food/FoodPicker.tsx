@@ -8,6 +8,7 @@ import { aiEstimator } from '@/lib/food/ai';
 import { FOODS, rememberFood, suggestFoods } from '@/lib/food/foods';
 import { inventoryFoods, kcalPerPortion, portionWord } from '@/lib/food/inventoryParts';
 import type { FoodRef } from '@/lib/food/model';
+import { useEnergy } from '@/lib/food/energy';
 import { searchWebFoods } from '@/lib/food/webFood';
 import type { Item } from '@/lib/types';
 import { InventoryPicker } from './InventoryPicker';
@@ -133,6 +134,7 @@ export function FoodPicker({
 
 function StockRowBtn({ item, kcal, onClick }: { item: Item; kcal: number | null; onClick: () => void }) {
   const sub = [item.brand?.trim(), `per ${portionWord(item)}`, `${stockLabel(item)} left`].filter(Boolean).join(' \u00b7 ');
+  const en = useEnergy();
   return (
     <li className="min-w-0">
       <button type="button" onClick={onClick} className="flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left active:opacity-60">
@@ -141,13 +143,14 @@ function StockRowBtn({ item, kcal, onClick }: { item: Item; kcal: number | null;
           <p className="truncate text-[13px] text-ink-3 tabular-nums">{sub}</p>
         </div>
         <Badge tone="accent">In stock</Badge>
-        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold tabular-nums">{kcal ?? '\u2013'} kcal</span>
+        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold tabular-nums">{kcal == null ? `\u2013 ${en.unit}` : en.fmt(kcal)}</span>
       </button>
     </li>
   );
 }
 
 function FoodRowBtn({ f, mine, onClick }: { f: FoodRef; mine?: boolean; onClick: () => void }) {
+  const en = useEnergy();
   return (
     <li>
       <button type="button" onClick={onClick} className="flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left active:opacity-60">
@@ -158,7 +161,7 @@ function FoodRowBtn({ f, mine, onClick }: { f: FoodRef; mine?: boolean; onClick:
           </p>
         </div>
         {f.ingredients?.length ? <Badge tone="accent">Recipe</Badge> : mine ? <Badge>Mine</Badge> : f.source === 'ai' ? <Badge tone="warn">AI guess</Badge> : f.source === 'web' ? <Badge>Online</Badge> : null}
-        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold tabular-nums">{f.kcal} kcal</span>
+        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold tabular-nums">{en.fmt(f.kcal)}</span>
       </button>
     </li>
   );

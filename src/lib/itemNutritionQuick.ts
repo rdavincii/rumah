@@ -119,6 +119,8 @@ export function offPackNutrition(p: OffPack, confidence: SuggestConfidence = 'hi
     protein_g: (num(p.nutriments?.['proteins_100g']) ?? 0) * k,
     carbs_g: (num(p.nutriments?.['carbohydrates_100g']) ?? 0) * k,
     fat_g: (num(p.nutriments?.['fat_100g']) ?? 0) * k,
+    pack_g: grams,
+    serving_g: num(p.serving_quantity) ?? undefined,
     basis: `${name || 'Product'} ${p.quantity?.trim() || `${grams} g`}, Open Food Facts label`,
     confidence,
   });
@@ -174,6 +176,8 @@ export function localNutritionGuess(
     protein_g: f.proteinG * k,
     carbs_g: f.carbsG * k,
     fat_g: f.fatG * k,
+    pack_g: pack ?? (sg ? sg * k : undefined),
+    serving_g: sg ?? undefined,
     basis: `${f.name}, ${what}, from the app's food list`,
     confidence: hit.score >= 0.95 ? 'medium' : 'low',
   });

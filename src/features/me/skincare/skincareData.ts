@@ -4,6 +4,7 @@ import { useSettings } from '@/lib/me/data';
 import { addDays, type LocalDate } from '@/lib/me/dates';
 import { IRRITATED_NOTE, pausedNow, suggestions } from '@/lib/me/skincare';
 import { skincarePrefs } from '@/lib/me/actions';
+import { defaultRoutines } from '@/lib/me/skincareRoutine';
 
 export interface RoutineState { done: boolean; irritated: boolean }
 
@@ -23,6 +24,10 @@ export function useSkincare() {
     const pmDone28 = mine.filter(c => c.habit_id === prefs.pmHabit && c.local_date >= from && c.local_date <= today).length;
     return {
       cfg: prefs, configured: prefs.configured,
+      /** The routine in use: the person's own steps, or the suggested one built from skin type. */
+      routines: prefs.routines ?? defaultRoutines(prefs),
+      /** True once the person has edited their steps. */
+      custom: !!prefs.routines,
       am: state(prefs.amHabit, today), pm: state(prefs.pmHabit, today),
       /** Morning or night routine state on any date (the week strip marks past days too). */
       on: (period: 'am' | 'pm', date: LocalDate) => state(period === 'am' ? prefs.amHabit : prefs.pmHabit, date),

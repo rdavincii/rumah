@@ -7,7 +7,7 @@ import { adjustItem, deleteItemOps } from '@/lib/actions';
 import { useInventoryCategories } from '@/lib/categoryOrder';
 import { isoDate } from '@/lib/dates';
 import { eatLogPref, isFoodItem, setEatLogPref } from '@/lib/food/stockMeals';
-import { macrosLine, macrosPerPortion } from '@/lib/itemNutrition';
+import { basisFactor, basisNeeds, fromBasis, initialBasis, macrosLine, macrosPerPortion, macrosToBasis, rescaleForSizes, type NutritionBasis } from '@/lib/itemNutrition';
 import { suggestItemNutrition, type SuggestResult } from '@/lib/itemNutritionAi';
 import { isCancelled } from '@/lib/api';
 import { newId, round } from '@/lib/ops';
@@ -17,6 +17,7 @@ import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
 import { formatPrice, formatPriceInput } from '@/lib/price';
 import { selectOnFocusProps } from '@/lib/decimal';
 import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
+import { basisLabel, basisShort, energyLabel, formatEnergy, gramsTo, isLiquid, kcalTo, sizeUnit, toGrams, toKcal, useUnitPrefs } from '@/lib/units';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
 import { Button, Sheet, cx, friendlyDate, openNativePicker } from './ui';
 import { useKnownStores } from './BuySheet';
@@ -70,6 +71,19 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const [protein, setProtein] = useState<number | undefined>(numOrUndef(base.unitProteinG));
   const [carbs, setCarbs] = useState<number | undefined>(numOrUndef(base.unitCarbsG));
   const [fat, setFat] = useState<number | undefined>(numOrUndef(base.unitFatG));
+  // The numbers can be typed per serving, per whole unit or per 100 g; they're kept (and saved) per whole
+  // unit, so switching basis only changes what's shown. Pack and serving sizes are grams (or ml).
+  const [unitPrefs] = useUnitPrefs();
+  const [packG, setPackG] = useState<number | undefined>(numOrUndef(base.packG));
+  const [servingG, setServingG] = useState<number | undefined>(numOrUndef(base.servingG));
+  const [basis, setBasis] = useState<NutritionBasis>(() =>
+    initialBasis(
+      base.nutritionBasis,
+      unitPrefs.basis,
+      { packG: numOrUndef(base.packG), servingG: numOrUndef(base.servingG), portions: base.usesPerUnit },
+      base.unitKcal !== undefined && String(base.unitKcal) !== '',
+    ),
+  );
   const [eatLog, setEatLog] = useState(() => eatLogPref({ id: existing?.id ?? '', category: base.category ?? 'pantry' }));
   const [eatLogTouched, setEatLogTouched] = useState(false);
   // AI suggestion for the four fields: shown muted for review, never written over what the user typed.
@@ -155,6 +169,29 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
     unitFatG: fat ?? hint?.fatG,
   });
   const macrosEmpty = kcal === undefined && protein === undefined && carbs === undefined && fat === undefined;
+  const liquid = isLiquid(unit, name);
+  const energy = unitPrefs.energy;
+  // Sizes used for the basis; during a review the suggestion's sizes stand in for empty ones.
+  const sizes = { packG: packG ?? hint?.packG, servingG: servingG ?? hint?.servingG, portions: portions || undefined };
+  const factor = basisFactor(basis, sizes);
+  const needs = basisNeeds(basis, sizes);
+  const shownMacros = factor ? macrosToBasis({ kcal, proteinG: protein, carbsG: carbs, fatG: fat }, factor) : {};
+  const shownHint = factor && hint ? macrosToBasis(hint, factor) : undefined;
+  const energyShown = (k?: number) => (k === undefined ? undefined : kcalTo(k, energy));
+  /** Change a pack or serving size, keeping the numbers on screen (label values) as they are. */
+  const resize = (next: { packG?: number; servingG?: number }) => {
+    const after = { ...sizes, ...next };
+    const m = rescaleForSizes({ kcal, proteinG: protein, carbsG: carbs, fatG: fat }, factor, basisFactor(basis, after));
+    if ('packG' in next) setPackG(next.packG);
+    if ('servingG' in next) setServingG(next.servingG);
+    setKcal(m.kcal);
+    setProtein(m.proteinG);
+    setCarbs(m.carbsG);
+    setFat(m.fatG);
+  };
+  const sizeWord = sizeUnit(unitPrefs.system, liquid);
+  const sizeShown = (g?: number) => (g === undefined ? undefined : gramsTo(g, unitPrefs.system, liquid));
+  const sizeTyped = (v?: number) => (v === undefined ? undefined : toGrams(v, unitPrefs.system, liquid));
 
   const runSuggest = async () => {
     const cfg = remoteConfig();
@@ -175,6 +212,8 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           unit: unit.trim(),
           portions: portions || undefined,
           portionName: portions ? pName(2) : undefined,
+          packG,
+          servingG,
           barcode,
         },
         {
@@ -210,12 +249,15 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
     setProtein((v) => v ?? hint.proteinG);
     setCarbs((v) => v ?? hint.carbsG);
     setFat((v) => v ?? hint.fatG);
+    setPackG((v) => v ?? hint.packG);
+    setServingG((v) => v ?? hint.servingG);
     setSuggest({ status: 'idle' });
   };
-  /** Editing any field during review accepts the rest first. */
-  const editMacro = (set: (n: number | undefined) => void) => (n: number | undefined) => {
+  /** Editing any field during review accepts the rest first. Typed numbers are per basis (and kJ if chosen). */
+  const editMacro = (set: (n: number | undefined) => void, isEnergy = false) => (n: number | undefined) => {
     acceptSuggestion();
-    set(n);
+    if (!factor) return;
+    set(fromBasis(n === undefined ? undefined : isEnergy ? toKcal(n, energy) : n, factor));
   };
   // The first time Nutrition opens with nothing filled in, ask straight away.
   useEffect(() => {
@@ -253,10 +295,14 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       routineDays: duration && routine ? days.map((d) => WEEKDAYS[d]).join(',') : '',
       usesPerUnit: portions || '',
       portionName: portions ? singular(portionName) : '',
-      unitKcal: kcal ?? '',
-      unitProteinG: protein ?? '',
-      unitCarbsG: carbs ?? '',
-      unitFatG: fat ?? '',
+      unitKcal: tenth(kcal),
+      unitProteinG: tenth(protein),
+      unitCarbsG: tenth(carbs),
+      unitFatG: tenth(fat),
+      // Basis and sizes only matter once there's something to show.
+      nutritionBasis: macrosEmpty && packG === undefined && servingG === undefined ? '' : basis,
+      packG: tenth(packG),
+      servingG: tenth(servingG),
     };
     const ops: Op[] = [];
     const ctx = { memberId: me?.id };
@@ -337,7 +383,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         : suggest.status === 'review'
           ? 'Suggested, check it'
           : perPortion?.kcal !== undefined
-            ? `${perPortion.kcal} kcal per ${portions ? pName(1) : unitWord}`
+            ? `${formatEnergy(perPortion.kcal, energy)} per ${portions ? pName(1) : unitWord}`
             : 'Not set',
     buying: [price !== undefined ? formatPrice(price) : '', store].filter(Boolean).join(' · ') || 'Not set',
     more: [barcode ? 'Barcode' : '', notes ? 'Note' : ''].filter(Boolean).join(' · ') || 'Barcode, notes',
@@ -548,7 +594,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           <Section title="Nutrition" summary={summaries.nutrition} open={!!open.nutrition} onToggle={() => toggle('nutrition')}>
             <SuggestRow
               state={suggest}
-              unitWord={unitWord}
+              per={basisLabel(basis, unitWord, liquid)}
               canSuggest={kcal === undefined || protein === undefined || carbs === undefined || fat === undefined}
               onSuggest={runSuggest}
               onCancel={cancelSuggest}
@@ -558,13 +604,58 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
                 requestAnimationFrame(() => document.getElementById('ifs-kcal')?.focus());
               }}
             />
-            <NumTile id="ifs-kcal" label="Calories" value={kcal} suggested={hint?.kcal} onChange={editMacro(setKcal)} suffix="kcal" placeholder="0" />
-            <NumTile label="Protein" value={protein} suggested={hint?.proteinG} onChange={editMacro(setProtein)} suffix="g" placeholder="0" />
-            <NumTile label="Carbs" value={carbs} suggested={hint?.carbsG} onChange={editMacro(setCarbs)} suffix="g" placeholder="0" />
-            <NumTile label="Fat" value={fat} suggested={hint?.fatG} onChange={editMacro(setFat)} suffix="g" placeholder="0" />
+            <div className="col-span-2 bg-muted px-4 py-2">
+              <Seg
+                label="Values are per"
+                value={basis}
+                onChange={setBasis}
+                options={(['serving', 'unit', '100g'] as const).map((b) => ({ value: b, label: basisShort(b, unitWord, liquid) }))}
+              />
+            </div>
+            {basis !== 'unit' && (
+              <>
+                <NumTile
+                  label={`1 ${unitWord}`}
+                  value={sizeShown(packG)}
+                  suggested={sizeShown(hint?.packG)}
+                  onChange={(v) => resize({ packG: sizeTyped(v) })}
+                  suffix={sizeWord}
+                  placeholder="0"
+                />
+                <NumTile
+                  label="1 serving"
+                  value={sizeShown(servingG)}
+                  suggested={sizeShown(hint?.servingG)}
+                  onChange={(v) => resize({ servingG: sizeTyped(v) })}
+                  suffix={sizeWord}
+                  placeholder="0"
+                />
+              </>
+            )}
+            {factor ? (
+              <>
+                <NumTile
+                  id="ifs-kcal"
+                  label={energy === 'kj' ? 'Energy' : 'Calories'}
+                  value={energyShown(shownMacros.kcal)}
+                  suggested={energyShown(shownHint?.kcal)}
+                  onChange={editMacro(setKcal, true)}
+                  suffix={energyLabel(energy)}
+                  placeholder="0"
+                />
+                <NumTile label="Protein" value={shownMacros.proteinG} suggested={shownHint?.proteinG} onChange={editMacro(setProtein)} suffix="g" placeholder="0" />
+                <NumTile label="Carbs" value={shownMacros.carbsG} suggested={shownHint?.carbsG} onChange={editMacro(setCarbs)} suffix="g" placeholder="0" />
+                <NumTile label="Fat" value={shownMacros.fatG} suggested={shownHint?.fatG} onChange={editMacro(setFat)} suffix="g" placeholder="0" />
+              </>
+            ) : (
+              <Hint>
+                Add {needs.pack && needs.serving ? 'the pack and serving sizes' : needs.pack ? `the size of 1 ${unitWord}` : 'the serving size'} to enter values{' '}
+                {basisLabel(basis, unitWord, liquid).toLowerCase()}
+              </Hint>
+            )}
             {portions > 0 && perPortion && (
               <Hint>
-                Per {pName(1)}: {macrosLine(perPortion)}
+                Per {pName(1)}: {macrosLine(perPortion, energy)}
               </Hint>
             )}
             <label className="col-span-2 flex h-11 items-center justify-between gap-3 bg-muted px-4">
@@ -607,6 +698,9 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
     </Sheet>
   );
 }
+
+/** Saved to 0.1, or '' to clear the cell. */
+const tenth = (v: number | undefined) => (v === undefined ? '' : Math.round(v * 10) / 10);
 
 function numOrUndef(v: unknown): number | undefined {
   if (v === '' || v == null) return undefined;
@@ -958,7 +1052,7 @@ function sourceNote(r: SuggestResult): string {
 /** AI suggestion strip at the top of Nutrition: action, progress, review or a quiet error. */
 function SuggestRow({
   state,
-  unitWord,
+  per,
   canSuggest,
   onSuggest,
   onCancel,
@@ -966,14 +1060,13 @@ function SuggestRow({
   onEdit,
 }: {
   state: SuggestState;
-  unitWord: string;
+  per: string;
   canSuggest: boolean;
   onSuggest: () => void;
   onCancel: () => void;
   onAccept: () => void;
   onEdit: () => void;
 }) {
-  const per = `Per whole ${unitWord}`;
   if (state.status === 'loading') {
     const { quick } = state;
     if (quick) {

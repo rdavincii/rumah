@@ -3,7 +3,7 @@ import { logSkincare } from '@/lib/me/actions';
 import { Link } from 'react-router-dom';
 import { Card } from '@/features/me/ui/Card';
 import { cn } from '@/features/me/ui/cn';
-import { ACTIVE_NAME, nightActive, vitaminCWeekdays, type Active } from '@/lib/me/skincare';
+import { mainActive, STEP_ACTIVE_NAME, type StepActive } from '@/lib/me/skincareRoutine';
 import { ACTIVE_TONE, SHORT } from '@/features/me/skincare/WeekStrip';
 import { CompactRow, CompactRows } from './CompactRow';
 import { useSettings } from '@/lib/me/data';
@@ -31,19 +31,19 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
       </Card></Link>
     );
   }
-  const night = nightActive(weekdayOf(today), s.cfg, s.paused);
+  const night = mainActive(s.routines.pm, weekdayOf(today), s.paused);
   if (compact) {
     const isNight = minutesNow >= 15 * 60;
     const wd = weekdayOf(today);
-    const day = vitaminCWeekdays(s.cfg).includes(wd) ? 'vitamin_c' as const : 'niacinamide' as const;
-    const note = (a: Active) => <span className={cn('shrink-0 text-xs', ACTIVE_TONE[a].text)}>{SHORT[a]}</span>;
+    const day = mainActive(s.routines.am, wd, s.paused);
+    const note = (a: StepActive | null) => a ? <span className={cn('shrink-0 text-xs', ACTIVE_TONE[a].text)}>{SHORT[a]}</span> : undefined;
     const row = (period: 'am' | 'pm', done: boolean, highlight: boolean) => {
       const label = period === 'am' ? 'Day' : 'Night';
       const a = period === 'am' ? day : night;
       return (
         <CompactRow
           period={period} label={label} done={done} highlight={highlight} note={note(a)}
-          ariaLabel={`${label} routine, ${ACTIVE_NAME[a]}, ${done ? 'done. Tap to undo' : 'tap to mark done'}`}
+          ariaLabel={`${label} routine${a ? `, ${STEP_ACTIVE_NAME[a]}` : ''}, ${done ? 'done. Tap to undo' : 'tap to mark done'}`}
           onClick={() => logSkincare(ctx, period, today, done ? 'none' : 'done')}
         />
       );
@@ -70,7 +70,7 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
     <Link to="/me/skincare" className="press block"><Card className="p-4 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold flex items-center gap-2"><Sparkles size={16} className="text-accent" aria-hidden /> Skincare</p>
-        <p className="text-xs text-ink-2">Tonight: {night === 'retinol' ? ACTIVE_NAME.retinol : `${ACTIVE_NAME.niacinamide} (recovery)`}</p>
+        <p className="text-xs text-ink-2">Tonight: {night === 'retinol' ? STEP_ACTIVE_NAME.retinol : night === 'niacinamide' ? `${STEP_ACTIVE_NAME.niacinamide} (recovery)` : night ? STEP_ACTIVE_NAME[night] : 'basics'}</p>
       </div>
       <div className="flex gap-2">{pill(s.am.done, Sun, 'Day')}{pill(s.pm.done, Moon, 'Night')}</div>
       {items.length > 0 && (() => {

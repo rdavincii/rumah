@@ -6,6 +6,8 @@ import { commitWithUndo } from '@/components/toast';
 import { Badge, Button, Card, Empty, Field, IconButton, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
 import { PageHeader } from '@/components/Layout';
 import type { FoodRef } from '@/lib/food/model';
+import { useEnergy } from '@/lib/food/energy';
+import { KJ_PER_KCAL } from '@/lib/units';
 import { saveFoodOps } from '@/lib/food/ops';
 import { itemAsFood } from '@/lib/food/stockSuggest';
 import { recipeToFood, sumRecipe, type RecipeLine } from '@/lib/food/recipe';
@@ -23,6 +25,7 @@ type Editing = { kind: 'food'; row?: FoodRow } | { kind: 'recipe'; row?: FoodRow
 export function FoodLibrary() {
   const nav = useNavigate();
   const { foodRows, myFoods, memberId } = useFood();
+  const en = useEnergy();
   const [tab, setTab] = useState<Tab>('foods');
   const [editing, setEditing] = useState<Editing>(null);
   const [eating, setEating] = useState<Item | null>(null);
@@ -84,7 +87,7 @@ export function FoodLibrary() {
                     </p>
                   </div>
                   {!f.memberId && <Badge>Shared</Badge>}
-                  <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{f.kcal} kcal</span>
+                  <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{en.fmt(f.kcal)}</span>
                 </button>
               </li>
             ))}
@@ -124,6 +127,7 @@ function FoodEditor({ row, memberId, foodRows, onClose }: { row?: FoodRow; membe
   const [name, setName] = useState(row?.name ?? '');
   const [serving, setServing] = useState(row?.serving ?? '1 serving');
   const [kcal, setKcal] = useState<number | undefined>(row?.kcal);
+  const en = useEnergy();
   const [p, setP] = useState<number | undefined>(row?.proteinG);
   const [c, setC] = useState<number | undefined>(row?.carbsG);
   const [f, setF] = useState<number | undefined>(row?.fatG);
@@ -170,7 +174,7 @@ function FoodEditor({ row, memberId, foodRows, onClose }: { row?: FoodRow; membe
         <Input name="serving" autoComplete="off" value={serving} onChange={(e) => setServing(e.target.value)} placeholder="1 plate…" />
       </Field>
       <div className="grid grid-cols-4 gap-2">
-        <Field label="kcal"><NumberInput value={kcal} onChange={setKcal} min={0} /></Field>
+        <Field label={en.unit}><NumberInput value={kcal == null ? undefined : en.n(kcal)} onChange={(v) => setKcal(v == null ? undefined : en.kj ? v / KJ_PER_KCAL : v)} min={0} /></Field>
         <Field label="Protein g"><NumberInput value={p} onChange={setP} min={0} /></Field>
         <Field label="Carbs g"><NumberInput value={c} onChange={setC} min={0} /></Field>
         <Field label="Fat g"><NumberInput value={f} onChange={setF} min={0} /></Field>
@@ -188,6 +192,7 @@ function FoodEditor({ row, memberId, foodRows, onClose }: { row?: FoodRow; membe
 
 function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: FoodRow; memberId: string; foodRows: FoodRow[]; myFoods: FoodRef[]; onClose: () => void }) {
   const [name, setName] = useState(row?.name ?? '');
+  const en = useEnergy();
   const [servings, setServings] = useState<number | undefined>(Number(row?.note?.match(/makes (\d+(?:\.\d+)?) serving/)?.[1]) || 1);
   // Stored lines hold totals; rebuild a per-serving food so the amount stays editable.
   const [lines, setLines] = useState<RecipeLine[]>(
@@ -236,7 +241,7 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
           <li key={i} className="flex items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-medium">{l.food.name}</p>
-              <p className="text-[13px] text-ink-3 tabular-nums">{Math.round(l.food.kcal * l.qty)} kcal</p>
+              <p className="text-[13px] text-ink-3 tabular-nums">{en.fmt(l.food.kcal * l.qty)}</p>
             </div>
             <div className="w-20">
               <NumberInput aria-label={`Amount of ${l.food.name}`} className="tabular-nums" value={l.qty} min={0} step={0.5} onChange={(q) => setLines((all) => all.map((x, j) => (j === i ? { ...x, qty: q ?? 0 } : x)))} />
@@ -270,7 +275,7 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
       )}
       {lines.length > 0 && (
         <div className="rounded-xl bg-muted p-3 text-[15px]">
-          <p className="font-semibold">Per serving: {total.kcal} kcal</p>
+          <p className="font-semibold">Per serving: {en.fmt(total.kcal)}</p>
           <p className="text-ink-2">
             Protein {total.proteinG}g · Carbs {total.carbsG}g · Fat {total.fatG}g
           </p>

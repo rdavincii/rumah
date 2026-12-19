@@ -6,6 +6,7 @@
 import type { MemberEngine as SyncEngine } from './engine';
 import { uuid, stableId } from './uuid';
 import { IRRITATED_NOTE, parseSkincare } from './skincare';
+import { parseRoutines, type Routines } from './skincareRoutine';
 import { countUsageOn, skincareUsageOps } from './skincareUsage';
 import {
   addDays, addMonths, endOfWeek, startOfWeek, weekdayOf, type LocalDate, type Weekday,
@@ -605,8 +606,16 @@ export function refreshAchievements(ctx: Ctx): void {
 // ===========================================================================
 export const skincarePrefs = (ctx: Pick<Ctx, 'engine' | 'userId'>) => {
   const raw = ctx.engine.get('profiles', ctx.userId)?.onboarding?.skincare;
-  return { ...parseSkincare(raw), amHabit: raw?.am_habit ?? null, pmHabit: raw?.pm_habit ?? null, countUsage: countUsageOn(raw) };
+  return { ...parseSkincare(raw), amHabit: raw?.am_habit ?? null, pmHabit: raw?.pm_habit ?? null, countUsage: countUsageOn(raw), routines: parseRoutines(raw?.routines) };
 };
+
+/** Save the person's own morning and night steps (null goes back to the suggested routine). */
+export function setSkincareRoutines(ctx: Ctx, routines: Routines | null): void {
+  const p = ctx.engine.get('profiles', ctx.userId);
+  if (!p) return;
+  const { routines: _old, ...rest } = p.onboarding.skincare ?? {};
+  ctx.engine.upsert('profiles', ctx.userId, { onboarding: { ...p.onboarding, skincare: routines ? { ...rest, routines: { am: routines.am, pm: routines.pm } } : rest } });
+}
 
 export function setSkincare(ctx: Ctx, patch: NonNullable<OnboardingState['skincare']>): void {
   const p = ctx.engine.get('profiles', ctx.userId);

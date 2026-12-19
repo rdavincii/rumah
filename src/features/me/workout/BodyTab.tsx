@@ -83,7 +83,7 @@ export function BodyTab({ data, place, onOpen }: { data: WorkoutData; place: Pla
       <Segmented label="Map shows" value={mode} onChange={setMode} options={[{ value: 'volume', label: 'Weekly volume' }, { value: 'recovery', label: 'Recovery' }]} />
       <BodyMap reports={analysis.muscles} mode={mode} selected={selected} onSelect={setSelected} />
       <p className="text-xs text-ink-2 text-center -mt-2">
-        {mode === 'volume' ? 'Darker means more sets in the last 7 days. Amber is below the usual range.' : 'Green is ready to train. Amber is still recovering.'} Tap a muscle for details.
+        {mode === 'volume' ? 'Darker means more sets in the last 7 days. Amber is below the usual range. Grey is not trained yet.' : 'Coloured is ready to train. Amber is still recovering. Grey is not trained yet.'} Tap a muscle for details.
       </p>
 
       {selected && <MuscleDetail key={selected} id={selected} data={data} place={place} onOpen={onOpen} />}

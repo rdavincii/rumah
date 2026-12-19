@@ -1,18 +1,21 @@
 import { useState } from 'react';
-import { Check, Moon, Sun } from 'lucide-react';
+import { Check, Moon, Pencil, Sun } from 'lucide-react';
 import { Button } from '@/features/me/ui/Button';
 import { Card, Section } from '@/features/me/ui/Card';
 import { Chip, Segmented } from '@/features/me/ui/Field';
 import { cn } from '@/features/me/ui/cn';
 import { weekdayOf } from '@/lib/me/dates';
 import { toast } from '@/lib/me/toast';
-import { ensureSkincareHabits, logSkincare, setSkincare } from '@/lib/me/actions';
+import { ensureSkincareHabits, logSkincare, setSkincare, setSkincareRoutines } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
-import { EXPERIENCES, SKINS, nextExperience, retinolNights, routine, nightActive, type Experience, type Skin } from '@/lib/me/skincare';
+import { EXPERIENCES, SKINS, nextExperience, retinolNights, type Experience, type Skin } from '@/lib/me/skincare';
+import { mainActive, stepsOn, type Routines } from '@/lib/me/skincareRoutine';
 import { useSkincare } from './skincareData';
 import { MyProducts } from './MyProducts';
 import { MeHeader } from '@/features/me/ui/MeHeader';
 import { WeekStrip } from './WeekStrip';
+import { RoutineEditor, stepSummary } from './RoutineEditor';
+import { AskAiReview, RoutineTips } from './RoutineCheck';
 
 
 const GUIDE: { name: string; when: string; how: string; pairing: string }[] = [
@@ -49,7 +52,15 @@ export default function SkincarePage() {
   const s = useSkincare();
   const [period, setPeriod] = useState<'am' | 'pm'>(minutesNow < 15 * 60 ? 'am' : 'pm');
   const [editing, setEditing] = useState(false);
+  const [editRoutine, setEditRoutine] = useState(false);
   const weekday = weekdayOf(today);
+
+  /** Save the steps, with Undo back to what was there before. */
+  const saveRoutines = (next: Routines, message = 'Routine saved') => {
+    const before = s.custom ? s.routines : null;
+    setSkincareRoutines(ctx, next);
+    toast(message, { kind: 'success', action: { label: 'Undo', run: () => setSkincareRoutines(ctx, before) } });
+  };
 
   const save = (skin: Skin, experience: Experience) => {
     // Changing retinol frequency restarts the four-week clock used for step-up advice.
@@ -71,31 +82,47 @@ export default function SkincarePage() {
   }
 
   const state = period === 'am' ? s.am : s.pm;
-  const steps = routine(period, weekday, s.cfg, s.paused);
-  const night = nightActive(weekday, s.cfg, s.paused);
-  const heading = period === 'am' ? 'Morning routine' : night === 'retinol' ? 'Night routine: retinol night' : s.paused ? 'Night routine: recovery (retinol paused)' : 'Night routine: recovery night';
+  const steps = stepsOn(s.routines[period], weekday, s.paused);
+  const night = mainActive(s.routines.pm, weekday, s.paused);
+  const heading = period === 'am' ? 'Morning routine' : night === 'retinol' ? 'Night routine: retinol night' : s.paused ? 'Night routine: recovery (retinol paused)' : night === 'aha_bha' ? 'Night routine: exfoliating night' : 'Night routine: recovery night';
   const step = nextExperience(s.cfg);
+  const general = s.suggestions.filter(x => x.level !== 'info' || x.id === 'wait');
+  const moreTips = s.suggestions.filter(x => !general.includes(x));
 
   return (
     <div className="space-y-5">
       <MeHeader title="Skincare" subtitle={`${retinolNights(s.cfg)} retinol nights a week, vitamin C ${s.cfg.skin === 'sensitive' ? 'every other morning' : 'every morning'}.`} />
 
       <Section title="Your week">
-        <WeekStrip cfg={s.cfg} on={s.on} />
+        <WeekStrip cfg={s.cfg} on={s.on} routines={s.routines} paused={s.paused} />
       </Section>
 
       <Segmented label="Routine" value={period} onChange={setPeriod} options={[{ value: 'am', label: <span className="inline-flex items-center gap-1.5"><Sun size={16} aria-hidden /> Day</span> }, { value: 'pm', label: <span className="inline-flex items-center gap-1.5"><Moon size={16} aria-hidden /> Night</span> }]} />
 
       <Card className="p-4 space-y-4">
-        <h2 className="tracking-tight text-lg font-semibold">{heading}</h2>
-        <ol className="space-y-2.5">
-          {steps.map((st, i) => (
-            <li key={st.key} className="flex gap-3">
-              <span className="size-7 shrink-0 rounded-full bg-muted grid place-items-center text-sm font-semibold" aria-hidden>{i + 1}</span>
-              <div className="min-w-0"><p className="font-medium text-sm">{st.title}</p><p className="text-xs text-ink-2">{st.detail}</p></div>
-            </li>
-          ))}
-        </ol>
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 tracking-tight text-lg font-semibold">{heading}</h2>
+          <Button size="sm" variant="soft" icon={<Pencil size={16} aria-hidden />} onClick={() => setEditRoutine(true)}>Edit</Button>
+        </div>
+        {steps.length === 0 ? (
+          <p className="text-sm text-ink-2">No steps for today. Tap Edit to add your own.</p>
+        ) : (
+          <ol className="space-y-2.5">
+            {steps.map((st, i) => {
+              const sub = stepSummary(st);
+              return (
+                <li key={st.id} className="flex gap-3">
+                  <span className="size-7 shrink-0 rounded-full bg-muted grid place-items-center text-sm font-semibold" aria-hidden>{i + 1}</span>
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm">{st.title}</p>
+                    {sub && <p className="text-xs text-accent">{sub}</p>}
+                    {st.note && <p className="text-xs text-ink-2">{st.note}</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button icon={<Check size={18} />} variant={state.done ? 'secondary' : 'primary'} onClick={() => logSkincare(ctx, period, today, state.done ? 'none' : 'done')}>
             {state.done ? 'Done. Tap to undo' : `Mark ${period === 'am' ? 'morning' : 'night'} done`}
@@ -104,17 +131,32 @@ export default function SkincarePage() {
         </div>
       </Card>
 
+      <RoutineEditor
+        open={editRoutine} onClose={() => setEditRoutine(false)} routines={s.routines} cfg={s.cfg} initialPeriod={period}
+        onSave={r => { saveRoutines(r); setEditRoutine(false); }}
+      />
+
       <MyProducts period={period} weekday={weekday} />
 
       <Section title="Suggestions">
+        <div className="space-y-2">
+        <RoutineTips routines={s.routines} cfg={s.cfg} onApply={(next, tip) => saveRoutines(next, `${tip.apply?.label ?? 'Change'} done`)} />
         <ul className="space-y-2">
-          {s.suggestions.map(x => (
+          {general.map(x => (
             <li key={x.id} className={cn('rounded-xl px-3 py-2.5 text-sm space-y-2', x.level === 'warn' ? 'bg-warn-soft text-warn' : x.level === 'good' ? 'bg-accent-soft text-accent' : 'bg-muted text-ink')}>
               <p>{x.text}</p>
               {x.action === 'step_up' && step && <Button size="sm" onClick={() => save(s.cfg.skin, step)}>Go up to {retinolNights({ ...s.cfg, experience: step })} nights</Button>}
             </li>
           ))}
         </ul>
+        <AskAiReview routines={s.routines} cfg={s.cfg} />
+        {moreTips.length > 0 && (
+          <details className="group rounded-xl bg-muted px-3 text-sm">
+            <summary className="press flex min-h-11 cursor-pointer list-none items-center font-medium">More tips<span className="ml-auto text-xs text-ink-2">{moreTips.length}</span></summary>
+            <ul className="divide-y divide-line pb-1">{moreTips.map(x => <li key={x.id} className="py-2.5">{x.text}</li>)}</ul>
+          </details>
+        )}
+        </div>
       </Section>
 
       <Section title="The three actives">

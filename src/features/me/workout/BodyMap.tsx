@@ -1,24 +1,26 @@
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { cn } from '@/features/me/ui/cn';
 import type { MuscleReport } from '@/lib/me/workout/analysis';
 import type { MuscleId } from '@/lib/me/workout/catalog';
-import { BACK, BODY, FRONT, HEAD } from './bodyShapes';
+import { BACK_VIEW, FRONT_VIEW, type BodyView } from './bodyShapes';
 
 export type MapMode = 'volume' | 'recovery';
 
+/** Neutral body grey, readable on the card in light and dark. */
+const BODY = 'color-mix(in srgb, var(--c-ink-muted) 30%, var(--c-surface))';
+const mix = (token: string, pct: number) => `color-mix(in srgb, var(${token}) ${pct}%, ${BODY})`;
+
 /** Colour is only a hint: every muscle also has a text label and status in the list under the map. */
 export function muscleFill(r: MuscleReport | undefined, mode: MapMode): string {
-  if (!r) return 'var(--c-surface)';
+  if (!r) return BODY;
   if (mode === 'recovery') {
-    if (r.daysSince === null) return 'var(--c-surface)';
-    return r.readyInDays > 0
-      ? 'color-mix(in srgb, var(--c-warn) 65%, var(--c-surface))'
-      : 'color-mix(in srgb, var(--c-accent) 60%, var(--c-surface))';
+    if (r.daysSince === null) return BODY;
+    return r.readyInDays > 0 ? mix('--c-warn', 75) : mix('--c-accent', 55);
   }
   switch (r.status) {
-    case 'none': return 'var(--c-surface)';
-    case 'low': return 'color-mix(in srgb, var(--c-warn) 40%, var(--c-surface))';
-    case 'good': return 'color-mix(in srgb, var(--c-accent) 65%, var(--c-surface))';
+    case 'none': return BODY;
+    case 'low': return mix('--c-warn', 60);
+    case 'good': return mix('--c-accent', 65);
     case 'high': return 'var(--c-accent)';
   }
 }
@@ -28,36 +30,22 @@ export const describeMuscle = (r: MuscleReport, mode: MapMode) =>
     ? `${r.label}: ${r.daysSince === null ? 'not trained yet' : r.readyInDays > 0 ? `recovering, ready in ${r.readyInDays} day${r.readyInDays === 1 ? '' : 's'}` : 'ready'}`
     : `${r.label}: ${r.weekSets} sets this week, ${r.status === 'none' ? 'none yet' : r.status}`;
 
-/** Draws a shape and its mirror image, so only the left half of the body is written out. */
-function Pair({ children }: { children: ReactNode }) {
-  return <><g>{children}</g><g transform="matrix(-1 0 0 1 200 0)">{children}</g></>;
-}
-
 /** A tappable muscle: one focusable button for the whole muscle (both sides). */
 function Region({ id, report, mode, selected, onSelect, fill, children }: {
   id: MuscleId; report: MuscleReport | undefined; mode: MapMode; selected: boolean; onSelect?: (id: MuscleId) => void; fill: string; children: ReactNode;
 }) {
-  const style = { fill, stroke: selected ? 'var(--c-ink)' : 'var(--c-line-strong)', strokeWidth: selected ? 2.2 : 0.8, strokeLinejoin: 'round' as const };
+  // Presentation attributes (not inline style) so the focus-visible class below can override the stroke.
+  const paint = { fill, stroke: selected ? 'var(--c-ink)' : 'none', strokeWidth: selected ? 1.1 : 0, strokeLinejoin: 'round' as const };
   // Without onSelect (the small single-muscle figures) the muscle is just a picture, not a button.
-  if (!onSelect) return <g style={style} aria-hidden="true">{children}</g>;
+  if (!onSelect) return <g {...paint} aria-hidden="true">{children}</g>;
   return (
     <g
+      {...paint}
       role="button" tabIndex={0} aria-pressed={selected} aria-label={report ? describeMuscle(report, mode) : id}
-      className="cursor-pointer outline-none focus-visible:[&>*]:stroke-[2.5]"
-      style={style}
+      className="cursor-pointer outline-none focus-visible:[stroke:var(--c-accent)] focus-visible:[stroke-width:1.6]"
       onClick={() => onSelect(id)}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(id); } }}
     >{children}</g>
-  );
-}
-
-/** Neutral body outline shared by both views. */
-function Silhouette() {
-  return (
-    <g style={{ fill: 'var(--c-line)', stroke: 'var(--c-line-strong)', strokeWidth: 0.8, strokeLinejoin: 'round' }} aria-hidden="true">
-      <ellipse {...HEAD} />
-      <Pair><path d={BODY} /></Pair>
-    </g>
   );
 }
 
@@ -69,22 +57,29 @@ interface Props {
   className?: string;
 }
 
+// Both boxes have the same 1:2 shape so the figures sit at the same height side by side.
+const SIDES: readonly { name: 'Front' | 'Back'; view: BodyView; viewBox: string }[] = [
+  { name: 'Front', view: FRONT_VIEW, viewBox: '0 0 100 200' },
+  { name: 'Back', view: BACK_VIEW, viewBox: '-5.5 0 111 222' },
+];
+
 export function BodyMap({ reports, mode, selected, onSelect, only, className }: Props) {
   const by = new Map(reports.map(r => [r.id, r]));
-  const R = (id: MuscleId, children: ReactNode) => (
-    <Region id={id} report={by.get(id)} mode={mode} selected={selected === id} onSelect={onSelect}
-      fill={only ? (only.includes(id) ? 'var(--c-accent)' : 'var(--c-surface)') : muscleFill(by.get(id), mode)}>{children}</Region>
-  );
+  const fillFor = (id: MuscleId) => (only ? (only.includes(id) ? 'var(--c-accent)' : BODY) : muscleFill(by.get(id), mode));
 
   return (
-    <div className={cn('grid grid-cols-2 gap-2 sm:gap-6 mx-auto', className ?? 'max-w-md')}>
-      {(['Front', 'Back'] as const).map(side => (
-        <figure key={side} className="m-0">
-          <svg viewBox="0 0 200 410" className="w-full h-auto" role="group" aria-label={`${side} view of the body`}>
-            <Silhouette />
-            {(side === 'Front' ? FRONT : BACK).map(m => <Fragment key={m.id}>{R(m.id, <Pair><path d={m.d} />{m.detail && <path d={m.detail} fill="none" strokeWidth={0.6} opacity={0.55} />}</Pair>)}</Fragment>)}
+    <div className={cn('grid grid-cols-2 gap-3 sm:gap-6 mx-auto', className ?? 'max-w-md')}>
+      {SIDES.map(({ name, view, viewBox }) => (
+        <figure key={name} className="m-0">
+          <svg viewBox={viewBox} className="w-full h-auto" role="group" aria-label={`${name} view of the body`}>
+            <g fill={BODY} aria-hidden="true">{view.base.map((p, i) => <polygon key={i} points={p} />)}</g>
+            {view.muscles.map(m => (
+              <Region key={m.id} id={m.id} report={by.get(m.id)} mode={mode} selected={selected === m.id} onSelect={onSelect} fill={fillFor(m.id)}>
+                {m.polys.map((p, i) => <polygon key={i} points={p} />)}
+              </Region>
+            ))}
           </svg>
-          <figcaption className={cn('text-center text-xs font-medium text-ink-2 -mt-1')}>{side}</figcaption>
+          <figcaption className="text-center text-xs font-medium text-ink-2 mt-1">{name}</figcaption>
         </figure>
       ))}
     </div>

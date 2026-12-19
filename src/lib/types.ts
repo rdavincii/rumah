@@ -97,6 +97,12 @@ export interface Item {
   unitProteinG?: number;
   unitCarbsG?: number;
   unitFatG?: number;
+  /** What the nutrition was entered per (the values above stay per whole unit). */
+  nutritionBasis?: 'serving' | 'unit' | '100g' | '';
+  /** Net weight / volume of one unit, g or ml (for per 100 g). */
+  packG?: number;
+  /** Label serving size, g or ml (for per serving). */
+  servingG?: number;
 }
 
 export type UsageMode = 'count' | 'duration';
@@ -275,7 +281,7 @@ export const SHEET_NAMES: Record<TableName, string> = {
 
 /** Fields that must be numbers / booleans after reading from the Sheet. */
 export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
-  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG'],
+  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'packG', 'servingG'],
   events: ['qty'],
   purchases: ['qty', 'unitPrice', 'total'],
   receipts: ['total', 'itemCount'],
