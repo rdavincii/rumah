@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { SortableGrid } from '@/components/SortableGrid';
 import { cn } from '@/features/me/ui/cn';
 import { growth, speciesFor, type Species } from '@/lib/me/garden';
 import { useSettings } from '@/lib/me/data';
@@ -35,20 +36,49 @@ export function Flower({ stage, species, glow }: { stage: number; species: Speci
   );
 }
 
-function days(h: Habit, data: HabitData, today: string): number {
+/** Days a habit was done up to today (what the flower grows from). */
+export function doneDays(h: Habit, data: HabitData, today: string): number {
   let n = 0;
   for (const [d, c] of data.mapFor(h.id)) if (c.status === 'done' && d <= today) n++;
   return n;
 }
 
-/** Every active habit as a flower. Each flower grows with the days that habit was done. */
-export function Garden({ data, compact }: { data: HabitData; compact?: boolean }) {
+/**
+ * Every active habit as a flower. Each flower grows with the days that habit was done.
+ * Pass `habits` to show them in another order, and `sorting` + `onReorder` to drag them around.
+ */
+export function Garden({ data, compact, habits, sorting, onReorder }: {
+  data: HabitData; compact?: boolean; habits?: readonly Habit[]; sorting?: boolean; onReorder?: (ids: string[]) => void;
+}) {
   const { today } = useSettings();
-  if (data.active.length === 0) return null;
+  const list = habits ?? data.active;
+  if (list.length === 0) return null;
+  if (sorting && onReorder) {
+    return (
+      <SortableGrid
+        className="grid grid-cols-3 gap-3 sm:grid-cols-4"
+        itemClassName="rounded-2xl"
+        items={list}
+        getId={h => h.id}
+        getLabel={h => h.name}
+        onReorder={onReorder}
+        renderItem={(h, { dragging }) => {
+          const g = growth(doneDays(h, data, today));
+          return (
+            <div className={cn('rounded-2xl bg-muted px-1 pb-2 pt-1 text-center', dragging && 'bg-surface')}>
+              <div className="mx-auto w-16"><Flower stage={g.stage} species={speciesFor(h.id)} /></div>
+              <p className="truncate text-xs font-medium">{h.name}</p>
+              <p className="truncate text-[11px] text-ink-2">{g.name}</p>
+            </div>
+          );
+        }}
+      />
+    );
+  }
   return (
     <ul className={cn(compact ? 'flex gap-3 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1' : 'grid grid-cols-3 sm:grid-cols-4 gap-3')} aria-label="Your habit garden">
-      {data.active.map(h => {
-        const g = growth(days(h, data, today));
+      {list.map(h => {
+        const g = growth(doneDays(h, data, today));
         const sp = speciesFor(h.id);
         const doneToday = data.mapFor(h.id).get(today)?.status === 'done';
         return (

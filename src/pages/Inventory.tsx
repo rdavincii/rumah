@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Moon, Package, Plus, Search, Sun } from 'lucide-react';
+import { Moon, Package, Search, Sun } from 'lucide-react';
 import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
-import { useSheets } from '@/app/sheets';
 import { HomeTabs, PageHeader } from '@/components/Layout';
 import { ItemRow, ItemThumb } from '@/components/ItemCard';
 import { ItemDetailsList, ItemGrid, ItemSmallGrid } from '@/components/ItemViews';
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
-import { Avatar, Card, Chip, Empty, IconButton, Input, Segmented } from '@/components/ui';
+import { Avatar, Card, Chip, Empty, Input, Segmented } from '@/components/ui';
 import { categoryInfo } from '@/lib/categories';
 import { useInventoryCategories } from '@/lib/categoryOrder';
 import { applyOrder, useListOrder } from '@/lib/order';
@@ -27,7 +26,6 @@ export function InventoryPage() {
   const locations = useLocationsMap();
   const members = useMembersMap();
   const { tables } = useApp();
-  const { openItemForm } = useSheets();
   const [params, setParams] = useSearchParams();
   const filter: Filter = params.get('filter') ?? 'all';
   const [query, setQuery] = useState('');
@@ -105,11 +103,6 @@ export function InventoryPage() {
         title="Inventory"
         subtitle={`${forecasts.length} item${forecasts.length === 1 ? '' : 's'} tracked`}
         main
-        actions={
-          <IconButton label="Add item" onClick={() => openItemForm()}>
-            <Plus size={22} />
-          </IconButton>
-        }
         sort={<SortToggle icon on={sorting} onChange={setSorting} disabled={forecasts.length < 2 && !sorting} />}
       />
       <HomeTabs />

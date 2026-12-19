@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   builderToDraft, builderTotals, localBreakdown, localPartFor, mealTitle, mergeWithLocal, parseAiBreakdown, parseQty,
   partFromFood, partNutrition, setPartKcal, setPartQty, setPartUnit, splitPrice, splitSegments, type BuilderPart,
+  componentToPart, editComponent, manualPart, unitChoices,
 } from '@/lib/food/mealBuilder';
 import { FOODS } from '@/lib/food/foods';
 import { draftsToOps } from '@/lib/food/ops';
@@ -196,5 +197,39 @@ describe('saving', () => {
     ]);
     const ops = draftsToOps([d], { memberId: 'm1', source: 'text' });
     expect(ops.map((o) => (o.t === 'upsert' ? o.table : o.t))).toEqual(['expenses', 'meals']);
+  });
+});
+
+describe('editing saved meal parts', () => {
+  const nasi = { name: 'Nasi', kcal: 208, proteinG: 4.4, carbsG: 45, fatG: 0.4, qty: 2, unit: 'senduk' };
+
+  it('calories and macros rescale with the amount', () => {
+    const c = editComponent(nasi, (p) => setPartQty(p, 3));
+    expect(c).toMatchObject({ name: 'Nasi', qty: 3, unit: 'senduk', kcal: 312, carbsG: 67.5 });
+  });
+
+  it('converts units for known foods and keeps the calories', () => {
+    const c = editComponent(nasi, (p) => setPartUnit(p, 'g'));
+    expect(c).toMatchObject({ qty: 160, unit: 'g', kcal: 208 });
+  });
+
+  it('typed calories become the base for later amount changes', () => {
+    const typed = { ...nasi, kcal: 300 };
+    expect(editComponent(typed, (p) => setPartQty(p, 1)).kcal).toBe(150);
+  });
+
+  it('parts without a portion start as 1 serving', () => {
+    const p = componentToPart({ name: 'Mystery', kcal: 400, proteinG: null, carbsG: null, fatG: null });
+    expect(p).toMatchObject({ qty: 1, unit: 'serving' });
+    expect(partNutrition(setPartQty(p, 0.5)).kcal).toBe(200);
+  });
+
+  it('unknown parts can be relabelled to an everyday unit without changing calories', () => {
+    const p = setPartKcal(manualPart('Kuih', 2, 'serving'), 240);
+    expect(unitChoices(p)).toContain('piece');
+    const q = setPartUnit(p, 'piece');
+    expect(q.unit).toBe('piece');
+    expect(partNutrition(q).kcal).toBe(240);
+    expect(partNutrition(setPartQty(q, 3)).kcal).toBe(360);
   });
 });

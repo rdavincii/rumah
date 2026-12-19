@@ -1,11 +1,13 @@
 // Edit the foods inside a combined meal: rename, fix calories, swap for a known food,
 // add or remove. Totals are recalculated from the parts.
 import { useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { componentFromFood, setComponentKcal, sumComponents } from '@/lib/food/combined';
+import { componentToPart, partNutrition, setPartQty, setPartUnit, unitChoices, type BuilderPart } from '@/lib/food/mealBuilder';
 import type { FoodRef, MealComponent } from '@/lib/food/model';
 import { FoodPicker } from './FoodPicker';
+import { KcalInput, QtyInput, UnitSelect, portionText } from './PortionFields';
 
 export function ComponentsEditor({
   parts, onChange, myFoods,
@@ -15,6 +17,7 @@ export function ComponentsEditor({
   myFoods: FoodRef[];
 }) {
   const [picking, setPicking] = useState<number | null>(null);
+  const [portion, setPortion] = useState<number | null>(null);
   const t = sumComponents(parts);
   const set = (i: number, c: MealComponent) => onChange(parts.map((p, j) => (j === i ? c : p)));
 
@@ -24,7 +27,7 @@ export function ComponentsEditor({
       <ul className="space-y-2">
         {parts.map((p, i) => (
           <li key={i}>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <Input
                 aria-label={`Food ${i + 1}`}
                 value={p.name}
@@ -33,7 +36,11 @@ export function ComponentsEditor({
                 className="min-w-0 flex-1"
                 onChange={(e) => set(i, { ...p, name: e.target.value })}
               />
-              <KcalBox value={p.kcal} onChange={(k) => set(i, setComponentKcal(p, k))} />
+              <KcalInput
+                label={`Calories of ${p.name || `food ${i + 1}`}`}
+                value={p.kcal}
+                onChange={(k) => set(i, setComponentKcal(p, k))}
+              />
               <button
                 type="button"
                 aria-label={`Find ${p.name || 'food'}`}
@@ -47,6 +54,7 @@ export function ComponentsEditor({
                 aria-label={`Remove ${p.name || 'food'}`}
                 onClick={() => {
                   setPicking(null);
+                  setPortion(null);
                   onChange(parts.filter((_, j) => j !== i));
                 }}
                 className="flex h-11 w-9 shrink-0 items-center justify-center rounded-xl text-ink-3 active:bg-muted"
@@ -54,7 +62,19 @@ export function ComponentsEditor({
                 <X size={17} />
               </button>
             </div>
-            {p.qty != null && p.unit && <p className="mt-0.5 pl-1 text-xs text-ink-3 tabular-nums">{Math.round(p.qty * 100) / 100} {p.unit}</p>}
+            {portion === i ? (
+              <PortionRow part={p} index={i} myFoods={myFoods} onChange={(c) => set(i, c)} onDone={() => setPortion(null)} />
+            ) : (
+              <button
+                type="button"
+                aria-label={`Edit portion of ${p.name || `food ${i + 1}`}`}
+                onClick={() => setPortion(i)}
+                className="mt-1 flex h-8 items-center gap-1 rounded-lg px-1 text-[13px] text-ink-3 tabular-nums transition-colors active:bg-muted"
+              >
+                {portionText(p.qty, p.unit) || 'Set portion'}
+                <ChevronDown size={14} strokeWidth={1.5} aria-hidden />
+              </button>
+            )}
             {picking === i && (
               <div className="mt-2 rounded-xl bg-muted/50 p-2">
                 <FoodPicker
@@ -91,31 +111,51 @@ export function ComponentsEditor({
   );
 }
 
-function KcalBox({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
-  const [text, setText] = useState(value == null ? '' : String(value));
-  const [last, setLast] = useState(value);
-  if (value !== last) {
-    setLast(value);
-    if ((text.trim() === '' ? null : Math.round(Number(text))) !== value) setText(value == null ? '' : String(value));
+/** Inline amount + unit editor for one part; calories rescale with the amount. */
+function PortionRow({
+  part, index, myFoods, onChange, onDone,
+}: {
+  part: MealComponent;
+  index: number;
+  myFoods: FoodRef[];
+  onChange: (c: MealComponent) => void;
+  onDone: () => void;
+}) {
+  // Keep exact per-unit values while editing so repeated changes don't drift from rounding.
+  const [bp, setBp] = useState(() => componentToPart(part, myFoods));
+  const [seen, setSeen] = useState(part);
+  if (part !== seen) {
+    setSeen(part);
+    // Calories or name changed elsewhere (typed kcal, picked food): restart from the part.
+    if (part.kcal !== partNutrition(bp).kcal || part.name !== bp.name || part.qty !== bp.qty || part.unit !== bp.unit) setBp(componentToPart(part, myFoods));
   }
+  const apply = (fn: (x: BuilderPart) => BuilderPart) => {
+    const next = fn(bp);
+    setBp(next);
+    onChange({ ...part, ...partNutrition(next), qty: next.qty, unit: next.unit });
+  };
+  const label = part.name || `food ${index + 1}`;
   return (
-    <div className="relative w-22 shrink-0">
-      <Input
-        aria-label="Calories"
-        inputMode="numeric"
-        value={text}
-        placeholder="?"
-        autoComplete="off"
-        className="pr-9 text-right tabular-nums"
-        onChange={(e) => {
-          setText(e.target.value);
-          const v = e.target.value.trim();
-          const n = Number(v);
-          if (v === '') onChange(null);
-          else if (Number.isFinite(n) && n >= 0 && n <= 5000) onChange(Math.round(n));
-        }}
+    <div className="mt-2 flex items-center gap-2">
+      <QtyInput
+        label={`Amount of ${label}`}
+        value={bp.qty}
+        max={bp.unit === 'g' ? 5000 : 50}
+        onChange={(q) => apply((x) => setPartQty(x, q))}
       />
-      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-ink-3">kcal</span>
+      <UnitSelect
+        label={`Unit of ${label}`}
+        value={bp.unit}
+        choices={unitChoices(bp)}
+        onChange={(u) => apply((x) => setPartUnit(x, u))}
+      />
+      <button
+        type="button"
+        onClick={onDone}
+        className="ml-auto h-11 rounded-xl px-3 text-[15px] font-medium text-accent transition-colors active:bg-muted"
+      >
+        Done
+      </button>
     </div>
   );
 }

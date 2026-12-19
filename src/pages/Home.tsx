@@ -17,7 +17,7 @@ import { toggleHidden } from '@/lib/order';
 import { choreStatus, sortChores } from '@/lib/chores';
 import { monthKey, monthLabel } from '@/lib/dates';
 import { rm } from '@/lib/format';
-import { TodayMeSummary, TodaySkincare, TodayWater, TodayWorkout, QuickAddAll } from '@/features/me/today';
+import { TodayCheckin, TodayMeSummary, TodaySkincare, TodayWater, TodayWorkout, QuickAddAll } from '@/features/me/today';
 import { TodayFoodCard, TodayKcalWidget } from '@/pages/food/TodayFoodCard';
 
 export function HomePage() {
@@ -74,12 +74,17 @@ export function HomePage() {
     quickadd: <QuickAddAll />,
     me: <TodayMeSummary />,
     food: <TodayFoodCard />,
-    skincare: <TodaySkincare />,
+    skincare: (
+      <div className="grid grid-cols-2 gap-3">
+        <TodaySkincare compact />
+        <TodayCheckin compact journal />
+      </div>
+    ),
     workout: <TodayWorkout />,
     water: (
       <div className="grid grid-cols-2 gap-3">
-        <TodayWater compact />
         <TodayKcalWidget />
+        <TodayWater compact />
       </div>
     ),
     low:

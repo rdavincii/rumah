@@ -54,10 +54,16 @@ export function normUnit(u: string | undefined | null): string | null {
   return UNIT_WORDS[u.trim().toLowerCase().replace(/\.$/, '')] ?? null;
 }
 
+/** Everyday units offered when a part has no known conversions (picking one just relabels it). */
+export const COMMON_UNITS = ['serving', 'piece', 'senduk', 'cup', 'bowl', 'plate', 'glass', 'slice', 'tbsp', 'tsp', 'g'];
+
+/** One unit only and nothing to convert to: the unit is just a label. */
+const labelOnly = (p: BuilderPart) => Object.keys(p.units).length <= 1;
+
 /** Units to offer for a part: its own ones, current first. */
 export function unitChoices(p: BuilderPart): string[] {
-  const keys = Object.keys(p.units);
-  return keys.includes(p.unit) ? [p.unit, ...keys.filter((k) => k !== p.unit)] : [p.unit, ...keys];
+  const keys = labelOnly(p) ? [p.unit, ...COMMON_UNITS] : Object.keys(p.units);
+  return [p.unit, ...keys.filter((k) => k !== p.unit)].filter((k, i, a) => a.indexOf(k) === i);
 }
 
 // ---------------------------------------------------------------------------
@@ -94,7 +100,10 @@ export function setPartQty(p: BuilderPart, qty: number): BuilderPart {
 
 /** Switch unit keeping the same amount of food (2 senduk -> 160 g when 1 senduk = 80 g). */
 export function setPartUnit(p: BuilderPart, unit: string): BuilderPart {
-  if (unit === p.unit || !(unit in p.units)) return p;
+  if (unit === p.unit) return p;
+  // No conversion known: relabel and keep the calories (1 serving -> 1 bowl).
+  if (!(unit in p.units) && labelOnly(p) && COMMON_UNITS.includes(unit)) return { ...p, unit, units: { [unit]: p.units[p.unit] ?? 1 } };
+  if (!(unit in p.units)) return p;
   const from = p.units[p.unit] ?? 1;
   const to = p.units[unit] ?? 1;
   return { ...p, unit, qty: niceQty((p.qty * from) / to, unit) };
@@ -444,6 +453,26 @@ export function localBreakdown(title: string, customFoods: FoodRef[] = []): Buil
 export function localPartFor(name: string, customFoods: FoodRef[] = []): BuilderPart | null {
   const parts = segmentParts(name, customFoods);
   return parts.length === 1 && parts[0]!.per.kcal != null ? parts[0]! : null;
+}
+
+/**
+ * A saved meal part as an editable portion. Calories per unit come from the part itself, so
+ * changing the amount rescales them; units convert when the name is a known food.
+ */
+export function componentToPart(c: MealComponent, customFoods: FoodRef[] = []): BuilderPart {
+  const qty = c.qty != null && c.qty > 0 ? c.qty : 1;
+  const unit = c.unit || 'serving';
+  const hit = c.name.trim() ? localPartFor(c.name, customFoods) : null;
+  const units = hit && unit in hit.units ? hit.units : { [unit]: 1 };
+  const amt = qty * (units[unit] ?? 1);
+  const d = (v: number | null) => (v == null ? null : v / amt);
+  return { id: newId(), name: c.name, qty, unit, units, per: { kcal: d(c.kcal), proteinG: d(c.proteinG), carbsG: d(c.carbsG), fatG: d(c.fatG) }, source: 'manual' };
+}
+
+/** Apply a portion edit (setPartQty, setPartUnit, setPartKcal) to a saved meal part. */
+export function editComponent(c: MealComponent, fn: (p: BuilderPart) => BuilderPart, customFoods: FoodRef[] = []): MealComponent {
+  const p = fn(componentToPart(c, customFoods));
+  return { ...c, ...partNutrition(p), qty: p.qty, unit: p.unit };
 }
 
 /** Remove prices ("rm5", "2.50") from the text; returns the total in sen and the clean title. */

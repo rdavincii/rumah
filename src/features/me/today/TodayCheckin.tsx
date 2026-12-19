@@ -9,7 +9,7 @@ import { useTodayStats } from './useTodayStats';
  * Morning check-in and evening reflection status for today. Only timestamps are read,
  * so it works while the journal is locked; the buttons open the private journal.
  */
-export function TodayCheckin({ compact }: { compact?: boolean } = {}) {
+export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Label it as the journal ("Journal", Morning / Night) for Today. */ journal?: boolean } = {}) {
   const { minutesNow } = useSettings();
   const { checkin } = useTodayStats();
   const morning = !!checkin?.morning_completed_at;
@@ -45,7 +45,7 @@ export function TodayCheckin({ compact }: { compact?: boolean } = {}) {
           )}
         >
           <IconC size={16} aria-hidden className={done ? undefined : 'text-ink-2'} />
-          <span className="flex-1">{mode === 'morning' ? 'Morning' : 'Evening'}</span>
+          <span className="flex-1">{mode === 'morning' ? 'Morning' : journal ? 'Night' : 'Evening'}</span>
           {done
             ? <Check size={16} strokeWidth={3} aria-hidden />
             : <span className="size-4 rounded-full border-2 border-ink-2/40" aria-hidden />}
@@ -56,7 +56,7 @@ export function TodayCheckin({ compact }: { compact?: boolean } = {}) {
     return (
       <Card className="p-3 flex flex-col justify-between gap-2 aspect-square">
         <p className="font-semibold flex items-center gap-1.5 text-[15px]">
-          <NotebookPen size={16} className="text-accent" aria-hidden /> Check-in
+          <NotebookPen size={16} className="text-accent" aria-hidden /> {journal ? 'Journal' : 'Check-in'}
           <span className="sr-only">{morning && evening ? ', all done today' : ''}</span>
         </p>
         <div className="flex flex-col gap-2">
