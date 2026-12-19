@@ -2,7 +2,7 @@
 // on their FoodProfiles row (id = member id), which already syncs with the Sheet.
 import { useCallback, useMemo } from 'react';
 import { commit, useApp } from '@/app/state';
-import { normalizePrefs, type MoneyPrefs } from '@/lib/moneyForm';
+import { extraPayments, normalizePrefs, uniqueNames, type MoneyPrefs } from '@/lib/moneyForm';
 
 export function useMoneyPrefs(memberId: string): [MoneyPrefs, (next: MoneyPrefs) => void] {
   const { tables } = useApp();
@@ -16,6 +16,21 @@ export function useMoneyPrefs(memberId: string): [MoneyPrefs, (next: MoneyPrefs)
     [memberId],
   );
   return [prefs, save];
+}
+
+/** Saved + recently used custom payment chips (beyond Cash / QR / Card / Bank), keeping `current` and the default. */
+export function usePaymentExtras(prefs: MoneyPrefs, current: string): string[] {
+  const { tables } = useApp();
+  return useMemo(() => {
+    const recent = [...tables.expenses]
+      .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+      .map((e) => e.paymentMethod)
+      .concat((tables.incomes ?? []).map((i) => i.paymentMethod))
+      .concat((tables.bills ?? []).map((b) => b.paymentMethod));
+    const extras = extraPayments(prefs, uniqueNames(recent).slice(0, 6), current);
+    const def = prefs.defaultPayment?.trim();
+    return def ? extraPayments({ ...prefs, payments: [...(prefs.payments ?? []), def] }, extras, current) : extras;
+  }, [tables.expenses, tables.incomes, tables.bills, prefs, current]);
 }
 
 /** Accounts used before on expenses, purchases and income (newest first). */

@@ -176,6 +176,9 @@ export interface MoneyPrefs {
   /** Payment / account names the member removed (hidden even if past entries use them). */
   hiddenPayments?: string[];
   hiddenAccounts?: string[];
+  /** Preselected on new entries and the food "Paid with" field ('' = none). */
+  defaultPayment?: string;
+  defaultAccount?: string;
 }
 
 export type EntryKind = 'expense' | 'income';
@@ -216,6 +219,8 @@ export function normalizePrefs(v: unknown): MoneyPrefs {
     accounts: strList(o.accounts),
     hiddenPayments: strList(o.hiddenPayments),
     hiddenAccounts: strList(o.hiddenAccounts),
+    defaultPayment: typeof o.defaultPayment === 'string' ? o.defaultPayment.trim() : '',
+    defaultAccount: typeof o.defaultAccount === 'string' ? o.defaultAccount.trim() : '',
   };
 }
 
@@ -332,6 +337,17 @@ export function accountOptions(prefs: MoneyPrefs, used: (string | undefined)[], 
 
 export type NameListKind = 'payments' | 'accounts';
 const hiddenNameKey = (k: NameListKind) => (k === 'payments' ? 'hiddenPayments' : 'hiddenAccounts') as 'hiddenPayments' | 'hiddenAccounts';
+const defaultKey = (k: NameListKind) => (k === 'payments' ? 'defaultPayment' : 'defaultAccount') as 'defaultPayment' | 'defaultAccount';
+
+/** Sets the default payment method and account ('' clears one). */
+export function setDefaultPayment(prefs: MoneyPrefs, payment: string, account: string): MoneyPrefs {
+  return { ...prefs, defaultPayment: payment.trim(), defaultAccount: account.trim() };
+}
+
+/** "QR · Maybank", "QR", "Maybank" or '' for the default payment. */
+export function defaultPaymentLabel(prefs: MoneyPrefs): string {
+  return [prefs.defaultPayment, prefs.defaultAccount].filter((x) => x && x.trim()).join(' · ');
+}
 
 /** Saves a payment / account name (and un-hides it if it was removed before). */
 export function saveName(prefs: MoneyPrefs, kind: NameListKind, name: string): MoneyPrefs {
@@ -345,7 +361,13 @@ export function removeName(prefs: MoneyPrefs, kind: NameListKind, name: string):
   const n = name.trim();
   if (!n) return prefs;
   const hidden = (prefs[hiddenNameKey(kind)] ?? []).filter((h) => lc(h) !== lc(n));
-  return { ...prefs, [kind]: (prefs[kind] ?? []).filter((x) => lc(x) !== lc(n)), [hiddenNameKey(kind)]: [...hidden, n] };
+  const def = defaultKey(kind);
+  return {
+    ...prefs,
+    [kind]: (prefs[kind] ?? []).filter((x) => lc(x) !== lc(n)),
+    [hiddenNameKey(kind)]: [...hidden, n],
+    ...(lc(prefs[def] ?? '') === lc(n) ? { [def]: '' } : {}),
+  };
 }
 
 /** Renames a payment / account chip in place (past entries keep the old name). */
@@ -359,5 +381,6 @@ export function renameName(prefs: MoneyPrefs, kind: NameListKind, from: string, 
   const next = at >= 0 ? rest.map((x) => (lc(x) === lc(f) ? n : x)) : [...rest, n];
   let hidden = (prefs[hiddenNameKey(kind)] ?? []).filter((h) => lc(h) !== lc(n));
   if (lc(f) !== lc(n)) hidden = [...hidden.filter((h) => lc(h) !== lc(f)), f];
-  return { ...prefs, [kind]: next, [hiddenNameKey(kind)]: hidden };
+  const def = defaultKey(kind);
+  return { ...prefs, [kind]: next, [hiddenNameKey(kind)]: hidden, ...(lc(prefs[def] ?? '') === lc(f) ? { [def]: n } : {}) };
 }

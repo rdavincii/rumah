@@ -28,6 +28,8 @@ export interface BuilderPart {
   per: PerUnit;
   source: 'local' | 'ai' | 'manual';
   foodKey?: string;
+  /** Picked from inventory: the stock item (qty counts its portions). */
+  itemId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -79,7 +81,7 @@ export function partNutrition(p: BuilderPart): PerUnit {
 }
 
 export function partToComponent(p: BuilderPart): MealComponent {
-  return { name: p.name.trim() || 'Food', ...partNutrition(p), qty: p.qty, unit: p.unit };
+  return { name: p.name.trim() || 'Food', ...partNutrition(p), qty: p.qty, unit: p.unit, ...(p.itemId ? { itemId: p.itemId } : {}) };
 }
 
 export function builderTotals(parts: BuilderPart[]): PerUnit {

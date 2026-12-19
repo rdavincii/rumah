@@ -360,3 +360,13 @@ input[type='number'] {
     scroll-behavior: auto !important;
   }
 }
+
+/* Number fields app-wide: grey tile, no tint ring or border on focus (the selected value is
+   the focus cue). Matches text inputs with the decimal or numeric keypad; the money keypad
+   field (inputmode="none") is left alone. */
+input[inputmode='decimal']:focus,
+input[inputmode='numeric']:focus {
+  box-shadow: none !important;
+  border-color: transparent !important;
+  outline: none !important;
+}

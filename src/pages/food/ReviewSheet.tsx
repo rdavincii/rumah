@@ -5,11 +5,13 @@ import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, cx } from '@/components/ui';
 import { StoreInput } from '@/components/BuySheet';
-import { PaymentMethodInput } from '@/components/PaymentInput';
+import { PaidWithField } from './PaidWithField';
+import { PhotoButton } from './PhotoSourceSheet';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
 import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
 import { parseToSen, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
+import { decimalInputProps } from '@/lib/decimal';
 import { foodsToRemember } from '@/lib/food/myFoods';
 import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
 import { fromFormFields, hourOf, toFormFields } from '@/lib/food/time';
@@ -17,6 +19,7 @@ import type { FoodRow, InputSource, SpendScope } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
 import { attachPhotoTo } from '@/lib/photos';
 import { withComponents } from '@/lib/food/combined';
+import { draftsStockOps } from '@/lib/food/inventoryParts';
 import { blankItem, mealAsItem } from '@/lib/food/items';
 import { ComponentsEditor } from './ComponentsEditor';
 import { FoodPicker } from './FoodPicker';
@@ -62,13 +65,17 @@ export function ReviewSheet({
   const anyPhoto = drafts.some((d) => d.photo && d.meal?.eaten);
 
   const set = (i: number, d: Draft) => setDrafts((all) => all.map((x, j) => (j === i ? d : x)));
+  /** The draft a photo belongs to: the first meal, else the first entry. */
+  const photoAt = Math.max(0, drafts.findIndex((d) => d.meal?.eaten));
 
   function save() {
     const useful = drafts
       .filter((d) => paid(d) || d.meal?.eaten)
       .map((d) => (d.photo && keepPhoto && d.meal?.eaten ? { ...d, mealId: newId() } : d));
     if (!useful.length) return setError('Nothing to save yet. Add a price or tick “I ate this”.');
-    const baseOps = draftsToOps(useful, { memberId, scope, source: state.source, transcript: state.transcript });
+    // Items picked from inventory take their portions from stock in the same commit (one Undo).
+    const stock = draftsStockOps(useful, tables.items, { memberId });
+    const baseOps = [...draftsToOps(stock.drafts, { memberId, scope, source: state.source, transcript: state.transcript }), ...stock.ops];
     const method = paidWith.trim();
     const ops = method
       ? baseOps.map((o) => (o.t === 'upsert' && o.table === 'expenses' ? { ...o, row: { ...o.row, paymentMethod: method } } : o))
@@ -77,7 +84,7 @@ export function ReviewSheet({
     const meals = useful.filter((d) => d.meal?.eaten).length;
     const spends = useful.filter(paid).length;
     const msg = [meals && `${meals} meal${meals > 1 ? 's' : ''}`, spends && `${spends} spend${spends > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
-    commitWithUndo([...ops, ...remember], `Saved ${msg}`);
+    commitWithUndo([...ops, ...remember], `Saved ${msg}${stock.used ? '. Stock updated.' : ''}`);
     for (const d of useful) {
       if (d.mealId && d.photo) {
         void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: d.mealId, name: d.meal?.foodName || d.item || 'Meal', file: d.photo, maxSide: 800, quality: 0.7 })
@@ -98,7 +105,16 @@ export function ReviewSheet({
         </Button>
       }
     >
-      {state.transcript && <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-sm text-ink-2">“{state.transcript}”</p>}
+      <TitleLine
+        text={state.transcript || drafts[0]?.item || ''}
+        photo={drafts[photoAt]?.photo}
+        onPhoto={(file) => {
+          const d = drafts[photoAt];
+          if (!d) return;
+          set(photoAt, { ...d, photo: file ?? undefined, meal: d.meal && file ? { ...d.meal, eaten: true } : d.meal });
+          if (file) setKeepPhoto(true);
+        }}
+      />
       {empty && state.transcript && <p className="mb-3 text-sm text-warn">I couldn’t find a price or a food in that. Add the details below.</p>}
       {anySpend && (
         <Group label="Spends go to">
@@ -107,7 +123,7 @@ export function ReviewSheet({
       )}
       {anySpend && (
         <Field label="Paid with (optional)">
-          <PaymentMethodInput value={paidWith} onChange={setPaidWith} />
+          <PaidWithField value={paidWith} onChange={setPaidWith} />
         </Field>
       )}
       {anyPhoto && (
@@ -206,6 +222,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
         <div className="min-w-0 [&>label]:mb-0">
           <Field label="Price (RM)">
             <Input
+              {...decimalInputProps}
               type="text"
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
@@ -285,7 +302,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
           </Group>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Amount">
-              <Input inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => typeQty(e.target.value)} />
+              <Input {...decimalInputProps} inputMode="decimal" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => typeQty(e.target.value)} />
             </Field>
             <Field label="Unit">
               {baseFood ? (
@@ -376,6 +393,7 @@ function MacroBox({ label, value, onChange, placeholder }: { label: string; valu
   }
   return (
     <Input
+      {...decimalInputProps}
       inputMode="decimal"
       value={text}
       name={label}
@@ -415,5 +433,17 @@ export function Toggle({ label, on, onToggle }: { label: string; on: boolean; on
         <span className={cx('absolute left-0.5 top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', on ? 'translate-x-5' : 'translate-x-0')} />
       </span>
     </button>
+  );
+}
+
+/** What was typed or said, in quotes, with the meal photo (or a camera to add one) on its left. */
+function TitleLine({ text, photo, onPhoto }: { text: string; photo?: Blob; onPhoto: (file: File | null) => void }) {
+  const src = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
+  useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
+  return (
+    <div className="mb-3 flex min-w-0 items-center gap-3 rounded-xl bg-muted py-1.5 pr-3 pl-1.5">
+      <PhotoButton src={src} name={text || 'this meal'} onPick={onPhoto} onRemove={() => onPhoto(null)} className="bg-surface" />
+      <p className="min-w-0 flex-1 truncate text-[15px] text-ink-2">{text ? `\u201c${text}\u201d` : 'New meal'}</p>
+    </div>
   );
 }

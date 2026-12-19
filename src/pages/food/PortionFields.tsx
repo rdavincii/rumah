@@ -1,12 +1,14 @@
 // Portion controls shared by the meal builder and the meal parts editor. All three are 44px
-// tall, 16px text (no iOS zoom), quiet hairline border and right-aligned tabular numbers.
+// tall, 16px text (no iOS zoom), grey fill with no border or tint ring, right-aligned tabular
+// numbers. Tapping an amount selects it, so typing replaces the value.
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { parseQty } from '@/lib/food/mealBuilder';
+import { selectOnFocusProps } from '@/lib/decimal';
 
 const field =
-  'block h-11 w-full rounded-xl border border-line bg-bg text-base text-ink outline-none transition-[border-color,box-shadow] focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-ink-3';
+  'block h-11 w-full rounded-xl border-0 bg-muted text-base text-ink outline-none placeholder:text-ink-3';
 
 const fmtQty = (q: number) => String(Math.round(q * 100) / 100);
 
@@ -63,6 +65,7 @@ export function QtyInput({
   return (
     <input
       aria-label={label}
+      {...selectOnFocusProps}
       type="text"
       inputMode="decimal"
       enterKeyHint="done"
@@ -97,6 +100,7 @@ export function KcalInput({
     <div className={cx('relative', className ?? 'w-24 shrink-0')}>
       <input
         aria-label={label}
+        {...selectOnFocusProps}
         type="text"
         inputMode="numeric"
         pattern="[0-9]*"

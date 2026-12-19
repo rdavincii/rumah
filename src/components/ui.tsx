@@ -286,6 +286,10 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 const inputCls =
   'h-11 w-full min-w-0 rounded-xl border-0 bg-muted px-3 text-[17px] text-ink outline-none transition-[box-shadow] focus:ring-2 focus:ring-accent/40 placeholder:text-ink-3';
 
+/** Number fields: the same grey tile, and on focus it stays grey with no tint ring (value is selected). */
+const numberCls =
+  'h-11 w-full min-w-0 rounded-xl border-0 bg-muted px-3 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:bg-muted';
+
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(inputCls, props.className)} />;
 }
@@ -352,7 +356,7 @@ export function NumberInput({
               if (parsed != null && draft !== String(parsed)) setDraft(String(parsed));
             }
       }
-      className={cx(inputCls, money && 'tabular-nums', className)}
+      className={cx(numberCls, money && 'tabular-nums', className)}
     />
   );
 }

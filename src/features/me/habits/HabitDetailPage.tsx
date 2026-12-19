@@ -9,6 +9,7 @@ import { Card, Section } from '@/features/me/ui/Card';
 import { Icon } from '@/features/me/ui/Icon';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { TextInput } from '@/features/me/ui/Field';
+import { selectOnFocusProps } from '@/lib/decimal';
 import { useConfirm } from '@/features/me/ui/Confirm';
 import { cn } from '@/features/me/ui/cn';
 import { toast } from '@/lib/me/toast';
@@ -170,7 +171,7 @@ export function HabitDetailPage() {
             <Button block onClick={() => { setCompletion(ctx, habit, dayOpen, { status: 'done', value: habit.target_value }); setDayOpen(null); }}>Mark done</Button>
             {numeric && (
               <form className="flex gap-2 items-end" onSubmit={e => { e.preventDefault(); const n = Number(amount.replace(',', '.')); if (Number.isFinite(n) && n >= 0) { logHabitValue(ctx, habit, dayOpen, n); setDayOpen(null); } }}>
-                <div className="flex-1"><TextInput label={`Log an amount${habit.target_unit ? ` (${habit.target_unit})` : ''}`} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></div>
+                <div className="flex-1"><TextInput label={`Log an amount${habit.target_unit ? ` (${habit.target_unit})` : ''}`} inputMode="decimal" {...selectOnFocusProps} value={amount} onChange={e => setAmount(e.target.value)} /></div>
                 <Button type="submit" variant="secondary">Save</Button>
               </form>
             )}

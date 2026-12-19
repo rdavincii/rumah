@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, Responsiv
 import { commit } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Card, Input, Segmented } from '@/components/ui';
-import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/food/decimal';
+import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/decimal';
 import { formatDate } from '@/lib/dates';
 import { averageIntake, calorieTrend, type MealLike } from '@/lib/food/stats';
 import { dayKey } from '@/lib/food/time';

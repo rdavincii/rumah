@@ -89,6 +89,11 @@ footer), body `px-4`, optional footer with a hairline on top and a large filled 
 **Field tile** (money sheet, item form): `bg-muted rounded-xl px-4`, 13px `ink-3` label on top,
 17px value below, no border. Tiles sit in a grid with 8px gaps or in one rounded group.
 
+**Number fields** (`NumberInput`, `QtyInput`/`KcalInput`, or spread `decimalInputProps` /
+`integerInputProps` / `selectOnFocusProps` from `@/lib/decimal`): text field with the decimal or numeric
+keypad, comma or dot accepted, `enterKeyHint="done"`. Grey `bg-muted` tile; on focus it stays grey with
+no tint ring or border, and the whole value is selected so typing replaces it.
+
 **Segmented control** (`Segmented`, `HomeTabs`, `ViewToggle`): `bg-muted rounded-[9px] p-0.5`, 32px
 segments `rounded-[7px]`, 15px / 500. Selected: `bg-surface` (dark `#636366`) with a soft shadow.
 

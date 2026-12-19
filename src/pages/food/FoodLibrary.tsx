@@ -5,15 +5,21 @@ import { ArrowLeft, BookOpen, Plus, Trash2 } from 'lucide-react';
 import { commitWithUndo } from '@/components/toast';
 import { Badge, Button, Card, Empty, Field, IconButton, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
 import { PageHeader } from '@/components/Layout';
-import type { FoodRef } from '@/lib/food/model';
-import { saveFoodOps } from '@/lib/food/ops';
+import { decimalInputProps, parseDecimal } from '@/lib/decimal';
+import { MEAL_TYPES, type FoodRef, type MealType } from '@/lib/food/model';
+import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
+import { draftsStockOps, itemComponent, portionWord } from '@/lib/food/inventoryParts';
+import { builderToDraft, componentToPart } from '@/lib/food/mealBuilder';
 import { recipeToFood, sumRecipe, type RecipeLine } from '@/lib/food/recipe';
 import type { FoodRow } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
+import type { Item } from '@/lib/types';
 import { FoodPicker } from './FoodPicker';
+import { InventoryPicker } from './InventoryPicker';
+import { mealTypeAt } from './ReviewSheet';
 import { toRef, useFood } from './useFood';
 
-type Tab = 'foods' | 'recipes';
+type Tab = 'foods' | 'recipes' | 'stock';
 type Editing = { kind: 'food'; row?: FoodRow } | { kind: 'recipe'; row?: FoodRow } | null;
 
 export function FoodLibrary() {
@@ -21,6 +27,7 @@ export function FoodLibrary() {
   const { foodRows, myFoods, memberId } = useFood();
   const [tab, setTab] = useState<Tab>('foods');
   const [editing, setEditing] = useState<Editing>(null);
+  const [eating, setEating] = useState<Item | null>(null);
   const list = useMemo(
     () => foodRows.filter((f) => (tab === 'recipes' ? !!f.ingredients?.length : !f.ingredients?.length)).sort((a, b) => a.name.localeCompare(b.name)),
     [foodRows, tab],
@@ -36,7 +43,24 @@ export function FoodLibrary() {
           </IconButton>
         }
       />
-      <Segmented value={tab} onChange={setTab} options={[{ value: 'foods', label: 'My foods' }, { value: 'recipes', label: 'Recipes' }]} />
+      <Segmented
+        aria-label="Library"
+        value={tab}
+        onChange={setTab}
+        options={[{ value: 'foods', label: 'My foods' }, { value: 'recipes', label: 'Recipes' }, { value: 'stock', label: 'Inventory' }]}
+      />
+      {tab === 'stock' ? (
+        <>
+          <SectionTitle>From inventory</SectionTitle>
+          <Card>
+            <div className="px-4 py-1">
+              <InventoryPicker onPick={setEating} />
+            </div>
+          </Card>
+          <p className="mt-2 px-1 text-[13px] text-ink-3">Tap an item to log it as a meal. The portions come off your stock.</p>
+        </>
+      ) : (
+      <>
       <Button variant="primary" className="mt-3 w-full" onClick={() => setEditing({ kind: tab === 'recipes' ? 'recipe' : 'food' })}>
         <Plus size={16} /> {tab === 'recipes' ? 'New recipe' : 'New food'}
       </Button>
@@ -69,6 +93,9 @@ export function FoodLibrary() {
           </ul>
         </Card>
       )}
+      </>
+      )}
+      {eating && <StockMealSheet item={eating} onClose={() => setEating(null)} />}
       {editing?.kind === 'food' && <FoodEditor row={editing.row} memberId={memberId} foodRows={foodRows} onClose={() => setEditing(null)} />}
       {editing?.kind === 'recipe' && <RecipeEditor row={editing.row} memberId={memberId} foodRows={foodRows} myFoods={myFoods} onClose={() => setEditing(null)} />}
     </>
@@ -77,6 +104,58 @@ export function FoodLibrary() {
 
 function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'food';
+}
+
+/** Log portions of one inventory item as a meal; the portions come off stock (with undo). */
+function StockMealSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+  const { tables, memberId } = useFood();
+  const [qtyText, setQtyText] = useState('1');
+  const [mealType, setMealType] = useState<MealType>(() => mealTypeAt(Date.now()));
+  const qty = parseDecimal(qtyText);
+  const ok = qty != null && qty > 0;
+  const comp = itemComponent(item, tables.foods, ok ? qty : 1);
+  const word = portionWord(item);
+
+  function log() {
+    if (!ok) return;
+    const part = { ...componentToPart(comp), itemId: item.id };
+    const draft = builderToDraft(item.name, [part], { ts: Date.now(), mealType });
+    const stock = draftsStockOps([draft], tables.items, { memberId });
+    commitWithUndo(
+      [...draftsToOps(stock.drafts, { memberId, source: 'text', transcript: item.name }), ...stock.ops],
+      `Logged ${item.name}${comp.kcal != null ? ` \u00b7 ${comp.kcal} kcal` : ''}${stock.used ? '. Stock updated.' : ''}`,
+    );
+    onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Log from stock"
+      footer={
+        <Button variant="primary" className="w-full tabular-nums" disabled={!ok} onClick={log}>
+          Log meal{comp.kcal != null ? ` \u00b7 ${comp.kcal} kcal` : ''}
+        </Button>
+      }
+    >
+      <p className="mb-3 truncate text-[17px] font-semibold">{item.name}</p>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2">
+        <Field label={`How many (${word})`}>
+          <Input {...decimalInputProps} name="portions" className="text-right tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
+        </Field>
+        <div className="mb-3 flex h-11 items-center justify-end rounded-xl bg-muted px-3 tabular-nums">
+          <span className="text-[17px] font-medium">{comp.kcal ?? '\u2013'}</span>
+          <span className="ml-1 text-[13px] text-ink-3">kcal</span>
+        </div>
+      </div>
+      <div className="mb-3">
+        <span className="mb-1 block text-[13px] font-medium text-ink-2">Meal</span>
+        <Segmented aria-label="Meal" value={mealType} onChange={setMealType} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
+      </div>
+      <p className="px-1 text-[13px] text-ink-3">Takes {ok ? qty : 1} {word} from your stock.</p>
+    </Sheet>
+  );
 }
 
 function DeleteBtn({ row, onDone }: { row?: FoodRow; onDone: () => void }) {

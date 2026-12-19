@@ -1,12 +1,16 @@
 // The meal breakdown under the quick log box: title and total on top, then each part with
 // an editable portion (amount + unit) and calories that follow it. MyFitnessPal style.
-import { Loader2, Plus, X } from 'lucide-react';
+import { useState } from 'react';
+import { Loader2, Package, Plus, X } from 'lucide-react';
+import { useApp } from '@/app/state';
 import { Button, Input } from '@/components/ui';
+import { itemComponent } from '@/lib/food/inventoryParts';
 import type { FoodRef } from '@/lib/food/model';
 import { formatRM } from '@/lib/food/money';
 import {
-  localPartFor, manualPart, partNutrition, setPartKcal, setPartQty, setPartUnit, unitChoices, type BuilderPart,
+  componentToPart, localPartFor, manualPart, partNutrition, setPartKcal, setPartQty, setPartUnit, unitChoices, type BuilderPart,
 } from '@/lib/food/mealBuilder';
+import { InventoryPicker } from './InventoryPicker';
 import { PortionRow } from './PortionFields';
 import type { MealBuilderState } from './useMealBuilder';
 
@@ -21,9 +25,11 @@ export function MealBuilder({
   const t = b.totals;
   const set = (id: string, fn: (p: BuilderPart) => BuilderPart) => b.setParts((all) => all.map((p) => (p.id === id ? fn(p) : p)));
   const canLog = b.parts.some((p) => p.name.trim());
+  const { tables } = useApp();
+  const [stock, setStock] = useState(false);
 
   return (
-    <section aria-label="Meal breakdown" className="mt-3 rounded-2xl border border-line bg-surface px-4 pt-4 pb-3">
+    <section aria-label="Meal breakdown" className="mt-3 min-w-0 rounded-2xl bg-surface px-4 pt-4 pb-3">
       <div className="flex items-baseline gap-3">
         <p className="min-w-0 flex-1 truncate text-[17px] font-semibold">{b.title}</p>
         <p className="shrink-0 whitespace-nowrap tabular-nums">
@@ -39,7 +45,7 @@ export function MealBuilder({
       </div>
       <AiLine b={b} />
 
-      <ul className="mt-3 divide-y divide-line border-y border-line">
+      <ul className="mt-2 min-w-0 divide-y divide-line">
         {b.parts.map((p, i) => (
           <PartRow
             key={p.id}
@@ -55,13 +61,31 @@ export function MealBuilder({
           />
         ))}
       </ul>
-      <button
-        type="button"
-        onClick={() => b.setParts((all) => [...all, manualPart()])}
-        className="mt-1 flex h-11 items-center gap-2 rounded-xl px-1 text-[15px] font-medium text-accent transition-colors active:bg-muted"
-      >
-        <Plus size={16} strokeWidth={1.5} /> Add food
-      </button>
+      <div className="mt-1 flex min-w-0 items-center gap-4">
+        <button
+          type="button"
+          onClick={() => b.setParts((all) => [...all, manualPart()])}
+          className="flex h-11 items-center gap-1.5 text-[15px] font-medium text-accent active:opacity-60"
+        >
+          <Plus size={18} strokeWidth={1.75} aria-hidden /> Add food
+        </button>
+        <button
+          type="button"
+          aria-expanded={stock}
+          onClick={() => setStock((v) => !v)}
+          className="flex h-11 items-center gap-1.5 text-[15px] font-medium text-accent active:opacity-60"
+        >
+          <Package size={18} strokeWidth={1.75} aria-hidden /> From inventory
+        </button>
+      </div>
+      {stock && (
+        <InventoryPicker
+          onPick={(item) => {
+            b.setParts((all) => [...all, { ...componentToPart(itemComponent(item, tables.foods)), itemId: item.id }]);
+            setStock(false);
+          }}
+        />
+      )}
 
       <div className="mt-2 flex gap-2">
         <Button variant="primary" className="flex-1 tabular-nums" onClick={onLog} disabled={!canLog}>
@@ -147,7 +171,7 @@ function PartRow({
         maxQty={p.unit === 'g' ? 5000 : 50}
         onQty={(q) => onChange((x) => setPartQty(x, q))}
         unit={p.unit}
-        units={unitChoices(p)}
+        units={p.itemId ? [p.unit] : unitChoices(p)}
         onUnit={(u) => onChange((x) => setPartUnit(x, u))}
         kcal={n.kcal}
         onKcal={(k) => onChange((x) => setPartKcal(x, k))}

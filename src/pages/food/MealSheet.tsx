@@ -1,6 +1,6 @@
 // Edit, duplicate or delete a logged meal.
-import { useRef, useState } from 'react';
-import { Camera, Copy, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Copy, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, DateInput, Field, Input, Segmented, Sheet, TimeInput } from '@/components/ui';
@@ -8,12 +8,15 @@ import { sumComponents } from '@/lib/food/combined';
 import { MEAL_TYPES, type MealComponent } from '@/lib/food/model';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
+import { decimalInputProps } from '@/lib/decimal';
 import { deleteMealOps, duplicateMealOps, mealPriceOps, updateMealOps } from '@/lib/food/ops';
 import { fromFormFields, toFormFields } from '@/lib/food/time';
 import type { Meal, SpendScope } from '@/lib/food/types';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
 import { blankItem, mealAsItem } from '@/lib/food/items';
+import { stockUseOps } from '@/lib/food/inventoryParts';
 import { ComponentsEditor } from './ComponentsEditor';
+import { PhotoButton } from './PhotoSourceSheet';
 import { Group, MacroInputs } from './ReviewSheet';
 import { TZ, useFood } from './useFood';
 
@@ -33,7 +36,6 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
   const [scope, setScope] = useState<SpendScope>('personal');
   const [asking, setAsking] = useState(false);
   const [addedAt, setAddedAt] = useState<number | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const local = usePendingPhoto(meal.id);
   const live = tables.meals.find((x) => x.id === meal.id);
   const img = local ?? photoUrl(live?.photoUrl, 400);
@@ -52,12 +54,19 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     const q = parseFloat(qtyText);
     const foodName = m.foodName.trim() || meal.foodName;
     let patch: Record<string, unknown>;
+    let stockOps: ReturnType<typeof stockUseOps>['ops'] = [];
+    let used = 0;
     if (parts) {
-      const t = sumComponents(parts);
-      const changed = JSON.stringify(parts) !== JSON.stringify(meal.components ?? []);
+      // Items picked from inventory take stock once; removing one that already did puts it back.
+      const stock = stockUseOps(parts, meal.components, tables.items, { memberId: meal.memberId }, tables.events);
+      stockOps = stock.ops;
+      used = stock.used;
+      const kept = stock.parts;
+      const t = sumComponents(kept);
+      const changed = JSON.stringify(kept) !== JSON.stringify(meal.components ?? []);
       patch = {
         ...t,
-        components: parts.filter((p) => p.name.trim() || p.kcal != null),
+        components: kept.filter((p) => p.name.trim() || p.kcal != null),
         ...(changed ? { nutritionSource: 'manual', confidence: 'high' } : {}),
         // A single food just split into items: the items carry the amounts now.
         ...(meal.components?.length ? {} : { quantity: 1, unit: 'serving' }),
@@ -79,8 +88,9 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     const ops = [
       ...updateMealOps(meal.id, { foodName, mealType: m.mealType, ts: m.ts, note: m.note?.trim() || null, ...patch }),
       ...mealPriceOps({ ...meal, foodName, ts: m.ts }, priceSen, expense, { scope }),
+      ...stockOps,
     ];
-    commitWithUndo(ops, 'Meal updated');
+    commitWithUndo(ops, used || stockOps.length ? 'Meal updated. Stock updated.' : 'Meal updated');
     onClose();
   }
   function remove(alsoExpense: boolean) {
@@ -92,6 +102,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: meal.id, name: m.foodName || 'Meal', file, maxSide: 800, quality: 0.7 })
       .catch((e: Error) => toast(`Photo not saved: ${e.message}`));
   }
+  const removePhoto = () => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed');
 
   return (
     <Sheet
@@ -129,8 +140,9 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     >
       {/* Clip sideways: nothing in the sheet may scroll horizontally on a phone. */}
       <div className="-mx-4 min-w-0 overflow-x-hidden px-4">
-      {/* Meal name and price share one row; the spend hint sits under both. */}
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_40%] gap-2">
+      {/* Photo, meal name and price share one row; the spend hint sits under them. */}
+      <div className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_36%] items-end gap-2">
+        <PhotoButton src={img ?? null} name={m.foodName || 'this meal'} onPick={addPhoto} onRemove={removePhoto} />
         <div className="min-w-0 [&>label]:mb-0">
           <Field label="Meal name">
             <Input name="food" autoComplete="off" enterKeyHint="done" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
@@ -139,6 +151,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         <div className="min-w-0 [&>label]:mb-0">
           <Field label="Price (RM)">
             <Input
+              {...decimalInputProps}
               type="text"
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
@@ -175,7 +188,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       </div>
       {!parts && (
         <Field label={`Amount (${m.unit && m.unit !== 'serving' ? m.unit : 'servings'})`}>
-          <Input type="text" inputMode="decimal" enterKeyHint="done" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
+          <Input {...decimalInputProps} type="text" inputMode="decimal" enterKeyHint="done" name="amount" autoComplete="off" className="tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
         </Field>
       )}
       {parts ? (
@@ -198,7 +211,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         </>
       )}
 
-      {/* Note and photo: one quiet group of two rows. */}
+      {/* Note: one quiet row. */}
       <div className="mb-3 min-w-0">
         <div className="divide-y divide-line overflow-hidden rounded-xl bg-muted transition-[box-shadow] focus-within:ring-2 focus-within:ring-accent/40">
           <label className="flex h-11 min-w-0 items-center gap-3 px-3">
@@ -213,34 +226,6 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-3"
             />
           </label>
-          <div className="flex h-11 min-w-0 items-center gap-3 px-3">
-            <span className="w-12 shrink-0 text-[15px] text-ink-2">Photo</span>
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-            <span className="min-w-0 flex-1" />
-            {img ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed')}
-                  className="h-11 shrink-0 px-1 text-[15px] text-ink-3 active:opacity-60"
-                >
-                  Remove
-                </button>
-                <button type="button" aria-label="Change photo" onClick={() => fileRef.current?.click()} className="shrink-0 active:opacity-60">
-                  <img src={img} alt="" width={32} height={32} decoding="async" className="block size-8 rounded-lg bg-surface object-cover" />
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                aria-label="Add photo"
-                onClick={() => fileRef.current?.click()}
-                className="flex h-11 shrink-0 items-center gap-1.5 text-[15px] text-accent active:opacity-60"
-              >
-                <Camera size={18} strokeWidth={1.75} aria-hidden /> Add
-              </button>
-            )}
-          </div>
         </div>
       </div>
       </div>

@@ -4,6 +4,7 @@ import { Button, Chip, Field, IconButton, Input, Segmented, Sheet, cx } from '@/
 import { monthLabel } from '@/lib/dates';
 import { formatRM, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
+import { decimalInputProps } from '@/lib/decimal';
 import { activeFilterCount, filterTx, groupByDay, type Income, type TxFilter } from '@/lib/money';
 import { dayHeading, incomeDay, inView, rmTextToSen, sumSen, type Entry, type View } from './model';
 import { EntryRow, IncomeRow } from './rows';
@@ -280,10 +281,10 @@ function FilterSheet({
       {group('Paid with', options.payments, pays, setPays, 'No payment methods recorded yet. Add one when you edit a spend.')}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Min (RM)">
-          <Input inputMode="decimal" autoComplete="off" className="tabular-nums" value={min} placeholder="0.00" onChange={(e) => setMin(e.target.value)} onBlur={() => setMin((t) => settlePriceText(t))} />
+          <Input {...decimalInputProps} autoComplete="off" className="tabular-nums" value={min} placeholder="0.00" onChange={(e) => setMin(e.target.value)} onBlur={() => setMin((t) => settlePriceText(t))} />
         </Field>
         <Field label="Max (RM)">
-          <Input inputMode="decimal" autoComplete="off" className="tabular-nums" value={max} placeholder="Any" onChange={(e) => setMax(e.target.value)} onBlur={() => setMax((t) => settlePriceText(t))} />
+          <Input {...decimalInputProps} autoComplete="off" className="tabular-nums" value={max} placeholder="Any" onChange={(e) => setMax(e.target.value)} onBlur={() => setMax((t) => settlePriceText(t))} />
         </Field>
       </div>
     </Sheet>

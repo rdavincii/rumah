@@ -41,3 +41,23 @@ export function mealAsItem(name: string, nut: Nut, qty = 1, unit = 'serving'): M
 }
 
 export const blankItem = (): MealComponent => ({ name: '', kcal: null, proteinG: null, carbsG: null, fatG: null });
+
+/** A meal item for one serving of a food (search or online pick), with its portion. */
+export const foodItem = (f: FoodRef): MealComponent => partToComponent(partFromFood(f));
+
+/**
+ * The online result that clearly is what was typed: every typed word starts a word in its name
+ * ("roti can" fits "Roti canai", not "Salmon, canned"). -1 when none does, so the caller lets the
+ * person pick instead of filling the row with a wrong food.
+ */
+export function bestOnlineMatch(q: string, foods: Pick<FoodRef, 'name'>[]): number {
+  const words = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!words.length) return -1;
+  return foods.findIndex((f) => {
+    const name = f.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    return words.every((w) => name.some((n) => n.startsWith(w)));
+  });
+}
+
+/** Put a picked item in place of row `i` (never adds a row). */
+export const replaceItem = (parts: MealComponent[], i: number, c: MealComponent): MealComponent[] => parts.map((p, j) => (j === i ? c : p));

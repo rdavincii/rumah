@@ -100,6 +100,10 @@ export interface MealComponent {
   /** Portion eaten, e.g. 2 senduk (set by the quick log meal builder). Optional. */
   qty?: number;
   unit?: string;
+  /** Picked from inventory: the item it came from (qty counts its portions). */
+  itemId?: string;
+  /** The "used" event that took it from stock; '' = nothing was left. Unset = not taken yet. */
+  eventId?: string;
 }
 
 export interface WeightRow {

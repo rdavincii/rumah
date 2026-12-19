@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.33',
+    date: '2026-12-19',
+    items: [
+      'Skincare and journal take up less room on Today.',
+      'Swipe a food in a meal to edit or delete it.',
+      'Each meal shows its name with the price beside it.',
+      'Add a photo to a meal after you have logged it.',
+      'The camera and photo buttons sit beside the meal title.',
+      'Search online for any food in a meal, right beside it.',
+      'Suggestions appear as you type a food.',
+      'Log food straight from your inventory, and the stock goes down.',
+      'Payment options show icons, and you can set a default payment.',
+      'Tap a number field to select it, so what you type replaces the old number.',
+    ],
+  },
+  {
     version: '1.31',
     date: '2026-12-19',
     items: [

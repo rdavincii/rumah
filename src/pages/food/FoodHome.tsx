@@ -23,6 +23,7 @@ import { whisperHint } from '@/lib/voice';
 import { setPendingReview, usePendingReview } from './pendingReview';
 import { builderToDraft } from '@/lib/food/mealBuilder';
 import { draftsToOps } from '@/lib/food/ops';
+import { draftsStockOps } from '@/lib/food/inventoryParts';
 import { commitWithUndo, toast } from '@/components/toast';
 import { MealBuilder } from './MealBuilder';
 import { useMealBuilder } from './useMealBuilder';
@@ -130,9 +131,14 @@ export function FoodHome() {
     return builderToDraft(builder.rawTitle, builder.parts, { ts, mealType: hint?.meal?.mealType ?? mealTypeAt(ts), priceSen: builder.priceSen });
   }
   function logBuilt() {
-    const d = builtDraft();
+    const built = builtDraft();
+    const stock = draftsStockOps([built], tables.items, { memberId });
+    const d = stock.drafts[0] ?? built;
     const kcal = d.meal?.kcal;
-    commitWithUndo(draftsToOps([d], { memberId, source: 'text', transcript: text.trim() }), `Logged ${d.item}${kcal != null ? ` · ${kcal} kcal` : ''}`);
+    commitWithUndo(
+      [...draftsToOps([d], { memberId, source: 'text', transcript: text.trim() }), ...stock.ops],
+      `Logged ${d.item}${kcal != null ? ` · ${kcal} kcal` : ''}${stock.used ? '. Stock updated.' : ''}`,
+    );
     setText('');
     builder.clear();
   }

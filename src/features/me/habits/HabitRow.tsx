@@ -7,6 +7,7 @@ import { IconButton } from '@/features/me/ui/Button';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
 import { TextInput } from '@/features/me/ui/Field';
+import { selectOnFocusProps } from '@/lib/decimal';
 import { useSettings } from '@/lib/me/data';
 import { clearCompletion, completionId, logHabitValue, setCompletion, skipHabit, toggleHabit } from '@/lib/me/actions';
 import { toast } from '@/lib/me/toast';
@@ -64,7 +65,7 @@ export function HabitRow({ habit, map, date, showDots = false }: { habit: Habit;
               const n = Number(amount.replace(',', '.'));
               if (Number.isFinite(n) && n >= 0) { logHabitValue(ctx, habit, day, n); setMenu(false); }
             }}>
-              <div className="flex-1"><TextInput label={`How much${habit.target_unit ? ` (${habit.target_unit})` : ''}?`} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} autoComplete="off" /></div>
+              <div className="flex-1"><TextInput label={`How much${habit.target_unit ? ` (${habit.target_unit})` : ''}?`} inputMode="decimal" {...selectOnFocusProps} value={amount} onChange={e => setAmount(e.target.value)} autoComplete="off" /></div>
               <Button type="submit">Save</Button>
             </form>
           )}

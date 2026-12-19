@@ -6,6 +6,7 @@ import { DateField, TextArea, TextInput } from '@/features/me/ui/Field';
 import { Card } from '@/features/me/ui/Card';
 import { useConfirm } from '@/features/me/ui/Confirm';
 import { useRows } from '@/lib/me/data';
+import { selectOnFocusProps } from '@/lib/decimal';
 import { useSettings } from '@/lib/me/data';
 import { deleteWorkout, finishWorkout, moveWorkout, reopenWorkout, saveWorkoutLog, setWorkoutKcal, toSessionData } from '@/lib/me/actions';
 import { estimateKcal, memberWeightKg, savedKcal } from '@/lib/me/workout/kcal';
@@ -32,9 +33,9 @@ function NumInput({ value, onCommit, label, max, decimal }: { value: number; onC
   };
   return (
     <input
-      aria-label={label} name={label} autoComplete="off" inputMode={decimal ? 'decimal' : 'numeric'} value={text} placeholder="0"
+      aria-label={label} name={label} autoComplete="off" inputMode={decimal ? 'decimal' : 'numeric'} enterKeyHint="done" {...selectOnFocusProps} value={text} placeholder="0"
       onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-      className="w-full min-h-11 text-center tabular-nums bg-muted text-ink rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
+      className="w-full min-h-11 text-center tabular-nums bg-muted text-ink rounded-xl outline-none"
     />
   );
 }
@@ -51,7 +52,7 @@ function KcalField({ saved, estimate, onCommit }: { saved: number | null; estima
     else setText(saved !== null ? String(saved) : '');
   };
   return (
-    <TextInput label="Calories burned (optional)" inputMode="numeric" value={text} placeholder={estimate > 0 ? `About ${estimate} kcal…` : 'kcal'}
+    <TextInput label="Calories burned (optional)" inputMode="numeric" {...selectOnFocusProps} value={text} placeholder={estimate > 0 ? `About ${estimate} kcal…` : 'kcal'}
       onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
       hint={saved !== null ? 'Your number. Clear it to use the estimate.' : estimate > 0 ? 'Estimated from the time and your weight. Type your own (e.g. from your watch) to change it.' : 'Filled in from the workout time when you finish. Or type your own.'} />
   );

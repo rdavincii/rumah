@@ -5,6 +5,7 @@ import { Button } from '@/features/me/ui/Button';
 import { Chip, Field, Segmented, TextArea, TextInput, TimeField, Toggle } from '@/features/me/ui/Field';
 import { HABIT_ICON_NAMES, Icon } from '@/features/me/ui/Icon';
 import { cn } from '@/features/me/ui/cn';
+import { selectOnFocusProps } from '@/lib/decimal';
 import { createHabit, updateHabit, validateHabit, type HabitInput } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { toast } from '@/lib/me/toast';
@@ -119,7 +120,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           <Toggle checked={hasTarget} onChange={setHasTarget} label="Track a number" description="For example 20 pages or 2 litres." />
           {hasTarget && (
             <div className="grid grid-cols-2 gap-3">
-              <TextInput label="Daily target" inputMode="decimal" value={target} onChange={e => setTarget(e.target.value)} autoComplete="off" placeholder="20" />
+              <TextInput label="Daily target" inputMode="decimal" {...selectOnFocusProps} value={target} onChange={e => setTarget(e.target.value)} autoComplete="off" placeholder="20" />
               <TextInput label="Unit" value={unit ?? ''} onChange={e => setUnit(e.target.value)} maxLength={20} autoComplete="off" placeholder="pages" />
             </div>
           )}

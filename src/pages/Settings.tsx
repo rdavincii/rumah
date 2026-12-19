@@ -15,6 +15,9 @@ import type { Tables } from '@/lib/types';
 import { ImportOldApps } from '@/components/ImportOldApps';
 import { TabOrderSheet } from '@/components/TabOrderSheet';
 import { WhatsNewSheet } from '@/components/WhatsNew';
+import { DefaultPaymentSheet } from './money/DefaultPaymentSheet';
+import { useMoneyPrefs } from './money/prefs';
+import { defaultPaymentLabel } from '@/lib/moneyForm';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -59,6 +62,8 @@ export function SettingsPage() {
   const [connect, setConnect] = useState(false);
   const [tabOrder, setTabOrder] = useState(false);
   const [whatsNew, setWhatsNew] = useState(false);
+  const [defaultPay, setDefaultPay] = useState(false);
+  const [moneyPrefs] = useMoneyPrefs(me?.id ?? '');
   const [edit, setEdit] = useState<{ kind: 'member' | 'location'; id?: string; name: string } | null>(null);
 
   useEffect(() => {
@@ -240,7 +245,7 @@ export function SettingsPage() {
         </Card>
       </CollapsibleSection>
 
-      <CollapsibleSection id="settings.personal" title="Personal" count={PERSONAL_LINKS.length}>
+      <CollapsibleSection id="settings.personal" title="Personal" count={PERSONAL_LINKS.length + 1}>
         <Card className={LIST}>
           {PERSONAL_LINKS.map((l) => (
             <button key={l.to} type="button" onClick={() => navigate(l.to)} className={ROW_2}>
@@ -251,7 +256,18 @@ export function SettingsPage() {
               <ChevronRight size={18} className="shrink-0 text-ink-3/70" />
             </button>
           ))}
+          <button type="button" onClick={() => setDefaultPay(true)} disabled={!me} className={ROW_2}>
+            <span className="min-w-0">
+              <span className="block">Default payment</span>
+              <span className="block text-[13px] text-ink-3">Picked first when you add spending or log food</span>
+            </span>
+            <span className="flex min-w-0 shrink items-center gap-1">
+              <span className="truncate text-[17px] text-ink-3">{defaultPaymentLabel(moneyPrefs) || 'None'}</span>
+              <ChevronRight size={18} className="shrink-0 text-ink-3/70" />
+            </span>
+          </button>
         </Card>
+        {defaultPay && me && <DefaultPaymentSheet memberId={me.id} onClose={() => setDefaultPay(false)} />}
         <p className="mt-1.5 px-4 text-[13px] text-ink-3">These apply to {me?.name ?? 'the person using this device'}</p>
       </CollapsibleSection>
 

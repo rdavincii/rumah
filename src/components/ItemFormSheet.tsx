@@ -15,6 +15,7 @@ import { plural, portionWord, singular } from '@/lib/format';
 import { defaultPortion, isAutoPortion, portionForUnit } from '@/lib/portionDefaults';
 import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
 import { formatPrice, formatPriceInput } from '@/lib/price';
+import { selectOnFocusProps } from '@/lib/decimal';
 import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
 import { Button, Sheet, cx, friendlyDate, openNativePicker } from './ui';
@@ -744,7 +745,12 @@ function NumField({
         autoComplete="off"
         value={shown}
         placeholder={placeholder}
-        onFocus={() => (focused.current = true)}
+        onFocus={(e) => {
+          focused.current = true;
+          selectOnFocusProps.onFocus(e);
+        }}
+        onMouseUp={selectOnFocusProps.onMouseUp}
+        enterKeyHint="done"
         onChange={(e) => {
           const t = e.target.value.replace(',', '.');
           if (t !== '' && !/^\d*\.?\d*$/.test(t)) return;

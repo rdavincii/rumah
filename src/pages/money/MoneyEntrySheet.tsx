@@ -44,14 +44,12 @@ import {
   catOptions,
   cleanAmount,
   evalExpression,
-  extraPayments,
   isSum,
   pressKey,
   removeName,
   renameName,
   saveName,
   shortPlaceName,
-  uniqueNames,
   type EntryKind,
 } from '@/lib/moneyForm';
 import { newId } from '@/lib/ops';
@@ -62,7 +60,7 @@ import { ArrangeSheet } from '@/components/Arrange';
 import { useListOrder } from '@/lib/order';
 import { amountFontPx, buildBillRow, countUp, receiptToFill, type ReceiptFill } from './entryHelpers';
 import { markBillPaidOps } from './model';
-import { useMoneyPrefs, useUsedAccounts } from './prefs';
+import { useMoneyPrefs, usePaymentExtras, useUsedAccounts } from './prefs';
 import { TZ, useBudgetCheck, withAlert } from './shared';
 
 type Mode = EntryKind | 'bill';
@@ -130,8 +128,8 @@ export function MoneyEntrySheet({
   const [expenseCat, setExpenseCat] = useState(expense?.category || 'Food & Drinks');
   const [incomeCat, setIncomeCat] = useState(income?.source || 'Salary');
   const [billCat, setBillCat] = useState(bill?.category || 'Bills & Utilities');
-  const [payment, setPayment] = useState(init.paymentMethod ?? '');
-  const [account, setAccount] = useState(init.account ?? '');
+  const [payment, setPayment] = useState(init.paymentMethod ?? (isNew ? prefs.defaultPayment ?? '' : ''));
+  const [account, setAccount] = useState(init.account ?? (isNew ? prefs.defaultAccount ?? '' : ''));
   const [date, setDate] = useState(start.date);
   const [time, setTime] = useState(start.time || '12:00');
   const [note, setNote] = useState(() => {
@@ -197,14 +195,7 @@ export function MoneyEntrySheet({
   const catOpt = catList.find((o) => o.name.toLowerCase() === category.toLowerCase());
   const { icon: CatIcon, color: catColor } = entryCatStyle(catKind, category, catOpt?.icon);
 
-  const paymentExtras = useMemo(() => {
-    const recent = [...tables.expenses]
-      .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
-      .map((e) => e.paymentMethod)
-      .concat((tables.incomes ?? []).map((i) => i.paymentMethod))
-      .concat((tables.bills ?? []).map((b) => b.paymentMethod));
-    return extraPayments(prefs, uniqueNames(recent).slice(0, 6), payment);
-  }, [tables.expenses, tables.incomes, tables.bills, prefs, payment]);
+  const paymentExtras = usePaymentExtras(prefs, payment);
   const accounts = accountOptions(prefs, usedAccounts, account);
   const linkedMeals = expense?.id ? tables.meals.filter((m) => m.expenseId === expense.id) : [];
   const savedBill = bill?.id ? (tables.bills ?? []).find((b) => b.id === bill.id) ?? (bill as Bill) : null;
