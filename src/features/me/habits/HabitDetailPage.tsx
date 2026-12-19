@@ -143,7 +143,7 @@ export function HabitDetailPage() {
               {stats.weeks.map(w => (
                 <li key={w.ws} className="flex-1 flex flex-col items-center justify-end gap-1 h-full" title={`Week of ${formatDate(w.ws)}: ${w.rate === null ? 'nothing due' : `${w.done} of ${w.scheduled}`}`}>
                   <div className={cn('w-full rounded-t-md', w.rate === null ? 'bg-muted' : 'bg-accent')} style={{ height: `${w.rate === null ? 6 : Math.max(6, w.rate * 100)}%` }} />
-                  <span className="text-[10px] text-ink-2">{parts(w.ws).d}/{parts(w.ws).m}</span>
+                  <span className="text-[11px] text-ink-2">{parts(w.ws).d}/{parts(w.ws).m}</span>
                   <span className="sr-only">{w.rate === null ? 'nothing due' : pct(w.rate)}</span>
                 </li>
               ))}
@@ -197,7 +197,7 @@ export function HabitDetailPage() {
 
 function Stat({ label, value, unit, icon }: { label: string; value: string; unit?: string; icon?: React.ReactNode }) {
   return (
-    <Card className="p-3.5">
+    <Card className="p-4">
       <p className="text-xs text-ink-2 flex items-center gap-1.5">{icon}{label}</p>
       <p className="font-rounded tracking-tight text-2xl font-semibold mt-1 leading-none tabular-nums">{value}</p>
       {unit && <p className="text-xs text-ink-2 mt-1 tabular-nums">{unit}</p>}

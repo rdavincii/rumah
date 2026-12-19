@@ -324,7 +324,7 @@ export function SpendingPage() {
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm text-ink-3">Spent in {monthLabel(selected)}</p>
-            <p className="font-rounded text-[32px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(total)}</p>
+            <p className="font-rounded text-[34px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(total)}</p>
           </div>
           <div className="text-right text-xs text-ink-3">
             {delta != null && (

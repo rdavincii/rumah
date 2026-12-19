@@ -282,7 +282,7 @@ export const SORT_ITEM = 'bg-surface first:rounded-t-2xl last:rounded-b-2xl';
 /** A plain row for sort mode: optional leading visual, title, subtitle and the handle. */
 export function SortRow({ leading, title, subtitle, handle, trailing, className }: { leading?: ReactNode; title: ReactNode; subtitle?: ReactNode; handle: ReactNode; trailing?: ReactNode; className?: string }) {
   return (
-    <div className={cx('flex min-h-14 items-center gap-3 py-1.5 pl-3.5 pr-1', className)}>
+    <div className={cx('flex min-h-14 items-center gap-3 py-1.5 pl-4 pr-1', className)}>
       {leading}
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-medium">{title}</p>

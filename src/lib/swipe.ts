@@ -1,39 +1,69 @@
 // Pure maths for iOS-style swipe-to-reveal rows (see components/SwipeActions.tsx).
-// Offsets are in px; negative means the row content has moved left to show the actions.
+// App rule: swipe RIGHT (finger moves left to right) reveals the leading actions on the left edge,
+// which is Delete in red. Swipe LEFT reveals the trailing actions on the right edge, which is Edit.
+// Offsets are in px: positive means the content moved right (leading actions showing),
+// negative means it moved left (trailing actions showing).
 
-/** Fraction of the row width past which letting go deletes (full swipe). */
+/** Fraction of the row width past which letting go runs the side's full-swipe action. */
 export const FULL_SWIPE = 0.6;
 /** px per ms: a flick this fast decides open/closed regardless of distance. */
 export const FLICK = 0.3;
 
-/**
- * Where the content sits while the finger drags. `start` is the offset when the drag began
- * (0 closed, -actionsWidth open), `dx` the finger movement. Dragging right past closed gives
- * a little rubber band; past the actions it follows the finger only if full swipe is on.
- */
-export function dragOffset(start: number, dx: number, actionsWidth: number, rowWidth: number, fullSwipe: boolean): number {
-  const raw = start + dx;
-  if (raw > 0) return raw / 6;
-  const limit = fullSwipe ? rowWidth : actionsWidth;
-  if (-raw <= actionsWidth) return raw;
-  const over = -raw - actionsWidth;
-  const room = limit - actionsWidth;
-  // Past the actions: follow the finger when a full swipe is allowed, else resist hard.
-  const extra = fullSwipe ? Math.min(over, room) : over / 4;
-  return -(actionsWidth + extra);
+/** One side of the row: how wide its buttons are, and whether a full swipe runs an action. */
+export interface SwipeSide {
+  width: number;
+  full: boolean;
 }
 
-export type SwipeEnd = 'closed' | 'open' | 'full';
+export type SwipeEnd = 'closed' | 'leading' | 'trailing' | 'fullLeading' | 'fullTrailing';
 
-/** What the row snaps to when the finger lifts. `velocity` is px/ms (negative = moving left). */
-export function settle(offset: number, velocity: number, actionsWidth: number, rowWidth: number, fullSwipe: boolean): SwipeEnd {
-  if (fullSwipe && rowWidth > 0 && -offset >= rowWidth * FULL_SWIPE) return 'full';
-  if (velocity <= -FLICK) return 'open';
-  if (velocity >= FLICK) return 'closed';
-  return -offset > actionsWidth / 2 ? 'open' : 'closed';
+/** Reveal distance (>= 0) for one side, with a rubber band where there is nothing more to show. */
+function reveal(raw: number, side: SwipeSide, rowWidth: number): number {
+  if (side.width <= 0) return raw / 6;
+  if (raw <= side.width) return raw;
+  const over = raw - side.width;
+  const room = Math.max(0, rowWidth - side.width);
+  // Past the buttons: follow the finger when a full swipe is allowed, else resist hard.
+  return side.width + (side.full ? Math.min(over, room) : over / 4);
+}
+
+/**
+ * Where the content sits while the finger drags. `start` is the offset when the drag began
+ * (0 closed, +leading.width or -trailing.width when open), `dx` the finger movement.
+ */
+export function dragOffset(start: number, dx: number, leading: SwipeSide, trailing: SwipeSide, rowWidth: number): number {
+  const raw = start + dx;
+  if (raw >= 0) return reveal(raw, leading, rowWidth);
+  return -reveal(-raw, trailing, rowWidth);
+}
+
+/** What the row snaps to when the finger lifts. `velocity` is px/ms (positive = moving right). */
+export function settle(offset: number, velocity: number, leading: SwipeSide, trailing: SwipeSide, rowWidth: number): SwipeEnd {
+  if (offset === 0) return 'closed';
+  const isLeading = offset > 0;
+  const side = isLeading ? leading : trailing;
+  if (side.width <= 0) return 'closed';
+  const dist = Math.abs(offset);
+  // Speed towards opening this side.
+  const opening = isLeading ? velocity : -velocity;
+  if (side.full && rowWidth > 0 && dist >= rowWidth * FULL_SWIPE) return isLeading ? 'fullLeading' : 'fullTrailing';
+  if (opening >= FLICK) return isLeading ? 'leading' : 'trailing';
+  if (opening <= -FLICK) return 'closed';
+  return dist > side.width / 2 ? (isLeading ? 'leading' : 'trailing') : 'closed';
 }
 
 /** Rest offset for a settled state. */
-export function restOffset(end: SwipeEnd, actionsWidth: number, rowWidth: number): number {
-  return end === 'open' ? -actionsWidth : end === 'full' ? -rowWidth : 0;
+export function restOffset(end: SwipeEnd, leading: SwipeSide, trailing: SwipeSide, rowWidth: number): number {
+  switch (end) {
+    case 'leading':
+      return leading.width;
+    case 'trailing':
+      return -trailing.width;
+    case 'fullLeading':
+      return rowWidth;
+    case 'fullTrailing':
+      return -rowWidth;
+    default:
+      return 0;
+  }
 }

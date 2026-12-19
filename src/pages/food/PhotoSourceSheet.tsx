@@ -29,7 +29,7 @@ export function PhotoSourceSheet({
           <div className="fixed inset-0 z-[60] flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
             <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
             <div className="animate-sheet pb-safe relative w-full max-w-lg px-2 pb-2">
-              <div className="divide-y divide-line overflow-hidden rounded-[14px] bg-surface">
+              <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
                 <p className="px-4 py-3 text-center text-[13px] text-ink-3">{title}</p>
                 <button
                   type="button"
@@ -37,7 +37,7 @@ export function PhotoSourceSheet({
                     takeRef.current?.click();
                     onClose();
                   }}
-                  className="h-14 w-full text-[19px] text-accent active:bg-muted"
+                  className="h-14 w-full text-[20px] text-accent active:bg-muted"
                 >
                   Take photo
                 </button>
@@ -47,7 +47,7 @@ export function PhotoSourceSheet({
                     chooseRef.current?.click();
                     onClose();
                   }}
-                  className="h-14 w-full text-[19px] text-accent active:bg-muted"
+                  className="h-14 w-full text-[20px] text-accent active:bg-muted"
                 >
                   Choose photo
                 </button>
@@ -58,13 +58,13 @@ export function PhotoSourceSheet({
                       onRemove();
                       onClose();
                     }}
-                    className="h-14 w-full text-[19px] text-danger active:bg-muted"
+                    className="h-14 w-full text-[20px] text-danger active:bg-muted"
                   >
                     Remove photo
                   </button>
                 )}
               </div>
-              <button type="button" onClick={onClose} className="mt-2 h-14 w-full rounded-[14px] bg-surface text-[19px] font-semibold text-accent active:bg-muted">
+              <button type="button" onClick={onClose} className="mt-2 h-14 w-full rounded-2xl bg-surface text-[20px] font-semibold text-accent active:bg-muted">
                 Cancel
               </button>
             </div>
@@ -87,7 +87,7 @@ export function PhotoButton({ src, name, onPick, onRemove, className = 'bg-muted
         type="button"
         aria-label={src ? `Change the photo of ${name}` : `Add a photo of ${name}`}
         onClick={() => setOpen(true)}
-        className={`flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-accent active:opacity-60 ${className}`}
+        className={`flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-accent active:opacity-60 ${className}`}
       >
         {src ? (
           <img src={src} alt="" width={44} height={44} decoding="async" className="size-full object-cover" />

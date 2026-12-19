@@ -267,7 +267,7 @@ export function ItemDetailPage() {
       {duration && (f.unit?.lifespans.length ?? 0) > 0 && (
         <>
           <SectionTitle>How long each lasted</SectionTitle>
-          <Card className="flex flex-wrap gap-2 p-3.5">
+          <Card className="flex flex-wrap gap-2 p-4">
             {f.unit!.lifespans.map((d, i) => (
               <Badge key={i} tone="neutral">
                 #{i + 1}: {Math.round(d)} days
@@ -303,7 +303,7 @@ export function ItemDetailPage() {
       <Card className="divide-y divide-line">
         {events.length === 0 && <p className="px-4 py-4 text-sm text-ink-3">No activity yet.</p>}
         {(showAll ? events : events.slice(0, 12)).map((e) => (
-          <div key={e.id} className="flex items-center gap-3 px-3.5 py-2.5">
+          <div key={e.id} className="flex items-center gap-3 px-4 py-2.5">
             <Avatar member={members.get(e.memberId ?? '')} size={26} />
             <div className="min-w-0 flex-1">
               <p className="text-sm">
@@ -336,7 +336,7 @@ export function ItemDetailPage() {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="bg-surface p-3.5">
+    <div className="bg-surface p-4">
       <p className="text-xs text-ink-3">{label}</p>
       <p className="mt-0.5 text-[15px] font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-ink-3">{hint}</p>}

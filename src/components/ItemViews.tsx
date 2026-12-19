@@ -75,7 +75,7 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
       <div className="pointer-events-none relative overflow-hidden rounded-2xl bg-surface">
         <TilePhoto item={item} />
         <div className="px-2.5 pb-2.5 pt-2">
-          <p className="line-clamp-2 min-h-[2.5em] text-[14px] font-medium leading-[1.25] break-words">{item.name}</p>
+          <p className="line-clamp-2 min-h-[2.5em] text-[15px] font-medium leading-[1.25] break-words">{item.name}</p>
           <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{stockLabel(item)}</p>
           <div className="mt-1.5 min-h-[20px]">
             <StatusBadge f={f} />
@@ -96,7 +96,7 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
       >
         <TilePhoto item={item} />
         <div className="px-2.5 pb-2.5 pt-2">
-          <p className="line-clamp-2 min-h-[2.5em] text-[14px] font-medium leading-[1.25] break-words">{item.name}</p>
+          <p className="line-clamp-2 min-h-[2.5em] text-[15px] font-medium leading-[1.25] break-words">{item.name}</p>
           <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{stockLabel(item)}</p>
           <div className="mt-1.5 min-h-[20px]">
             <StatusBadge f={f} />
@@ -196,7 +196,7 @@ function ItemDetailsRow({ item, f, last, location, owner }: ItemWithForecast & {
     <div
       role="button"
       tabIndex={0}
-      className="flex cursor-pointer items-start gap-3 px-3.5 py-3 transition hover:bg-muted/50"
+      className="flex cursor-pointer items-start gap-3 px-4 py-3 transition hover:bg-muted/50"
       onClick={() => open(item.id)}
       onKeyDown={onActivate(() => open(item.id))}
     >

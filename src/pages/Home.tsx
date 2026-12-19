@@ -136,7 +136,7 @@ export function HomePage() {
                 key={item.id}
                 role="button"
                 tabIndex={0}
-                className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5"
+                className="flex cursor-pointer items-center gap-3 px-4 py-2.5"
                 onClick={() => navigate(`/item/${item.id}`)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {

@@ -370,3 +370,17 @@ input[inputmode='numeric']:focus {
   border-color: transparent !important;
   outline: none !important;
 }
+
+/* 44pt touch target for controls drawn smaller (DESIGN.md: touch targets). */
+@utility hit-44 {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}

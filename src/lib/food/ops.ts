@@ -89,14 +89,24 @@ export function updateMealOps(id: string, patch: Partial<Record<keyof Meal, unkn
 export function mealPriceOps(
   meal: Pick<Meal, 'id' | 'ts' | 'foodName' | 'memberId' | 'expenseId'>,
   amountSen: number | null,
-  existing: Pick<Expense, 'id' | 'amountSen'> | undefined,
-  opts: { scope?: SpendScope; merchant?: string } = {},
+  existing: Pick<Expense, 'id' | 'amountSen'> & { paymentMethod?: string } | undefined,
+  opts: { scope?: SpendScope; merchant?: string; paymentMethod?: string } = {},
 ): Op[] {
   const has = amountSen != null && Number.isSafeInteger(amountSen) && amountSen > 0;
   if (existing) {
     if (!has) return [{ t: 'delete', table: 'expenses', id: existing.id }, { t: 'upsert', table: 'meals', row: { id: meal.id, expenseId: '' } }];
-    if (existing.amountSen === amountSen && opts.merchant === undefined) return [];
-    return [{ t: 'upsert', table: 'expenses', row: clean({ id: existing.id, amountSen, merchant: opts.merchant?.trim() || undefined }) }];
+    const payChanged = opts.paymentMethod !== undefined && (opts.paymentMethod || '') !== (existing.paymentMethod || '');
+    if (existing.amountSen === amountSen && opts.merchant === undefined && !payChanged) return [];
+    return [{
+      t: 'upsert',
+      table: 'expenses',
+      row: clean({
+        id: existing.id,
+        amountSen,
+        merchant: opts.merchant?.trim() || undefined,
+        ...(payChanged ? { paymentMethod: opts.paymentMethod || '' } : {}),
+      }),
+    }];
   }
   if (!has) return [];
   const e: Expense = {
@@ -106,6 +116,7 @@ export function mealPriceOps(
     ts: meal.ts,
     item: meal.foodName || 'Meal',
     merchant: opts.merchant?.trim() || undefined,
+    paymentMethod: opts.paymentMethod || undefined,
     category: 'Food & Drinks',
     amountSen: amountSen!,
     currency: 'MYR',

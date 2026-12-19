@@ -5,7 +5,7 @@ import { useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, cx } from '@/components/ui';
 import { StoreInput } from '@/components/BuySheet';
-import { PaidWithField } from './PaidWithField';
+import { PaidWithPicker } from './PaidWithField';
 import { PhotoButton } from './PhotoSourceSheet';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
 import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
@@ -115,16 +115,17 @@ export function ReviewSheet({
           if (file) setKeepPhoto(true);
         }}
       />
-      {empty && state.transcript && <p className="mb-3 text-sm text-warn">I couldn’t find a price or a food in that. Add the details below.</p>}
+      {empty && state.transcript && <p className="mb-3 text-[15px] text-warn">I couldn’t find a price or a food in that. Add the details below.</p>}
       {anySpend && (
-        <Group label="Spends go to">
-          <Segmented aria-label="Spends go to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'Mine' }, { value: 'household', label: 'Household' }]} />
-        </Group>
-      )}
-      {anySpend && (
-        <Field label="Paid with (optional)">
-          <PaidWithField value={paidWith} onChange={setPaidWith} />
-        </Field>
+        // Payment method and who the spends belong to share one line, like the Money sheet.
+        <div className="mb-3 flex min-h-11 min-w-0 items-center gap-2">
+          <div className="min-w-0 max-w-[46%] shrink-0">
+            <PaidWithPicker value={paidWith} onChange={setPaidWith} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <Segmented aria-label="Spends go to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
+          </div>
+        </div>
       )}
       {anyPhoto && (
         <Toggle label="Save the photo with the meal" on={keepPhoto} onToggle={setKeepPhoto} />
@@ -137,7 +138,7 @@ export function ReviewSheet({
       <Button variant="ghost" className="mt-2 w-full" onClick={() => setDrafts((all) => [...all, blankDraft(all[all.length - 1]?.ts ?? Date.now())])}>
         <Plus size={16} /> Add another entry
       </Button>
-      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[15px] text-danger">{error}</p>}
     </Sheet>
   );
 }
@@ -212,9 +213,10 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
 
   return (
     <div className="rounded-2xl bg-muted p-3">
-      {/* Meal name and price share a row; a price makes it a spend, empty means none. */}
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_40%] gap-2">
-        <div className="min-w-0 [&>label]:mb-0">
+      {/* Meal name takes three of four columns and price the fourth: the same width as the macro
+          boxes below, so their edges line up. A price makes it a spend, empty means none. */}
+      <div className="grid min-w-0 grid-cols-4 gap-2">
+        <div className="col-span-3 min-w-0 [&>label]:mb-0">
           <Field label="Meal name">
             <Input name="item" autoComplete="off" enterKeyHint="done" value={d.item} placeholder="e.g. Nasi lemak…" onChange={(e) => onChange({ ...d, item: e.target.value, meal: meal && !meal.baseKey ? { ...meal, foodName: e.target.value } : meal })} />
           </Field>
@@ -229,7 +231,8 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
               enterKeyHint="done"
               name="price"
               autoComplete="off"
-              className="text-right tabular-nums"
+              className="px-2! text-right tabular-nums"
+              maxLength={7}
               value={amountText}
               placeholder="0.00"
               onChange={(e) => {
@@ -277,18 +280,18 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
             <Segmented aria-label="Meal" value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
           </Group>
           <ComponentsEditor parts={meal.components} myFoods={myFoods} startOpen={addedAt ?? undefined} onChange={(parts) => onChange(withComponents(d, parts))} />
-          {meal.note && <p className="text-xs text-ink-3">{meal.note}</p>}
+          {meal.note && <p className="text-[13px] text-ink-3">{meal.note}</p>}
         </div>
       )}
       {meal?.eaten && !meal.components && (
         <div className="mt-2">
           <div className="mb-3 flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-sm">
+            <p className="min-w-0 flex-1 truncate text-[15px]">
               <span className="font-medium">{meal.foodName || d.item || 'Food'}</span>
               <span className="text-ink-3"> · {meal.servingLabel}</span>
             </p>
             <ConfidenceBadge c={meal.confidence} src={meal.nutritionSource} />
-            <Button size="sm" variant="outline" onClick={() => setPicking((p) => !p)}>
+            <Button size="sm" variant="soft" onClick={() => setPicking((p) => !p)}>
               <Search size={14} /> {picking ? 'Close' : 'Find food'}
             </Button>
           </div>
@@ -330,7 +333,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
             values={meal}
             onChange={setMacro}
           />
-          {meal.note && <p className="text-xs text-ink-3">{meal.note}</p>}
+          {meal.note && <p className="text-[13px] text-ink-3">{meal.note}</p>}
           <button
             type="button"
             onClick={() => {
@@ -346,7 +349,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
       {d.warnings.length > 0 && (
         <ul className="mt-2 space-y-1">
           {d.warnings.map((w, i) => (
-            <li key={i} className="text-xs text-warn">
+            <li key={i} className="text-[13px] text-warn">
               {w}
             </li>
           ))}
@@ -429,7 +432,7 @@ export function Toggle({ label, on, onToggle }: { label: string; on: boolean; on
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onToggle(!on)} className="mt-1 flex w-full items-center justify-between py-2 text-[15px] font-medium">
       {label}
-      <span className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}>
+      <span className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-ok' : 'bg-muted')}>
         <span className={cx('absolute left-0.5 top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', on ? 'translate-x-5' : 'translate-x-0')} />
       </span>
     </button>

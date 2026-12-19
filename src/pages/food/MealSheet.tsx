@@ -16,6 +16,7 @@ import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
 import { blankItem, mealAsItem } from '@/lib/food/items';
 import { stockUseOps } from '@/lib/food/inventoryParts';
 import { ComponentsEditor } from './ComponentsEditor';
+import { PaidWithPicker } from './PaidWithField';
 import { PhotoButton } from './PhotoSourceSheet';
 import { Group, MacroInputs } from './ReviewSheet';
 import { TZ, useFood } from './useFood';
@@ -34,6 +35,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
   const [qtyText, setQtyText] = useState(String(meal.quantity ?? 1));
   const [priceText, setPriceText] = useState(expense ? senToInput(expense.amountSen) : '');
   const [scope, setScope] = useState<SpendScope>('personal');
+  const [paidWith, setPaidWith] = useState(expense?.paymentMethod ?? '');
   const [asking, setAsking] = useState(false);
   const [addedAt, setAddedAt] = useState<number | null>(null);
   const local = usePendingPhoto(meal.id);
@@ -87,7 +89,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     }
     const ops = [
       ...updateMealOps(meal.id, { foodName, mealType: m.mealType, ts: m.ts, note: m.note?.trim() || null, ...patch }),
-      ...mealPriceOps({ ...meal, foodName, ts: m.ts }, priceSen, expense, { scope }),
+      ...mealPriceOps({ ...meal, foodName, ts: m.ts }, priceSen, expense, { scope, paymentMethod: paidWith.trim() }),
       ...stockOps,
     ];
     commitWithUndo(ops, used || stockOps.length ? 'Meal updated. Stock updated.' : 'Meal updated');
@@ -112,9 +114,9 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       footer={
         asking ? (
           <div className="space-y-2">
-            <p className="text-sm text-ink-2">This meal is linked to a spend of {formatRM(expense?.amountSen ?? 0)}. Delete the spend too?</p>
+            <p className="text-[15px] text-ink-2">This meal is linked to a spend of {formatRM(expense?.amountSen ?? 0)}. Delete the spend too?</p>
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" onClick={() => remove(false)}>Meal only</Button>
+              <Button variant="soft" onClick={() => remove(false)}>Meal only</Button>
               <Button variant="danger" onClick={() => remove(true)}>Both</Button>
             </div>
             <Button variant="ghost" className="w-full" onClick={() => setAsking(false)}>Cancel</Button>
@@ -140,13 +142,16 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
     >
       {/* Clip sideways: nothing in the sheet may scroll horizontally on a phone. */}
       <div className="-mx-4 min-w-0 overflow-x-hidden px-4">
-      {/* Photo, meal name and price share one row; the spend hint sits under them. */}
-      <div className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_36%] items-end gap-2">
-        <PhotoButton src={img ?? null} name={m.foodName || 'this meal'} onPick={addPhoto} onRemove={removePhoto} />
-        <div className="min-w-0 [&>label]:mb-0">
-          <Field label="Meal name">
-            <Input name="food" autoComplete="off" enterKeyHint="done" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
-          </Field>
+      {/* Photo + meal name take three of four columns; price takes the fourth, the same width as the
+          macro boxes (kcal, Protein, Carbs, Fat) so their edges line up. */}
+      <div className="grid min-w-0 grid-cols-4 items-end gap-2">
+        <div className="col-span-3 flex min-w-0 items-end gap-2">
+          <PhotoButton src={img ?? null} name={m.foodName || 'this meal'} onPick={addPhoto} onRemove={removePhoto} />
+          <div className="min-w-0 flex-1 [&>label]:mb-0">
+            <Field label="Meal name">
+              <Input name="food" autoComplete="off" enterKeyHint="done" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
+            </Field>
+          </div>
         </div>
         <div className="min-w-0 [&>label]:mb-0">
           <Field label="Price (RM)">
@@ -159,7 +164,8 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
               name="price"
               autoComplete="off"
               placeholder="0.00"
-              className="text-right tabular-nums"
+              maxLength={7}
+              className="px-2! text-right tabular-nums"
               value={priceText}
               onChange={(e) => setPriceText(e.target.value)}
               onBlur={() => setPriceText((t) => settlePriceText(t))}
@@ -170,9 +176,17 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       <p className="mt-1.5 mb-3 px-1 text-[13px] text-ink-3">
         {expense ? 'Linked to a spend. Clear the price to remove it.' : 'A price also logs a spend.'}
       </p>
-      {!expense && priceSen != null && priceSen > 0 && (
-        <div className="mb-3">
-          <Segmented aria-label="Spend goes to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
+      {priceSen != null && priceSen > 0 && (
+        // Payment method and who the spend belongs to share one line, like the Money sheet.
+        <div className="mb-3 flex min-h-11 min-w-0 items-center gap-2">
+          <div className="min-w-0 max-w-[46%] shrink-0">
+            <PaidWithPicker value={paidWith} onChange={setPaidWith} seed={!expense} />
+          </div>
+          {!expense && (
+            <div className="min-w-0 flex-1">
+              <Segmented aria-label="Spend goes to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
+            </div>
+          )}
         </div>
       )}
       <Group label="Meal">

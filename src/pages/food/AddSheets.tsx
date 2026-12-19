@@ -20,6 +20,8 @@ import type { Op } from '@/lib/types';
 import { commit } from '@/app/state';
 import { prepareImage } from '@/lib/photos';
 import { FoodPicker } from './FoodPicker';
+import { StockMealSheet } from './StockMealSheet';
+import type { Item } from '@/lib/types';
 import { setPendingReview } from './pendingReview';
 import { blankDraft, type ReviewState } from './ReviewSheet';
 import { toRef, TZ } from './useFood';
@@ -31,11 +33,14 @@ interface Common {
 }
 
 export function SearchSheet({ onClose, onReview, myFoods }: Common) {
+  const [eating, setEating] = useState<Item | null>(null);
+  if (eating) return <StockMealSheet item={eating} onClose={onClose} />;
   return (
     <Sheet open onClose={onClose} title="Find a food">
       <FoodPicker
         myFoods={myFoods}
         onPick={(f) => onReview({ drafts: [foodToDraft(f.name, f, 1, Date.now(), TZ)], source: 'manual' })}
+        onPickItem={setEating}
       />
     </Sheet>
   );
@@ -86,7 +91,7 @@ export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common &
       <div className="overflow-hidden rounded-2xl bg-black">
         <BarcodeScanner onDetected={look} paused={busy || !!msg} />
       </div>
-      <p className="mt-2 text-center text-xs text-ink-3">Point the camera at the barcode on the pack.</p>
+      <p className="mt-2 text-center text-[13px] text-ink-3">Point the camera at the barcode on the pack.</p>
       <div className="mt-4 flex items-end gap-2">
         <div className="flex-1">
           <Field label="Or type the number">
@@ -108,10 +113,10 @@ export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common &
         </Button>
       </div>
       {msg && (
-        <div className="rounded-xl bg-muted p-3 text-sm text-ink-2">
+        <div className="rounded-xl bg-muted p-3 text-[15px] text-ink-2">
           <p role="status">{msg}</p>
           <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setMsg(null)}>Scan again</Button>
+            <Button size="sm" variant="soft" onClick={() => setMsg(null)}>Scan again</Button>
             <Button size="sm" variant="primary" onClick={() => onReview({ drafts: [blankDraft(Date.now())], source: 'manual' })}>Enter it myself</Button>
           </div>
         </div>
@@ -201,12 +206,12 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
   return (
     <Sheet open onClose={onClose} title="Scan a photo">
       {!cfg ? (
-        <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Connect your household Sheet in Settings to use photo AI.</p>
+        <p className="rounded-xl bg-muted p-3 text-[15px] text-ink-2">Connect your household Sheet in Settings to use photo AI.</p>
       ) : config.hasGemini === false ? (
-        <p className="rounded-xl bg-muted p-3 text-sm text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
+        <p className="rounded-xl bg-muted p-3 text-[15px] text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
       ) : (
         <>
-          <p className="mb-3 flex items-start gap-2 text-sm text-ink-2">
+          <p className="mb-3 flex items-start gap-2 text-[15px] text-ink-2">
             <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
             Snap your plate or a receipt. A meal is logged as one entry you can fix; a receipt opens the receipt check.
           </p>
@@ -216,12 +221,12 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
             <Button variant="primary" size="lg" disabled={busy} onClick={() => camRef.current?.click()}>
               <Camera size={18} /> Camera
             </Button>
-            <Button variant="outline" size="lg" disabled={busy} onClick={() => galRef.current?.click()}>
+            <Button variant="soft" size="lg" disabled={busy} onClick={() => galRef.current?.click()}>
               <ImagePlus size={18} /> Photos
             </Button>
           </div>
           {busy && (
-            <div className="mt-3 rounded-xl bg-muted p-3 text-center text-sm text-ink-2">
+            <div className="mt-3 rounded-xl bg-muted p-3 text-center text-[15px] text-ink-2">
               <p role="status" className="flex items-center justify-center gap-2">
                 <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Reading your photo…
               </p>
@@ -230,7 +235,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
               </Button>
             </div>
           )}
-          {err && <p role="alert" className="mt-3 text-sm text-warn">{err}</p>}
+          {err && <p role="alert" className="mt-3 text-[15px] text-warn">{err}</p>}
           {err && !busy && last.current && (
             <div className="mt-2 flex flex-wrap gap-2">
               {retryable && (
@@ -238,14 +243,14 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
                   <RotateCcw size={16} /> Try again
                 </Button>
               )}
-              <Button variant="outline" onClick={() => last.current && onReview(manualReview(last.current.file))}>
+              <Button variant="soft" onClick={() => last.current && onReview(manualReview(last.current.file))}>
                 <PencilLine size={16} /> Fill in myself
               </Button>
             </div>
           )}
           <button
             type="button"
-            className="mt-4 min-h-11 w-full text-center text-xs text-ink-3"
+            className="mt-4 min-h-11 w-full text-center text-[13px] text-ink-3"
             onClick={() => { onClose(); sheetsRef.current?.openReceipt(); }}
           >
             Scanning a shopping receipt? Open the receipt scanner

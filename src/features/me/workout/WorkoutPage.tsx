@@ -37,7 +37,7 @@ function WeekStrip({ data, onSetup }: { data: WorkoutData; onSetup: () => void }
             aria-label={`${weekdayName(d.weekday, true)}: ${d.done ? `done, ${d.label}` : d.kind === 'rest' ? 'rest day' : d.missed ? 'missed' : d.label ?? 'workout'}`}>
             <p className="text-[11px] font-semibold text-ink-2">{weekdayName(d.weekday)}</p>
             <p className="h-5 grid place-items-center text-accent">{d.done ? <Check size={16} aria-hidden /> : d.kind === 'rest' ? <span className="text-[11px] text-ink-2">Rest</span> : <Dumbbell size={14} aria-hidden className={d.missed ? 'text-ink-2' : ''} />}</p>
-            <p className="text-[10px] leading-tight text-ink-2 truncate">{d.kind === 'train' || d.done ? (d.label ?? (d.missed ? 'Missed' : '')) : ''}</p>
+            <p className="text-[11px] leading-tight text-ink-2 truncate">{d.kind === 'train' || d.done ? (d.label ?? (d.missed ? 'Missed' : '')) : ''}</p>
           </li>
         ))}
       </ol>

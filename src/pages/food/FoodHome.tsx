@@ -215,7 +215,7 @@ export function FoodHome() {
         <div className="flex items-center gap-4">
           <Ring value={n.kcal} target={targets.kcal} />
           <div className="min-w-0 flex-1 space-y-2">
-            <p className="text-sm text-ink-2 tabular-nums">
+            <p className="text-[15px] text-ink-2 tabular-nums">
               {left >= 0 ? (
                 <>
                   <span className="font-semibold text-ink">{left}</span> kcal left
@@ -265,7 +265,7 @@ export function FoodHome() {
               aria-label="Hold to talk"
               title="Hold to talk"
               className={cx(
-                'relative inline-flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full text-accent transition-transform [-webkit-touch-callout:none]',
+                'hit-44 relative inline-flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full text-accent transition-transform [-webkit-touch-callout:none]',
                 voice.phase === 'recording' && !voiceMode && (voice.cancelArmed ? 'bg-danger text-white' : 'scale-110 bg-accent text-accent-ink'),
               )}
             >
@@ -279,10 +279,10 @@ export function FoodHome() {
             <SendHorizontal size={20} />
           </IconButton>
         </div>
-        {voice.hint && !voiceMode && <p role="status" className="mt-2 text-xs font-medium text-accent">{voice.hint} — press and hold the mic while you speak.</p>}
-        {voice.error && !voiceMode && <p role="alert" className="mt-2 text-xs text-warn">{voice.error}</p>}
+        {voice.hint && !voiceMode && <p role="status" className="mt-2 text-[13px] font-medium text-accent">{voice.hint} — press and hold the mic while you speak.</p>}
+        {voice.error && !voiceMode && <p role="alert" className="mt-2 text-[13px] text-warn">{voice.error}</p>}
         {showBuilder && <MealBuilder b={builder} myFoods={myFoods} onLog={logBuilt} onReview={reviewBuilt} />}
-        <p className="mt-2 text-xs text-ink-3">
+        <p className="mt-2 text-[13px] text-ink-3">
           Type a meal like “nasi ayam madu” to see its parts and calories, or hold the mic and say what you ate or bought. Prices become spends.
         </p>
         {/* Photo scan lives on the round camera button, so it isn't repeated here. */}
@@ -340,7 +340,7 @@ export function FoodHome() {
       {tips.length > 0 && (
         <Card className="mt-3 space-y-1.5 p-4">
           {tips.map((t, i) => (
-            <p key={i} className="flex gap-2 text-sm text-ink-2">
+            <p key={i} className="flex gap-2 text-[15px] text-ink-2">
               <Lightbulb size={15} className="mt-0.5 shrink-0 text-accent" /> {t}
             </p>
           ))}
@@ -450,13 +450,13 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
       <button type="button" onClick={onClick} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 text-left active:opacity-60">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{m.foodName}</p>
-          <p className="truncate text-xs text-ink-3">
+          <p className="truncate text-[13px] text-ink-3">
             {timeLabel(m.ts, TZ)}
             {showType ? ` · ${m.mealType}` : ''} · {qty}
             {m.expenseId ? ' · paid' : ''}
           </p>
         </div>
-        {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{m.kcal} kcal</span>}
+        {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{m.kcal} kcal</span>}
       </button>
       <PhotoSourceSheet open={asking} title={`Add a photo of ${m.foodName}`} onPick={attach} onClose={() => setAsking(false)} />
     </li>
@@ -467,7 +467,7 @@ function Macro({ label, v, t }: { label: string; v: number; t: number }) {
   const r = t > 0 ? v / t : 0;
   return (
     <div>
-      <div className="mb-0.5 flex justify-between text-xs">
+      <div className="mb-0.5 flex justify-between text-[13px]">
         <span className="text-ink-2">{label}</span>
         <span className="text-ink-3 tabular-nums">
           {Math.round(v)} / {t} g

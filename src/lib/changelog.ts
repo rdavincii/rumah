@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.34',
+    date: '2026-12-19',
+    items: [
+      'Swipe right on any row to delete it, or swipe left to edit it. This now works the same everywhere.',
+      'The price field takes up less room.',
+      'My and Home spend show the payment method beside them.',
+      'Searching the food library also finds what you have in your inventory.',
+      'Foods without nutrition get suggested values you can check and keep.',
+      'Spacing, text sizes and colours are more consistent across the app, and small buttons are easier to tap.',
+    ],
+  },
+  {
     version: '1.33',
     date: '2026-12-19',
     items: [

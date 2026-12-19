@@ -62,7 +62,7 @@ export function Button({
       className={cx(
         'inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl font-medium transition-[background-color,opacity] select-none',
         'disabled:opacity-40 disabled:pointer-events-none active:opacity-60',
-        size === 'sm' && 'h-8 px-3 text-[15px]',
+        size === 'sm' && 'hit-44 h-8 px-3 text-[15px]',
         size === 'md' && 'h-11 px-4 text-[17px]',
         size === 'lg' && 'h-[50px] rounded-2xl px-5 text-[17px] font-semibold',
         // iOS: filled tint for the main action, tinted fill or plain tint text for the rest.
@@ -87,7 +87,7 @@ export function IconButton({ className, children, label, ...rest }: ButtonHTMLAt
       aria-label={label}
       title={label}
       {...rest}
-      className={cx('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent transition-opacity active:opacity-60', className)}
+      className={cx('hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent transition-opacity active:opacity-60', className)}
     >
       {children}
     </button>
@@ -111,7 +111,7 @@ export function Chip({
       onClick={onClick}
       aria-pressed={active === undefined ? undefined : active}
       className={cx(
-        'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium transition-colors',
+        'hit-44 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium transition-colors',
         active ? 'bg-accent text-accent-ink' : 'bg-muted text-ink',
         className,
       )}

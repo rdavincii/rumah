@@ -27,7 +27,7 @@ export function EatLogToggle({ item }: { item: Item }) {
         Log as a meal when I tap Used
         <span className="block text-[13px] text-ink-3">Adds it to {me.name}’s food diary.</span>
       </span>
-      <span className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-line')}>
+      <span className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-ok' : 'bg-line')}>
         <span className={cx('absolute left-0.5 top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', on && 'translate-x-5')} />
       </span>
     </button>

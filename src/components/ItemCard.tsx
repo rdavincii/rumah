@@ -1,4 +1,4 @@
-import { CheckCheck, ListPlus, Minus, PackageOpen, ShoppingCart, Trash2 } from 'lucide-react';
+import { CheckCheck, ListPlus, Minus, PackageOpen, ShoppingCart } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { appStore, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -9,7 +9,7 @@ import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import { daysLeftLabel, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import type { Item, Member } from '@/lib/types';
 import { Avatar, Badge, Button, Card, ProgressBar, cx } from './ui';
-import { SwipeRow } from './SwipeRow';
+import { SwipeActions } from './SwipeActions';
 import { commitWithUndo, toast } from './toast';
 import { tapUsed } from '@/pages/food/stockLog';
 
@@ -122,7 +122,7 @@ export function QuickActions({ item, f, compact }: { item: Item; f?: Forecast; c
 export function ItemCard({ item, f }: ItemWithForecast) {
   const navigate = useNavigate();
   return (
-    <Card className="p-3.5" onClick={() => navigate(`/item/${item.id}`)}>
+    <Card className="p-4" onClick={() => navigate(`/item/${item.id}`)}>
       <div className="mb-3 flex items-center gap-3">
         <ItemThumb item={item} />
         <div className="min-w-0 flex-1">
@@ -159,30 +159,30 @@ export function deleteItemWithUndo(item: Item) {
   commitWithUndo(deleteItemOps(item, appStore.getState().tables), `Deleted ${item.name}`);
 }
 
-/** Compact list row used in Inventory. Swipe right = shopping list, swipe left = delete. */
+/** Compact list row used in Inventory. Swipe right = delete; swipe left = shopping list and edit. */
 export function ItemRow({ item, f, location, owner }: ItemWithForecast & { location?: string; owner?: Member }) {
   const navigate = useNavigate();
   const me = useMe();
+  const { openItemForm } = useSheets();
   const duration = f.mode === 'duration';
   return (
-    <SwipeRow
-      right={{
-        label: 'Shopping list',
-        icon: <ListPlus size={18} />,
-        className: 'bg-accent text-accent-ink',
-        onTrigger: () => addItemToList(item, f, me?.id),
-      }}
-      left={{
-        label: 'Delete',
-        icon: <Trash2 size={18} />,
-        className: 'bg-danger text-white',
-        onTrigger: () => deleteItemWithUndo(item),
-      }}
+    <SwipeActions
+      label={item.name}
+      onDelete={() => deleteItemWithUndo(item)}
+      onEdit={() => openItemForm({ itemId: item.id })}
+      trailing={[
+        {
+          label: 'Shopping list',
+          tone: 'tint',
+          icon: <ListPlus size={18} strokeWidth={1.75} aria-hidden />,
+          onPress: () => addItemToList(item, f, me?.id),
+        },
+      ]}
     >
       <div
         role="button"
         tabIndex={0}
-        className="flex cursor-pointer items-center gap-3 px-3.5 py-3 transition hover:bg-muted/50"
+        className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 active:bg-muted"
         onClick={() => navigate(`/item/${item.id}`)}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
@@ -210,7 +210,7 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
         </div>
         <RowQuickButtons item={item} f={f} />
       </div>
-    </SwipeRow>
+    </SwipeActions>
   );
 }
 

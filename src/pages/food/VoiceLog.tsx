@@ -19,7 +19,7 @@ export function HoldMicButton({ voice, size = 'lg', label }: { voice: HoldToTalk
       aria-pressed={rec}
       className={cx(
         'relative inline-flex shrink-0 select-none items-center justify-center rounded-full transition-[transform,background-color] [-webkit-touch-callout:none]',
-        big ? 'h-20 w-20' : 'h-10 w-10',
+        big ? 'h-20 w-20' : 'hit-44 h-10 w-10',
         rec ? (voice.cancelArmed ? 'scale-90 bg-danger text-white' : 'scale-110 bg-accent text-accent-ink') : big ? 'bg-accent text-accent-ink active:opacity-60' : 'text-ink-2 hover:bg-muted active:opacity-60',
       )}
     >
@@ -39,7 +39,7 @@ export function RecordingStatus({ voice }: { voice: HoldToTalk }) {
   const left = MAX_CLIP_MS - voice.elapsed;
   return (
     <div className="text-center" aria-live="polite">
-      <p className={cx('flex items-center justify-center gap-2 text-sm font-semibold tabular-nums', voice.cancelArmed ? 'text-danger' : 'text-accent')}>
+      <p className={cx('flex items-center justify-center gap-2 text-[15px] font-semibold tabular-nums', voice.cancelArmed ? 'text-danger' : 'text-accent')}>
         <span aria-hidden="true" className={cx('h-2 w-2 rounded-full', voice.cancelArmed ? 'bg-danger' : 'animate-pulse bg-danger')} />
         {formatClock(voice.elapsed)}
         {left < 10_000 && <span className="font-normal text-ink-3">· {Math.ceil(left / 1000)} s left</span>}
@@ -47,7 +47,7 @@ export function RecordingStatus({ voice }: { voice: HoldToTalk }) {
       <p className={cx('mx-auto mt-2 min-h-[3.5rem] max-w-sm text-[17px] leading-snug', voice.live ? 'text-ink' : 'text-ink-3')}>
         {voice.live || (voice.liveAvailable ? 'Listening…' : 'Recording… the words appear when you let go.')}
       </p>
-      <p className={cx('mt-2 text-xs font-medium', voice.cancelArmed ? 'text-danger' : 'text-ink-3')}>
+      <p className={cx('mt-2 text-[13px] font-medium', voice.cancelArmed ? 'text-danger' : 'text-ink-3')}>
         {voice.cancelArmed ? (
           'Release to cancel'
         ) : (
@@ -65,7 +65,7 @@ export function RecordingOverlay({ voice }: { voice: HoldToTalk }) {
   if (voice.phase !== 'recording') return null;
   return createPortal(
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(150px+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4">
-      <div className="animate-sheet w-full max-w-md rounded-[22px] border border-line bg-surface/90 p-4 shadow-xl backdrop-blur-xl">
+      <div className="animate-sheet w-full max-w-md rounded-3xl border border-line bg-surface/90 p-4 shadow-xl backdrop-blur-xl">
         <RecordingStatus voice={voice} />
       </div>
     </div>,
@@ -143,7 +143,7 @@ export function VoiceSheet({
             <button
               type="button"
               onClick={voice.applyImproved}
-              className="mt-2 flex w-full items-start gap-2 rounded-xl bg-accent-soft px-3 py-2 text-left text-sm text-ink-2"
+              className="mt-2 flex w-full items-start gap-2 rounded-xl bg-accent-soft px-3 py-2 text-left text-[15px] text-ink-2"
             >
               <Sparkles size={15} className="mt-0.5 shrink-0 text-accent" />
               <span>
@@ -151,17 +151,17 @@ export function VoiceSheet({
               </span>
             </button>
           )}
-          <p className="mt-2 text-xs text-ink-3">{note ?? `Fix any words, then tap ${logLabel}. Prices like “rm5” become spends.`}</p>
+          <p className="mt-2 text-[13px] text-ink-3">{note ?? `Fix any words, then tap ${logLabel}. Prices like “rm5” become spends.`}</p>
         </div>
       ) : (
-        <p className="mx-auto max-w-xs pt-4 text-center text-sm text-ink-2">
+        <p className="mx-auto max-w-xs pt-4 text-center text-[15px] text-ink-2">
           {intro ?? 'Hold the button and say what you ate or bought, in English or Malay. Let go when you’re done.'}
         </p>
       )}
       {voice.supported && (
         <div className={compact ? 'mt-4 flex items-center gap-3' : 'flex flex-col items-center gap-3 py-5'}>
           <HoldMicButton voice={voice} size={compact ? 'sm' : 'lg'} label={compact && voice.text.trim() ? 'Hold to add more' : undefined} />
-          <span className={cx(compact ? 'flex-1 text-sm' : 'text-sm', voice.hint ? 'font-medium text-accent' : 'text-ink-3')}>
+          <span className={cx(compact ? 'flex-1 text-[15px]' : 'text-[15px]', voice.hint ? 'font-medium text-accent' : 'text-ink-3')}>
             {rec ? '' : voice.hint ?? (compact && voice.text.trim() ? 'Hold to add more' : compact ? 'Or hold to talk' : 'Hold to talk')}
           </span>
           {compact && !rec && voice.text.trim() && !improving && (
@@ -172,11 +172,11 @@ export function VoiceSheet({
         </div>
       )}
       {voice.error && !rec && (
-        <p role="alert" className="mt-3 text-sm text-warn">
+        <p role="alert" className="mt-3 text-[15px] text-warn">
           {voice.error}
         </p>
       )}
-      {!voice.supported && <p className="mt-3 text-sm text-ink-3">Voice isn’t available in this browser. Type it instead.</p>}
+      {!voice.supported && <p className="mt-3 text-[15px] text-ink-3">Voice isn’t available in this browser. Type it instead.</p>}
     </Sheet>
   );
 }

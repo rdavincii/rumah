@@ -1,11 +1,11 @@
 // Edit the items inside a meal. Each item is one row: name with its portion in muted text
 // underneath, calories on the right. Tap a row to edit it inline (name, amount, unit, calories);
-// swipe left for Edit and Delete (or swipe all the way to delete, with undo). Typing an item name
+// swipe left for Edit, swipe right for Delete (or swipe all the way right to delete, with undo). Typing an item name
 // suggests foods live: your inventory and the local table at once, online results a moment later.
 // The globe button next to the name looks it up online and fills that same row. "From inventory"
 // adds a stock item; saving the meal takes those portions from stock. Totals follow the items.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Loader2, Package, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Globe, Loader2, Package, Plus, Trash2 } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { Input } from '@/components/ui';
 import { SwipeActions } from '@/components/SwipeActions';
@@ -84,11 +84,8 @@ export function ComponentsEditor({
               <SwipeActions
                 label={p.name || `item ${i + 1}`}
                 contentClassName="bg-surface"
-                actions={[
-                  { label: 'Edit', tone: 'grey', icon: <Pencil size={18} strokeWidth={1.75} aria-hidden />, onPress: () => edit(i) },
-                  { label: 'Delete', tone: 'danger', icon: <Trash2 size={18} strokeWidth={1.75} aria-hidden />, onPress: () => remove(i) },
-                ]}
-                onFullSwipe={() => remove(i)}
+                onEdit={() => edit(i)}
+                onDelete={() => remove(i)}
               >
                 <button
                   type="button"

@@ -548,7 +548,7 @@ export function MoneyEntrySheet({
             </button>
           </div>
         </div>
-        {calc && <p className="mt-1 h-5 text-[14px] tabular-nums text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
+        {calc && <p className="mt-1 h-5 text-[15px] tabular-nums text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
       </div>
 
       {kind === 'expense' && scan && (
@@ -558,7 +558,7 @@ export function MoneyEntrySheet({
               <img src={scan.url} alt="Receipt being read" className="h-full w-full object-contain" />
               <div className="money-shimmer pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-accent/15 to-transparent" aria-hidden="true" />
               <div className="money-scanline pointer-events-none absolute inset-x-0 h-0.5 bg-accent" aria-hidden="true" />
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black/55 py-2 text-[14px] font-medium text-white">
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black/55 py-2 text-[15px] font-medium text-white">
                 <Loader2 size={15} className="animate-spin" aria-hidden="true" />
                 Reading receipt…
               </div>
@@ -609,7 +609,7 @@ export function MoneyEntrySheet({
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white" style={{ background: catColor }}>
           <CatIcon size={18} aria-hidden="true" />
         </span>
-        <span className="text-[16px] text-ink-2">Category</span>
+        <span className="text-[17px] text-ink-2">Category</span>
         <span className="min-w-0 flex-1 truncate text-right text-[16px] font-medium text-ink">{category}</span>
         <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden="true" />
       </button>
@@ -801,7 +801,7 @@ export function MoneyEntrySheet({
         <button
           type="button"
           onClick={markPaid}
-          className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[16px] font-semibold text-accent-ink active:opacity-80"
+          className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[17px] font-semibold text-accent-ink active:opacity-80"
         >
           <Check size={17} aria-hidden="true" />
           Mark paid · {formatRM(Number(savedBill.amountSen) || 0)}
@@ -828,7 +828,7 @@ export function MoneyEntrySheet({
           <button
             type="button"
             onClick={() => (linkedMeals.length ? setAsking(true) : remove(false))}
-            className={cx('flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-muted text-[16px] font-medium text-danger active:opacity-80', kind === 'bill' && savedBill?.active !== false ? 'mt-2' : 'mt-5')}
+            className={cx('flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-muted text-[17px] font-medium text-danger active:opacity-80', kind === 'bill' && savedBill?.active !== false ? 'mt-2' : 'mt-5')}
           >
             <Trash2 size={17} aria-hidden="true" />
             Delete {kind}
@@ -848,7 +848,7 @@ export function MoneyEntrySheet({
                   takeRef.current?.click();
                   setScanAsk(false);
                 }}
-                className="h-14 w-full text-[19px] text-accent active:bg-muted"
+                className="h-14 w-full text-[20px] text-accent active:bg-muted"
               >
                 Take photo
               </button>
@@ -858,12 +858,12 @@ export function MoneyEntrySheet({
                   chooseRef.current?.click();
                   setScanAsk(false);
                 }}
-                className="h-14 w-full text-[19px] text-accent active:bg-muted"
+                className="h-14 w-full text-[20px] text-accent active:bg-muted"
               >
                 Choose photo
               </button>
             </div>
-            <button type="button" onClick={() => setScanAsk(false)} className="mt-2 h-14 w-full rounded-[14px] bg-surface text-[19px] font-semibold text-accent active:bg-muted">
+            <button type="button" onClick={() => setScanAsk(false)} className="mt-2 h-14 w-full rounded-[14px] bg-surface text-[20px] font-semibold text-accent active:bg-muted">
               Cancel
             </button>
           </div>

@@ -138,7 +138,7 @@ export function Layout() {
               {...tabPress}
               aria-description="Long-press to arrange tabs"
               style={({ isActive }) => (isActive || (match && inHome) ? { color: `var(--tab-${t})` } : undefined)}
-              className="relative flex h-[50px] select-none flex-col items-center justify-center gap-0.5 pt-1 text-[10px] font-medium text-ink-3 [-webkit-touch-callout:none]"
+              className="relative flex h-[50px] select-none flex-col items-center justify-center gap-0.5 pt-1 text-[11px] font-medium text-ink-3 [-webkit-touch-callout:none]"
             >
               <Icon size={24} strokeWidth={1.75} aria-hidden="true" />
               {label}
@@ -262,7 +262,7 @@ function CountBadge({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cx(
-        'absolute min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-[18px] text-accent-ink',
+        'absolute min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] font-semibold leading-[18px] text-accent-ink',
         className,
       )}
     >
@@ -294,7 +294,7 @@ export function HomeTabs() {
         >
           {t.label}
           {!!t.count && (
-            <span className="min-w-[18px] rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-[18px] text-accent-ink">
+            <span className="min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] font-semibold leading-[18px] text-accent-ink">
               {t.count > 99 ? '99+' : t.count}
             </span>
           )}

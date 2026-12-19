@@ -273,7 +273,7 @@ export function ChoresPage() {
                         key={c.id}
                         type="button"
                         onClick={() => setEditing(c)}
-                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-muted/50"
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[15px] font-medium">{c.name}</p>
@@ -447,7 +447,7 @@ function AddChoice({ icon, title, body, onClick }: { icon: ReactNode; title: str
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-3.5 text-left hover:bg-line active:opacity-60"
+      className="flex w-full items-center gap-3 rounded-xl bg-muted px-4 py-4 text-left hover:bg-line active:opacity-60"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent" aria-hidden>
         {icon}

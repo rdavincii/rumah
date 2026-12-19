@@ -5,18 +5,16 @@ import { ArrowLeft, BookOpen, Plus, Trash2 } from 'lucide-react';
 import { commitWithUndo } from '@/components/toast';
 import { Badge, Button, Card, Empty, Field, IconButton, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
 import { PageHeader } from '@/components/Layout';
-import { decimalInputProps, parseDecimal } from '@/lib/decimal';
-import { MEAL_TYPES, type FoodRef, type MealType } from '@/lib/food/model';
-import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
-import { draftsStockOps, itemComponent, portionWord } from '@/lib/food/inventoryParts';
-import { builderToDraft, componentToPart } from '@/lib/food/mealBuilder';
+import type { FoodRef } from '@/lib/food/model';
+import { saveFoodOps } from '@/lib/food/ops';
+import { itemAsFood } from '@/lib/food/stockSuggest';
 import { recipeToFood, sumRecipe, type RecipeLine } from '@/lib/food/recipe';
 import type { FoodRow } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
 import type { Item } from '@/lib/types';
 import { FoodPicker } from './FoodPicker';
 import { InventoryPicker } from './InventoryPicker';
-import { mealTypeAt } from './ReviewSheet';
+import { StockMealSheet } from './StockMealSheet';
 import { toRef, useFood } from './useFood';
 
 type Tab = 'foods' | 'recipes' | 'stock';
@@ -81,12 +79,12 @@ export function FoodLibrary() {
                 <button type="button" onClick={() => setEditing({ kind: f.ingredients?.length ? 'recipe' : 'food', row: f })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-muted">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-medium">{f.name}</p>
-                    <p className="truncate text-xs text-ink-3 tabular-nums">
+                    <p className="truncate text-[13px] text-ink-3 tabular-nums">
                       {f.serving} · P {f.proteinG}g · C {f.carbsG}g · F {f.fatG}g
                     </p>
                   </div>
                   {!f.memberId && <Badge>Shared</Badge>}
-                  <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">{f.kcal} kcal</span>
+                  <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{f.kcal} kcal</span>
                 </button>
               </li>
             ))}
@@ -104,58 +102,6 @@ export function FoodLibrary() {
 
 function slug(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'food';
-}
-
-/** Log portions of one inventory item as a meal; the portions come off stock (with undo). */
-function StockMealSheet({ item, onClose }: { item: Item; onClose: () => void }) {
-  const { tables, memberId } = useFood();
-  const [qtyText, setQtyText] = useState('1');
-  const [mealType, setMealType] = useState<MealType>(() => mealTypeAt(Date.now()));
-  const qty = parseDecimal(qtyText);
-  const ok = qty != null && qty > 0;
-  const comp = itemComponent(item, tables.foods, ok ? qty : 1);
-  const word = portionWord(item);
-
-  function log() {
-    if (!ok) return;
-    const part = { ...componentToPart(comp), itemId: item.id };
-    const draft = builderToDraft(item.name, [part], { ts: Date.now(), mealType });
-    const stock = draftsStockOps([draft], tables.items, { memberId });
-    commitWithUndo(
-      [...draftsToOps(stock.drafts, { memberId, source: 'text', transcript: item.name }), ...stock.ops],
-      `Logged ${item.name}${comp.kcal != null ? ` \u00b7 ${comp.kcal} kcal` : ''}${stock.used ? '. Stock updated.' : ''}`,
-    );
-    onClose();
-  }
-
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Log from stock"
-      footer={
-        <Button variant="primary" className="w-full tabular-nums" disabled={!ok} onClick={log}>
-          Log meal{comp.kcal != null ? ` \u00b7 ${comp.kcal} kcal` : ''}
-        </Button>
-      }
-    >
-      <p className="mb-3 truncate text-[17px] font-semibold">{item.name}</p>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2">
-        <Field label={`How many (${word})`}>
-          <Input {...decimalInputProps} name="portions" className="text-right tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
-        </Field>
-        <div className="mb-3 flex h-11 items-center justify-end rounded-xl bg-muted px-3 tabular-nums">
-          <span className="text-[17px] font-medium">{comp.kcal ?? '\u2013'}</span>
-          <span className="ml-1 text-[13px] text-ink-3">kcal</span>
-        </div>
-      </div>
-      <div className="mb-3">
-        <span className="mb-1 block text-[13px] font-medium text-ink-2">Meal</span>
-        <Segmented aria-label="Meal" value={mealType} onChange={setMealType} options={MEAL_TYPES.map((t) => ({ value: t, label: t }))} />
-      </div>
-      <p className="px-1 text-[13px] text-ink-3">Takes {ok ? qty : 1} {word} from your stock.</p>
-    </Sheet>
-  );
 }
 
 function DeleteBtn({ row, onDone }: { row?: FoodRow; onDone: () => void }) {
@@ -284,19 +230,19 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
         <Field label="Servings"><NumberInput value={servings} onChange={setServings} min={1} step={1} /></Field>
       </div>
       <span className="mb-1 block text-[13px] font-medium text-ink-2">Ingredients</span>
-      {lines.length === 0 && <p className="mb-2 text-sm text-ink-3">Add what goes into the whole pot.</p>}
+      {lines.length === 0 && <p className="mb-2 text-[15px] text-ink-3">Add what goes into the whole pot.</p>}
       <ul className="mb-2 divide-y divide-line overflow-hidden rounded-xl bg-muted">
         {lines.map((l, i) => (
           <li key={i} className="flex items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{l.food.name}</p>
-              <p className="text-xs text-ink-3 tabular-nums">{Math.round(l.food.kcal * l.qty)} kcal</p>
+              <p className="truncate text-[15px] font-medium">{l.food.name}</p>
+              <p className="text-[13px] text-ink-3 tabular-nums">{Math.round(l.food.kcal * l.qty)} kcal</p>
             </div>
             <div className="w-20">
               <NumberInput aria-label={`Amount of ${l.food.name}`} className="tabular-nums" value={l.qty} min={0} step={0.5} onChange={(q) => setLines((all) => all.map((x, j) => (j === i ? { ...x, qty: q ?? 0 } : x)))} />
             </div>
-            <span className="w-14 truncate text-xs text-ink-3">× {l.food.serving}</span>
-            <button type="button" aria-label={`Remove ${l.food.name}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-muted" onClick={() => setLines((all) => all.filter((_, j) => j !== i))}>
+            <span className="w-14 truncate text-[13px] text-ink-3">× {l.food.serving}</span>
+            <button type="button" aria-label={`Remove ${l.food.name}`} className="hit-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-muted" onClick={() => setLines((all) => all.filter((_, j) => j !== i))}>
               <Trash2 size={15} />
             </button>
           </li>
@@ -310,16 +256,20 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
               setLines((all) => [...all, { food: f, qty: 1 }]);
               setAdding(false);
             }}
+            onPickItem={(item) => {
+              setLines((all) => [...all, { food: itemAsFood(item, foodRows), qty: 1 }]);
+              setAdding(false);
+            }}
           />
           <Button variant="ghost" size="sm" className="mt-1 w-full" onClick={() => setAdding(false)}>Cancel</Button>
         </div>
       ) : (
-        <Button variant="outline" className="mb-3 w-full" onClick={() => setAdding(true)}>
+        <Button variant="soft" className="mb-3 w-full" onClick={() => setAdding(true)}>
           <Plus size={16} /> Add ingredient
         </Button>
       )}
       {lines.length > 0 && (
-        <div className="rounded-xl bg-muted p-3 text-sm">
+        <div className="rounded-xl bg-muted p-3 text-[15px]">
           <p className="font-semibold">Per serving: {total.kcal} kcal</p>
           <p className="text-ink-2">
             Protein {total.proteinG}g · Carbs {total.carbsG}g · Fat {total.fatG}g

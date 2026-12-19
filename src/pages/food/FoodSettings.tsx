@@ -69,11 +69,11 @@ export function FoodSettings() {
           <Field label="Fat (g)"><NumberInput value={p.fatTarget} onChange={(v) => set({ fatTarget: v })} min={0} placeholder={String(DEFAULT_TARGETS.fat)} /></Field>
         </div>
         {suggestion ? (
-          <div className="rounded-xl bg-accent-soft p-3 text-sm">
+          <div className="rounded-xl bg-accent-soft p-3 text-[15px]">
             <p className="flex items-center gap-1.5 font-medium text-ink tabular-nums">
               <Sparkles size={15} className="text-accent" /> Suggested: {suggestion} kcal a day
             </p>
-            <p className="mt-0.5 text-xs text-ink-2 tabular-nums">
+            <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
               Your body burns about {base} kcal at rest.{' '}
               {p.weightGoal === 'lose' ? 'Includes a gentle cut to lose weight.' : p.weightGoal === 'gain' ? 'Includes a small surplus to gain.' : 'Keeps your weight steady.'}
               {macros && ` Protein ${macros.proteinTarget} g, carbs ${macros.carbsTarget} g, fat ${macros.fatTarget} g.`}
@@ -81,7 +81,7 @@ export function FoodSettings() {
             <Button size="sm" variant="primary" className="mt-2" onClick={useSuggested}>Use suggested</Button>
           </div>
         ) : (
-          <p className="text-xs text-ink-3">Fill in your profile below to get a suggested target.</p>
+          <p className="text-[13px] text-ink-3">Fill in your profile below to get a suggested target.</p>
         )}
       </Card>
 
@@ -124,7 +124,7 @@ export function FoodSettings() {
               <DateInput value={p.targetWeightDate ?? ''} onChange={(v) => set({ targetWeightDate: v || undefined })} />
             </Field>
             {p.currentWeightKg && p.targetWeightKg && (
-              <p className="col-span-2 -mt-1 mb-3 text-xs text-ink-3">
+              <p className="col-span-2 -mt-1 mb-3 text-[13px] text-ink-3">
                 A safe pace gets you there around {calculateSuggestedTargetDate(p.currentWeightKg, p.targetWeightKg, todayKey)}.{' '}
                 <button type="button" className="py-2 font-medium text-accent" onClick={() => set({ targetWeightDate: calculateSuggestedTargetDate(p.currentWeightKg!, p.targetWeightKg!, todayKey) })}>
                   Use this date
@@ -144,7 +144,7 @@ export function FoodSettings() {
         <Field label="USDA food database key (optional)" hint="Online search works without it. A free key from fdc.nal.usda.gov gives more results. Saved on this phone only.">
           <Input name="fdc-key" value={fdc} onChange={(e) => setFdc(e.target.value)} placeholder="Leave empty to use the demo key" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </Field>
-        <p className="text-xs text-ink-3">
+        <p className="text-[13px] text-ink-3">
           {remoteConfig()
             ? 'Photo scan and AI calorie guesses run through your household Sheet.'
             : 'Connect your household Sheet in Settings to use photo scan and AI calorie guesses.'}
@@ -157,7 +157,7 @@ export function FoodSettings() {
             onChange={(v) => set({ keepMealPhotos: v === 'on' })}
             options={[{ value: 'on', label: 'Save with meal' }, { value: 'off', label: 'Don’t save' }]}
           />
-          <p className="mt-1 text-xs text-ink-3">Saved photos are shrunk to about 100 KB and kept in the “Rumah Photos” folder of your Google Drive. You can still turn it off for one scan.</p>
+          <p className="mt-1 text-[13px] text-ink-3">Saved photos are shrunk to about 100 KB and kept in the “Rumah Photos” folder of your Google Drive. You can still turn it off for one scan.</p>
         </div>
       </Card>
 

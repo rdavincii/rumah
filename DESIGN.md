@@ -73,7 +73,7 @@ a centred 17px inline title fades in. Right side, in order: sync, page extras, s
 (tab pages pass `main`). Subpages pass `back={{ to, label }}` for a tint chevron and label on the left.
 Never repeat the round button's action in the header.
 
-**Tab bar**: blurred `ios-bar`, hairline on top, 50px plus safe area, 24px icons, 10px labels.
+**Tab bar**: blurred `ios-bar`, hairline on top, 50px plus safe area, 24px icons, 11px labels.
 The selected tab is tinted. **Round button** (FAB): 56px, tint, one per tab.
 
 **Inset grouped list** (`Group` + `ListRow`): `bg-surface rounded-2xl`, rows at least 44px, title 17px
@@ -106,6 +106,15 @@ Chip rows wrap, they never scroll sideways.
 
 **Icons**: lucide, stroke 1.75. 20px in headers and rows, 16px in chips, 24px in the tab bar and FAB.
 
+**Swipe actions** (`SwipeActions` from `@/components/SwipeActions`), the same on every list:
+- Swipe **right** shows red **Delete** on the leading (left) edge; a long swipe right deletes at once.
+- Swipe **left** shows grey **Edit** on the trailing (right) edge; extra actions sit just before Edit.
+- Long press or right click opens the trailing side. Each action also has a hidden button that shows on
+  keyboard focus. Only one row is open at a time; tapping elsewhere closes it.
+- API: `<SwipeActions label onDelete onEdit leading? trailing? fullSwipeDelete?>`; extras are
+  `{ label, icon?, tone: 'grey' | 'danger' | 'tint', onPress }`.
+- Action fills: red `#d70015`, grey `#6c6c70` (dark `#636366`), so white labels pass 4.5:1.
+
 ## Motion
 
 One curve: `--ease-ios` = `cubic-bezier(0.32, 0.72, 0, 1)`. 320ms sheets, 150–220ms fades.
@@ -121,7 +130,12 @@ only, never `transition-all`. No looping motion except a loading spinner.
 - **Nothing scrolls sideways.** `html`, `body`, `#root` and sheet bodies clip horizontal overflow.
   Flex children holding text get `min-w-0`; long names `truncate` or `break-words`.
   Check new screens at 375×812 and 390×844: `document.scrollingElement.scrollWidth - innerWidth === 0`.
-- Zoom stays locked; inputs at least 16px.
+- Zoom stays locked; inputs at least 16px. No text under 11px; use the iOS sizes (34, 28, 22, 20, 17, 15, 13, 12, 11).
+- Touch targets at least 44×44. Controls drawn smaller (32px chips, small buttons, 40px icon buttons)
+  get `hit-44`, which pads the hit area without changing the look.
+- Colours come from tokens or the tab tint. Raw hex only for data palettes (spend categories, garden
+  plants, charts) and the fixed iOS fills listed here (switch green, swipe fills, dark segment).
+- Spacing stays on the 4px grid for padding (`p-4`, not `p-3.5`); 2px steps only inside small controls.
 - Light and dark both ship. Check contrast in both.
 
 ## Releases

@@ -1,6 +1,5 @@
 import { memo } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
-import { SwipeRow } from '@/components/SwipeRow';
+import { SwipeActions } from '@/components/SwipeActions';
 import { Badge } from '@/components/ui';
 import { formatDate } from '@/lib/dates';
 import { formatRM } from '@/lib/food/money';
@@ -37,10 +36,7 @@ export const EntryRow = memo(function EntryRow({
 }) {
   const meta = [showDate ? formatDate(e.day) : null, e.store || (e.kind === 'purchase' ? 'Groceries' : null), e.paymentMethod, e.account, e.location].filter(Boolean).join(' · ');
   return (
-    <SwipeRow
-      right={{ label: 'Edit', icon: <Pencil size={18} />, className: 'bg-accent text-accent-ink', onTrigger: () => onEdit(e) }}
-      left={{ label: 'Delete', icon: <Trash2 size={18} />, className: 'bg-danger text-white', onTrigger: () => onDelete(e) }}
-    >
+    <SwipeActions label={e.item} onDelete={() => onDelete(e)} onEdit={() => onEdit(e)}>
       <button type="button" onClick={() => onEdit(e)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm active:bg-muted">
         <CatIcon catKey={e.catKey} />
         <div className="min-w-0 flex-1">
@@ -50,7 +46,7 @@ export const EntryRow = memo(function EntryRow({
         {e.scope === 'household' && e.kind === 'expense' && <Badge>Household</Badge>}
         <span className="shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(e.sen)}</span>
       </button>
-    </SwipeRow>
+    </SwipeActions>
   );
 });
 
@@ -67,10 +63,7 @@ export const IncomeRow = memo(function IncomeRow({
 }) {
   const meta = [day ? formatDate(day) : null, i.paymentMethod, i.account, i.location, i.scope === 'household' ? 'Household' : null].filter(Boolean).join(' · ');
   return (
-    <SwipeRow
-      right={{ label: 'Edit', icon: <Pencil size={18} />, className: 'bg-accent text-accent-ink', onTrigger: () => onEdit(i) }}
-      left={{ label: 'Delete', icon: <Trash2 size={18} />, className: 'bg-danger text-white', onTrigger: () => onDelete(i) }}
-    >
+    <SwipeActions label={i.source || 'Income'} onDelete={() => onDelete(i)} onEdit={() => onEdit(i)}>
       <button type="button" onClick={() => onEdit(i)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm active:bg-muted">
         <CatIcon catKey={i.source || 'Other'} kind="income" />
         <div className="min-w-0 flex-1">
@@ -79,6 +72,6 @@ export const IncomeRow = memo(function IncomeRow({
         </div>
         <span className="shrink-0 whitespace-nowrap text-right font-medium text-ok tabular-nums">+{formatRM(Number(i.amountSen) || 0)}</span>
       </button>
-    </SwipeRow>
+    </SwipeActions>
   );
 });

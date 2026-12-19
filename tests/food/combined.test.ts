@@ -99,4 +99,12 @@ describe('mealPriceOps', () => {
     expect(rm[0]).toEqual({ t: 'delete', table: 'expenses', id: 'e1' });
     expect(rm[1]).toMatchObject({ row: { id: 'meal1', expenseId: '' } });
   });
+  it('carries the payment method', () => {
+    expect(mealPriceOps(meal, 800, undefined, { paymentMethod: 'QR' })[0]).toMatchObject({ row: { paymentMethod: 'QR' } });
+    const ex = { id: 'e1', amountSen: 800, paymentMethod: 'QR' };
+    expect(mealPriceOps({ ...meal, expenseId: 'e1' }, 800, ex, { paymentMethod: 'QR' })).toEqual([]);
+    expect(mealPriceOps({ ...meal, expenseId: 'e1' }, 800, ex, { paymentMethod: 'Cash' })[0]).toMatchObject({
+      row: { id: 'e1', paymentMethod: 'Cash' },
+    });
+  });
 });

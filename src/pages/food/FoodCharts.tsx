@@ -32,9 +32,9 @@ export function CalorieTrend({ meals, todayKey, target }: { meals: MealLike[]; t
     <Card className="p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm text-ink-3">Daily average</p>
+          <p className="text-[15px] text-ink-3">Daily average</p>
           <p className="text-xl font-semibold tabular-nums">{avg ? `${avg.avg} kcal` : '–'}</p>
-          {avg && <p className="text-xs text-ink-3 tabular-nums">over {avg.days} logged day{avg.days > 1 ? 's' : ''}</p>}
+          {avg && <p className="text-[13px] text-ink-3 tabular-nums">over {avg.days} logged day{avg.days > 1 ? 's' : ''}</p>}
         </div>
         <div className="w-36">
           <Segmented aria-label="Calorie trend period" value={n} onChange={setN} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} />
@@ -52,7 +52,7 @@ export function CalorieTrend({ meals, todayKey, target }: { meals: MealLike[]; t
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <p className="mt-1 text-center text-[11px] text-ink-3">Dashed line: your target ({target} kcal)</p>
+      <p className="mt-1 text-center text-[13px] text-ink-3">Dashed line: your target ({target} kcal)</p>
     </Card>
   );
 }
@@ -82,10 +82,10 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
     <Card className="p-4">
       <div className="flex items-end justify-between">
         <div>
-          <p className="text-sm text-ink-3">Latest</p>
+          <p className="text-[15px] text-ink-3">Latest</p>
           <p className="text-xl font-semibold tabular-nums">{latest ? `${latest.weightKg} kg` : '–'}</p>
         </div>
-        <div className="text-right text-xs text-ink-3 tabular-nums">
+        <div className="text-right text-[13px] text-ink-3 tabular-nums">
           {change != null && <p>{change > 0 ? '+' : ''}{change} kg since {formatDate(dayKey(first!.ts, TZ), true)}</p>}
           {profile?.targetWeightKg && <p>Goal {profile.targetWeightKg} kg{profile.targetWeightDate ? ` by ${formatDate(profile.targetWeightDate, true)}` : ''}</p>}
         </div>
@@ -125,13 +125,13 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
       {rows.length > 0 && (
         <ul className="mt-3 divide-y divide-line">
           {(showAll ? rows : rows.slice(0, 3)).map((w) => (
-            <li key={w.id} className="flex items-center gap-2 py-2 text-sm">
+            <li key={w.id} className="flex items-center gap-2 py-2 text-[15px]">
               <span className="min-w-0 flex-1 text-ink-2">{formatDate(dayKey(w.ts, TZ), true)}</span>
               <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{w.weightKg} kg</span>
               <button
                 type="button"
                 aria-label={`Delete weight ${w.weightKg} kg on ${formatDate(dayKey(w.ts, TZ), true)}`}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-muted"
+                className="hit-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-muted"
                 onClick={() => commitWithUndo([{ t: 'delete', table: 'weights', id: w.id }], 'Weight deleted')}
               >
                 <Trash2 size={15} />

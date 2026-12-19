@@ -27,7 +27,7 @@ export function ChoreRow({ chore, onOpen }: { chore: Chore; onOpen?: () => void 
   };
 
   return (
-    <div className="flex items-center gap-3 px-3.5 py-3">
+    <div className="flex items-center gap-3 px-4 py-3">
       <button
         type="button"
         onClick={done}

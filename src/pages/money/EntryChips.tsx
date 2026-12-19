@@ -65,7 +65,7 @@ export function PillChip({
       aria-label={label}
       aria-description={onLongPress ? 'Long-press to rename or remove' : undefined}
       className={cx(
-        'inline-flex h-10 shrink-0 select-none items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium transition-[background-color,color,transform] [-webkit-touch-callout:none] active:opacity-60',
+        'inline-flex h-10 shrink-0 select-none items-center gap-1.5 rounded-full px-4 text-[15px] font-medium transition-[background-color,color,transform] [-webkit-touch-callout:none] active:opacity-60',
         active ? 'bg-ink text-bg' : 'bg-muted text-ink-2',
       )}
     >
