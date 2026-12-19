@@ -1,13 +1,12 @@
 // All money is stored as integer sen (1 RM = 100 sen) so sums never drift.
 
+import { formatAmount, formatSen } from '../price';
+
+/** Sen -> "RM 3.50". Thin alias of formatSen (src/lib/price.ts) so every amount reads the same. */
 export function formatRM(sen: number, currency = 'MYR'): string {
-  const negative = sen < 0;
-  const abs = Math.abs(Math.round(sen));
-  const whole = Math.trunc(abs / 100);
-  const cents = String(abs % 100).padStart(2, '0');
-  const grouped = new Intl.NumberFormat('en-MY').format(whole);
-  const symbol = currency === 'MYR' ? 'RM' : currency + ' ';
-  return `${negative ? '-' : ''}${symbol}${grouped}.${cents}`;
+  if (currency === 'MYR') return formatSen(sen);
+  const v = Math.round(sen) / 100;
+  return `${v < 0 ? '-' : ''}${currency} ${formatAmount(Math.abs(v))}`;
 }
 
 /** Parse "5", "5.5", "3.50", "1,200.00" into sen without floating-point maths. Returns null if invalid. */

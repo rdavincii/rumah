@@ -10,7 +10,7 @@ import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
-import { fmtQty, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
+import { fmtQty, formatPriceInput, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
 import { daysLeftLabel, routineLabel, suggestedBuyQty } from '@/lib/predict';
 import { photoUrl } from '@/lib/photos';
 import type { EventType } from '@/lib/types';
@@ -279,7 +279,7 @@ export function ItemDetailPage() {
               <LineChart data={priceData} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
                 <CartesianGrid stroke="var(--line)" vertical={false} />
                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} />
+                <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} tickFormatter={(v) => formatPriceInput(Number(v))} />
                 <Tooltip
                   formatter={(v) => [rm(Number(v)), 'Price']}
                   contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' }}

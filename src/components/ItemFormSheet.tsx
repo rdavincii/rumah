@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Archive, Camera, ChevronDown, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { commit, useApp, useMe } from '@/app/state';
@@ -6,22 +6,27 @@ import type { ItemDraft } from '@/app/sheets';
 import { adjustItem, deleteItemOps } from '@/lib/actions';
 import { useInventoryCategories } from '@/lib/categoryOrder';
 import { isoDate } from '@/lib/dates';
+import { eatLogPref, isFoodItem, setEatLogPref } from '@/lib/food/stockMeals';
+import { macrosLine, macrosPerPortion } from '@/lib/itemNutrition';
 import { newId, round } from '@/lib/ops';
 import { plural, portionWord, singular } from '@/lib/format';
 import { defaultPortion, isAutoPortion, portionForUnit } from '@/lib/portionDefaults';
 import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
+import { formatPrice, formatPriceInput } from '@/lib/price';
 import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
-import { Button, ComboSelect, Input, NumberInput, Segmented, Select, Sheet, cx, friendlyDate, openNativePicker } from './ui';
-import { StoreInput } from './BuySheet';
+import { Button, IconButton, Sheet, cx, friendlyDate, openNativePicker } from './ui';
+import { useKnownStores } from './BuySheet';
 import { commitWithUndo, toast } from './toast';
-import './ItemFormSheet.css';
 
 const UNITS = ['pcs', 'pack', 'bottle', 'box', 'bag', 'can', 'jar', 'tube', 'roll', 'carton', 'bar', 'sachet', 'tablet strip', 'kg', 'g', 'L', 'ml', 'egg', 'loaf', 'piece', 'stick', 'tub'];
 const PAO_OPTIONS = [3, 6, 9, 12, 18, 24, 36];
 const PORTIONS = ['slice', 'piece', 'pump', 'squeeze', 'use', 'scoop', 'sheet', 'tablet', 'capsule', 'sachet', 'serving', 'glass', 'pod', 'egg'];
 /** Categories where "days in use" tracking is offered up front. */
 const PERSONAL: Category[] = ['skincare', 'bath', 'toiletries'];
+const ROUTINE_LABEL: Record<Routine, string> = { am: 'AM', pm: 'PM', both: 'AM + PM' };
+
+type SectionId = 'portions' | 'tracking' | 'nutrition' | 'buying' | 'more';
 
 export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; draft?: ItemDraft; onClose: () => void }) {
   const { tables } = useApp();
@@ -33,6 +38,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
 
   const [name, setName] = useState(base.name ?? '');
   const categories = useInventoryCategories().list;
+  const stores = useKnownStores();
   const [brand, setBrand] = useState(base.brand ?? '');
   const [category, setCategory] = useState<Category>(base.category ?? 'pantry');
   const [locationId, setLocationId] = useState(base.locationId ?? '');
@@ -47,8 +53,17 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const [store, setStore] = useState(base.defaultStore ?? '');
   const [price, setPrice] = useState<number | undefined>(base.defaultPrice);
   const [notes, setNotes] = useState(base.notes ?? '');
-  const [more, setMore] = useState(!!existing);
   const [ownerId, setOwnerId] = useState(base.ownerId ?? '');
+  // Nutrition per whole unit (1 loaf = 1194 kcal); "Used" takes its share per portion.
+  const [kcal, setKcal] = useState<number | undefined>(numOrUndef(base.unitKcal));
+  const [protein, setProtein] = useState<number | undefined>(numOrUndef(base.unitProteinG));
+  const [carbs, setCarbs] = useState<number | undefined>(numOrUndef(base.unitCarbsG));
+  const [fat, setFat] = useState<number | undefined>(numOrUndef(base.unitFatG));
+  const [eatLog, setEatLog] = useState(() => eatLogPref({ id: existing?.id ?? '', category: base.category ?? 'pantry' }));
+  const [eatLogTouched, setEatLogTouched] = useState(false);
+  // Secondary sections start closed so the form fits on one screen.
+  const [open, setOpen] = useState<Partial<Record<SectionId, boolean>>>({});
+  const toggle = (id: SectionId) => setOpen((o) => ({ ...o, [id]: !o[id] }));
   // Skincare-style tracking
   const [usageMode, setUsageMode] = useState<UsageMode>(isDurationItem(base as Item) ? 'duration' : 'count');
   const [modeTouched, setModeTouched] = useState(!!base.usageMode);
@@ -106,9 +121,12 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const pickCategory = (c: Category) => {
     setCategory(c);
     if (!modeTouched) setUsageMode(c === 'skincare' ? 'duration' : 'count');
+    if (!eatLogTouched && !existing) setEatLog(isFoodItem({ category: c }));
   };
   const duration = usageMode === 'duration';
   const showPersonal = duration || PERSONAL.includes(category);
+  const food = isFoodItem({ category });
+  const perPortion = macrosPerPortion({ usesPerUnit: portions || undefined, unitKcal: kcal, unitProteinG: protein, unitCarbsG: carbs, unitFatG: fat });
 
   const save = () => {
     if (!name.trim()) return;
@@ -138,6 +156,10 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       routineDays: duration && routine ? days.map((d) => WEEKDAYS[d]).join(',') : '',
       usesPerUnit: portions || '',
       portionName: portions ? singular(portionName) : '',
+      unitKcal: kcal ?? '',
+      unitProteinG: protein ?? '',
+      unitCarbsG: carbs ?? '',
+      unitFatG: fat ?? '',
     };
     const ops: Op[] = [];
     const ctx = { memberId: me?.id };
@@ -161,6 +183,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       commit(ops);
       toast(`Added ${fields.name}`);
     }
+    if (eatLogTouched) setEatLogPref(id, eatLog);
     if (photo) void attachPhoto(id, fields.name, photo).catch((e: Error) => toast(`Photo not saved: ${e.message}`));
     else if (existing?.imageUrl && !imageUrl) removePhoto(id);
     onClose();
@@ -193,414 +216,627 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const unitWord = unit || 'unit';
   const stockLabel = existing ? 'In stock' : 'Have now';
   const lastsAbout = (
-    <Row label={`1 ${unitWord} lasts about`}>
-      <NumberInput
-        value={lifetime}
-        onChange={setLifetime}
-        min={0}
-        inputMode="numeric"
-        placeholder={duration && portions && routine ? 'Auto' : duration ? '60' : '30'}
-        aria-label={`Days 1 ${unitWord} lasts`}
-      />
-      <Suffix>days</Suffix>
-    </Row>
+    <NumTile
+      label={`1 ${unitWord} lasts`}
+      value={lifetime}
+      onChange={setLifetime}
+      integer
+      suffix="days"
+      placeholder={duration && portions && routine ? 'Auto' : duration ? '60' : '30'}
+    />
   );
+
+  // Summaries shown on the closed rows, so you can see what's set without opening them.
+  const summaries: Record<SectionId, string> = {
+    portions: portions ? `${portions} ${pName(2)}` : 'Whole only',
+    tracking: duration
+      ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(' · ')
+      : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
+    nutrition: perPortion?.kcal !== undefined ? `${perPortion.kcal} kcal per ${portions ? pName(1) : unitWord}` : 'Not set',
+    buying: [price !== undefined ? formatPrice(price) : '', store].filter(Boolean).join(' · ') || 'Not set',
+    more: [barcode ? 'Barcode' : '', notes ? 'Note' : ''].filter(Boolean).join(' · ') || 'Barcode, notes',
+  };
+
+  const stockTiles: ReactNode[] = [
+    <ComboTile key="unit" label="Unit" value={unit} onChange={pickUnit} options={unitOptions} placeholder="loaf" />,
+    ...(portions
+      ? [
+          // Whole units plus what's left in the open one, in a single tile: "1 loaf  4 slices".
+          <Tile key="stock" label={stockLabel}>
+            <NumField
+              value={stock.full}
+              onChange={(n) => setQty((n ?? 0) + stock.rest / portions)}
+              integer
+              suffix={unitWord}
+              placeholder="0"
+              ariaLabel={`Full ${unitWord} in stock`}
+            />
+            <NumField
+              value={stock.rest}
+              onChange={(n) => setQty(stock.full + (n ?? 0) / portions)}
+              integer
+              suffix={pName(2)}
+              placeholder="0"
+              ariaLabel={`${pName(2)} left in the open ${unitWord}`}
+              fill
+            />
+          </Tile>,
+        ]
+      : [<NumTile key="qty" label={stockLabel} value={qty} onChange={setQty} suffix={unitWord} />]),
+    <NumTile
+      key="low"
+      label="Low at"
+      value={portions && low != null ? Math.round(low * portions) : low}
+      onChange={(n) => setLow(n == null ? n : portions ? n / portions : n)}
+      suffix={portions ? pName(2) : unitWord}
+    />,
+  ];
+  // Expiry fills the last row on its own when the tiles before it leave it alone there.
+  const expirySpan = stockTiles.length % 2 === 0;
 
   return (
     <Sheet
       open
       onClose={onClose}
       title={existing ? 'Edit item' : 'Add item'}
+      header={
+        <div className="flex items-center gap-3 px-5 pb-3 pt-2">
+          <input
+            ref={photoRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) setPhoto(f);
+              e.target.value = '';
+            }}
+          />
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => photoRef.current?.click()}
+              className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-muted text-ink-3 active:opacity-70"
+              aria-label={shownImage ? 'Change photo' : 'Add photo'}
+            >
+              {shownImage ? <img src={shownImage} alt="" width={56} height={56} className="h-full w-full object-cover" /> : <Camera size={20} strokeWidth={1.75} />}
+            </button>
+            {shownImage && (
+              <button
+                type="button"
+                aria-label="Remove photo"
+                onClick={() => {
+                  setPhoto(null);
+                  setImageUrl('');
+                }}
+                className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface bg-ink-3 text-surface after:absolute after:-inset-2"
+              >
+                <X size={12} strokeWidth={2.5} />
+              </button>
+            )}
+          </div>
+          <input
+            name="item-name"
+            autoComplete="off"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Item name"
+            aria-label="Name"
+            className="h-11 min-w-0 flex-1 bg-transparent text-[22px] font-semibold leading-7 text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
+          />
+          <IconButton label="Close" onClick={onClose} className="-mr-1 h-8! w-8! shrink-0 bg-muted text-ink-3">
+            <X size={16} strokeWidth={2} />
+          </IconButton>
+        </div>
+      }
       footer={
         <Button variant="primary" size="lg" className="w-full" onClick={save} disabled={!name.trim()}>
           {existing ? 'Save changes' : 'Add item'}
         </Button>
       }
     >
-      <input
-        ref={photoRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) setPhoto(f);
-          e.target.value = '';
-        }}
-      />
-      <div className="flex items-center gap-4 pt-2">
-        <button
-          type="button"
-          onClick={() => photoRef.current?.click()}
-          className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-ink-3"
-          aria-label={shownImage ? 'Change photo' : 'Add photo'}
-        >
-          {shownImage ? <img src={shownImage} alt="" width={64} height={64} className="h-full w-full object-cover" /> : <Camera size={20} strokeWidth={1.75} />}
-        </button>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="soft" onClick={() => photoRef.current?.click()}>
-            {shownImage ? 'Change photo' : 'Add photo'}
-          </Button>
-          {shownImage && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setPhoto(null);
-                setImageUrl('');
-              }}
-            >
-              Remove
-            </Button>
-          )}
-        </div>
+      <div className="grid grid-cols-2 gap-2">
+        <TextTile label="Brand" value={brand} onChange={setBrand} placeholder="Optional" name="item-brand" />
+        <SelectTile
+          label="Category"
+          value={category}
+          onChange={(v) => pickCategory(v as Category)}
+          options={categories.map((c) => ({ value: c.id, label: c.label }))}
+        />
+        <SelectTile
+          label="Location"
+          value={locationId}
+          onChange={(v) => (v === '__new' ? addLocation() : setLocationId(v))}
+          options={[{ value: '', label: 'Not set' }, ...tables.locations.map((l) => ({ value: l.id, label: l.name })), { value: '__new', label: 'New location…' }]}
+        />
+        <SelectTile
+          label="Used by"
+          value={ownerId}
+          onChange={setOwnerId}
+          options={[{ value: '', label: 'Everyone' }, ...tables.members.map((m) => ({ value: m.id, label: m.name }))]}
+        />
       </div>
 
-      <Group title="Basics">
-        <Row label="Name">
-          <Input name="item-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="Dishwashing liquid" />
-        </Row>
-        <Row label="Brand">
-          <Input name="item-brand" autoComplete="off" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Optional" />
-        </Row>
-        <Row label="Category">
-          <Select value={category} onChange={(e) => pickCategory(e.target.value as Category)}>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </Select>
-        </Row>
-        <Row label="Location">
-          <Select value={locationId} onChange={(e) => (e.target.value === '__new' ? addLocation() : setLocationId(e.target.value))}>
-            <option value="">Not set</option>
-            {tables.locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-            <option value="__new">New location…</option>
-          </Select>
-        </Row>
-        <Row label="Used by">
-          <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
-            <option value="">Everyone</option>
-            {tables.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
-        </Row>
-      </Group>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {stockTiles}
+        <DateTile label="Expiry" value={expiry} onChange={setExpiry} className={expirySpan ? 'col-span-2' : undefined} />
+      </div>
 
-      <Group title="Stock" footer="Unit is what you buy, like a loaf or a bottle. Expiry is the use-by date printed on the pack.">
-        <Row label="Unit">
-          <ComboSelect value={unit} onChange={pickUnit} options={unitOptions} addLabel="Other unit…" placeholder="loaf" aria-label="Unit" />
-        </Row>
-        {portions ? (
-          <>
-            <Row label={stockLabel}>
-              <NumberInput
-                value={stock.full}
-                onChange={(n) => setQty((n ?? 0) + stock.rest / portions)}
-                min={0}
-                inputMode="numeric"
-                aria-label={`Full ${unitWord} in stock`}
-              />
-              <Suffix>full {unitWord}</Suffix>
-            </Row>
-            <Row label={`Open ${unitWord}`}>
-              <NumberInput
-                value={stock.rest}
-                onChange={(n) => setQty(stock.full + (n ?? 0) / portions)}
-                min={0}
-                inputMode="numeric"
-                aria-label={`${pName(2)} left in the open ${unitWord}`}
-              />
-              <Suffix>{pName(2)} left</Suffix>
-            </Row>
-          </>
-        ) : (
-          <Row label={stockLabel}>
-            <NumberInput value={qty} onChange={setQty} min={0} aria-label={stockLabel} />
-            <Suffix>{unitWord}</Suffix>
-          </Row>
-        )}
-        <Row label="Low at">
-          <NumberInput
-            value={portions && low != null ? Math.round(low * portions) : low}
-            onChange={(n) => setLow(n == null ? n : portions ? n / portions : n)}
-            min={0}
-            aria-label="Low at"
-          />
-          <Suffix>{portions ? pName(2) : unitWord}</Suffix>
-        </Row>
-        <DateRow label="Expiry date" value={expiry} onChange={setExpiry} />
-      </Group>
+      <div className="mt-3 divide-y divide-line overflow-hidden rounded-2xl bg-muted">
+        <Section title="Portions" summary={summaries.portions} open={!!open.portions} onToggle={() => toggle('portions')}>
+          <NumTile label={`1 ${unitWord} has`} value={per} onChange={setPer} integer placeholder="14" />
+          <ComboTile label="Portion name" value={portionName} onChange={pickPortion} options={portionOptions} placeholder="slices" emptyLabel="portions" />
+          <Hint>{portions ? `“Used” takes 1 ${pName(1)} at a time` : 'Like 14 slices in a loaf. Empty counts whole ones'}</Hint>
+        </Section>
 
-      <Group
-        title="Portions"
-        footer={portions ? `“Used” takes 1 ${pName(1)} at a time, not the whole ${unitWord}` : 'Like 14 slices in a loaf. Leave empty to count whole ones.'}
-      >
-        <Row label={`1 ${unitWord} has`}>
-          <div className="w-12 shrink-0">
-            <NumberInput value={per} onChange={setPer} min={0} placeholder="14" aria-label={`${pName(2)} per ${unitWord}`} inputMode="numeric" />
-          </div>
-          <div className="ifs-portion min-w-0">
-            <ComboSelect
-              value={portionName}
-              onChange={pickPortion}
-              options={portionOptions}
-              emptyLabel="portions"
-              addLabel="Other…"
-              placeholder="slices"
-              aria-label="Portion name"
-            />
-          </div>
-        </Row>
-      </Group>
-
-      {(showPersonal || more) && (
-        <Group
-          title="Tracking"
-          footer={
-            duration
-              ? `Use within is the open-jar mark on the pack, like 12M. ${
-                  portions && routine ? `Leave “lasts about” empty to work it out from ${portions} ${pName(2)} and the routine.` : 'Rumah learns how long one lasts as you go.'
-                }`
-              : more
-                ? 'Rumah learns how long one lasts as you go'
-                : undefined
-          }
-        >
+        <Section title="Tracking" summary={summaries.tracking} open={!!open.tracking} onToggle={() => toggle('tracking')}>
           {showPersonal && (
-            <Block>
-              <div className="ifs-seg">
-                <Segmented
-                  aria-label="How do you track it?"
-                  value={usageMode}
-                  onChange={(m) => {
-                    setUsageMode(m);
-                    setModeTouched(true);
-                  }}
-                  options={[
-                    { value: 'duration', label: 'Days in use' },
-                    { value: 'count', label: 'Tap “Used”' },
-                  ]}
-                />
-              </div>
-              <p className="mt-2 text-[13px] text-ink-3">
-                {duration ? 'Mark it opened and finished, nothing to tap each day' : 'Tap “Used” each time you use some'}
-              </p>
-            </Block>
+            <div className="col-span-2">
+              <Seg
+                label="How do you track it?"
+                value={usageMode}
+                onChange={(m) => {
+                  setUsageMode(m);
+                  setModeTouched(true);
+                }}
+                options={[
+                  { value: 'duration', label: 'Days in use' },
+                  { value: 'count', label: 'Tap “Used”' },
+                ]}
+              />
+            </div>
           )}
           {duration ? (
             <>
-              <DateRow label="Opened on" value={openedOn} max={isoDate()} onChange={setOpenedOn} placeholder="Not opened yet" />
-              <Row label="Use within">
-                <Select value={pao ?? ''} onChange={(e) => setPao(e.target.value ? Number(e.target.value) : undefined)} aria-label="Use within, months after opening">
-                  <option value="">Not set</option>
-                  {PAO_OPTIONS.map((m) => (
-                    <option key={m} value={m}>
-                      {m} months
-                    </option>
-                  ))}
-                </Select>
-              </Row>
-              <Block>
-                <p className="mb-2 text-base">Routine</p>
-                <div className="ifs-seg">
-                  <Segmented
-                    aria-label="Routine"
-                    value={routine || 'none'}
-                    onChange={(v) => setRoutine(v === 'none' ? '' : (v as Routine))}
-                    options={[
-                      { value: 'am', label: 'AM' },
-                      { value: 'pm', label: 'PM' },
-                      { value: 'both', label: 'AM + PM' },
-                      { value: 'none', label: 'Other' },
-                    ]}
-                  />
-                </div>
+              <DateTile label="Opened on" value={openedOn} max={isoDate()} onChange={setOpenedOn} placeholder="Not yet" />
+              <SelectTile
+                label="Use within"
+                value={pao === undefined ? '' : String(pao)}
+                onChange={(v) => setPao(v ? Number(v) : undefined)}
+                options={[{ value: '', label: 'Not set' }, ...PAO_OPTIONS.map((m) => ({ value: String(m), label: `${m} months` }))]}
+              />
+              <div className="col-span-2">
+                <Seg
+                  label="Routine"
+                  value={routine || 'none'}
+                  onChange={(v) => setRoutine(v === 'none' ? '' : (v as Routine))}
+                  options={[
+                    { value: 'am', label: 'AM' },
+                    { value: 'pm', label: 'PM' },
+                    { value: 'both', label: 'AM + PM' },
+                    { value: 'none', label: 'No routine' },
+                  ]}
+                />
                 {routine && (
-                  <>
-                    <div className="ifs-days mt-2 flex gap-1 rounded-xl p-1">
-                      {WEEKDAYS.map((d, i) => {
-                        const on = !days.length || days.includes(i);
-                        return (
-                          <button
-                            key={d}
-                            type="button"
-                            aria-pressed={on}
-                            aria-label={d}
-                            onClick={() => toggleDay(i)}
-                            className="h-9 flex-1 rounded-lg text-[13px] font-medium text-ink-3 transition-[background-color,color]"
-                          >
-                            {d.slice(0, 2)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="mt-2 text-[13px] text-ink-3">
-                      {days.length ? `Only ${days.map((d) => WEEKDAYS[d]).join(', ')}` : 'Every day'} · tap a day to skip it
-                    </p>
-                  </>
+                  <div className="mt-2 flex gap-1 rounded-xl bg-surface p-1" role="group" aria-label="Routine days">
+                    {WEEKDAYS.map((d, i) => {
+                      const on = !days.length || days.includes(i);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          aria-pressed={on}
+                          aria-label={d}
+                          onClick={() => toggleDay(i)}
+                          className={cx('h-8 flex-1 rounded-lg text-[13px] font-medium', on ? 'bg-muted text-ink' : 'text-ink-3')}
+                        >
+                          {d.slice(0, 2)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </Block>
-              {lastsAbout}
+              </div>
+              <div className="col-span-2">{lastsAbout}</div>
+              {portions > 0 && routine && <Hint>Leave “lasts” empty to work it out from the routine</Hint>}
             </>
           ) : (
-            more && (
-              <>
-                <Row label="Each “Used” takes">
-                  <NumberInput value={step} onChange={setStep} min={0} aria-label="Amount per Used tap" />
-                  <Suffix>{portions ? pName(2) : unitWord}</Suffix>
-                </Row>
-                {lastsAbout}
-              </>
-            )
+            <>
+              <NumTile label="Each “Used” takes" value={step} onChange={setStep} suffix={portions ? pName(2) : unitWord} />
+              {lastsAbout}
+            </>
           )}
-        </Group>
-      )}
+        </Section>
 
-      {!more ? (
-        <Group>
-          <button type="button" className="ifs-row block w-full pl-4 text-left" aria-expanded={false} onClick={() => setMore(true)}>
-            <span className="ifs-line flex min-h-11 items-center gap-3 pr-4">
-              <span className="flex-1 text-base">More options</span>
-              <span className="text-[15px] text-ink-3">Usage, price, barcode</span>
-              <ChevronDown size={16} className="shrink-0 text-ink-3" />
-            </span>
-          </button>
-        </Group>
-      ) : (
-        <>
-          <Group title="Buying">
-            <Row label="Usual price (RM)">
-              <NumberInput value={price} onChange={setPrice} min={0} step={0.01} placeholder="0.00" aria-label="Usual price in RM" />
-            </Row>
-            <Row label="Warn me">
-              <NumberInput value={buffer} onChange={setBuffer} min={0} inputMode="numeric" placeholder="Default" aria-label="Days before running out to warn" />
-              <Suffix>days early</Suffix>
-            </Row>
-            <Row label="Usual store">
-              <StoreInput value={store} onChange={setStore} />
-            </Row>
-          </Group>
-          <Group title="More">
-            <Row label="Barcode">
-              <Input name="barcode" autoComplete="off" spellCheck={false} value={barcode} onChange={(e) => setBarcode(e.target.value)} inputMode="numeric" placeholder="None" />
-            </Row>
-            <Row label="Notes">
-              <Input name="item-notes" autoComplete="off" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Buy the refill pack" />
-            </Row>
-          </Group>
-        </>
-      )}
+        {food && (
+          <Section title="Nutrition" summary={summaries.nutrition} open={!!open.nutrition} onToggle={() => toggle('nutrition')}>
+            <Hint>Per whole {unitWord}, from the label</Hint>
+            <NumTile label="Calories" value={kcal} onChange={setKcal} suffix="kcal" placeholder="0" />
+            <NumTile label="Protein" value={protein} onChange={setProtein} suffix="g" placeholder="0" />
+            <NumTile label="Carbs" value={carbs} onChange={setCarbs} suffix="g" placeholder="0" />
+            <NumTile label="Fat" value={fat} onChange={setFat} suffix="g" placeholder="0" />
+            {portions > 0 && perPortion && <Hint>Per {pName(1)}: {macrosLine(perPortion)}</Hint>}
+            <label className="col-span-2 flex h-11 items-center justify-between gap-3 rounded-lg bg-surface px-3">
+              <span className="text-base text-ink">Log to Food when used</span>
+              <Toggle
+                on={eatLog}
+                onChange={(v) => {
+                  setEatLog(v);
+                  setEatLogTouched(true);
+                }}
+              />
+            </label>
+          </Section>
+        )}
+
+        <Section title="Buying" summary={summaries.buying} open={!!open.buying} onToggle={() => toggle('buying')}>
+          <NumTile label="Usual price" value={price} onChange={setPrice} prefix="RM" decimals={2} placeholder="0.00" />
+          <NumTile label="Warn me" value={buffer} onChange={setBuffer} integer suffix="days early" placeholder="Auto" />
+          <ComboTile label="Usual store" value={store} onChange={setStore} options={stores} placeholder="Any store" emptyLabel="Any store" className="col-span-2" />
+        </Section>
+
+        <Section title="More" summary={summaries.more} open={!!open.more} onToggle={() => toggle('more')}>
+          <TextTile label="Barcode" value={barcode} onChange={setBarcode} placeholder="None" name="barcode" numeric className="col-span-2" />
+          <TextTile label="Notes" value={notes} onChange={setNotes} placeholder="Buy the refill pack" name="item-notes" className="col-span-2" />
+        </Section>
+      </div>
 
       {existing && (
-        <Group>
-          <ActionRow icon={<Archive size={18} strokeWidth={1.75} />} label="Archive" onClick={archive} />
-          <ActionRow icon={<Trash2 size={18} strokeWidth={1.75} />} label="Delete item" onClick={remove} danger />
-        </Group>
+        <div className="mt-3 grid grid-cols-2 divide-x divide-line overflow-hidden rounded-2xl bg-muted">
+          <button type="button" onClick={archive} className="flex h-11 items-center justify-center gap-2 text-base text-ink-2 active:bg-line">
+            <Archive size={17} strokeWidth={1.75} />
+            Archive
+          </button>
+          <button type="button" onClick={remove} className="flex h-11 items-center justify-center gap-2 text-base text-danger active:bg-line">
+            <Trash2 size={17} strokeWidth={1.75} />
+            Delete
+          </button>
+        </div>
       )}
-      <div className="h-2" />
     </Sheet>
   );
 }
 
-/* ── Grouped-row building blocks (iOS Settings style) ─────────────────────── */
-
-function Group({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
-  return (
-    <section className="mt-6">
-      {title && <h4 className="mb-2 px-4 text-[13px] font-normal text-ink-3">{title}</h4>}
-      <div className="ifs-group overflow-hidden rounded-xl bg-bg dark:bg-muted">{children}</div>
-      {footer && <p className="mt-2 px-4 text-[13px] leading-[18px] text-ink-3">{footer}</p>}
-    </section>
-  );
+function numOrUndef(v: unknown): number | undefined {
+  if (v === '' || v == null) return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
 }
 
-/** A 44pt row: label on the left, the control flush right. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/* ── Tiles: label on top, value below, like the rest of Rumah's sheets ─────── */
+
+/** Tiles inside an opened section sit on the card, so they take the sheet colour instead. */
+const Inset = createContext(false);
+const tileBg = (inset: boolean) => (inset ? 'bg-surface rounded-lg' : 'bg-muted rounded-xl');
+const valueCls = 'w-full min-w-0 bg-transparent text-base leading-5 text-ink caret-accent outline-none placeholder:text-ink-3';
+
+function Tile({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  const inset = useContext(Inset);
   return (
-    <label className="ifs-row block pl-4">
-      <span className="ifs-line flex min-h-11 items-center gap-3 pr-4">
-        <span className="shrink-0 text-base text-ink">{label}</span>
-        <span className="ifs-ctl flex min-w-0 flex-1 items-center justify-end gap-2">{children}</span>
-      </span>
+    <label className={cx('relative flex h-[52px] min-w-0 flex-col justify-center px-3', tileBg(inset), className)}>
+      <span className="truncate text-xs leading-4 text-ink-3">{label}</span>
+      <span className="flex min-w-0 items-center gap-1">{children}</span>
     </label>
   );
 }
 
-/** A row whose content needs the full width (segmented controls). */
-function Block({ children }: { children: ReactNode }) {
+function TextTile({
+  label,
+  value,
+  onChange,
+  placeholder,
+  name,
+  numeric,
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  name: string;
+  numeric?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="ifs-row pl-4">
-      <div className="ifs-line py-3 pr-4">{children}</div>
-    </div>
+    <Tile label={label} className={className}>
+      <input
+        name={name}
+        autoComplete="off"
+        spellCheck={numeric ? false : undefined}
+        inputMode={numeric ? 'numeric' : undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={valueCls}
+      />
+    </Tile>
   );
 }
 
-function Suffix({ children }: { children: ReactNode }) {
-  return <span className="shrink-0 text-base text-ink-3">{children}</span>;
+/** Number tile with an optional unit word after it. `decimals` tidies the text on blur (3.6 → 3.60). */
+function NumTile({
+  label,
+  value,
+  onChange,
+  suffix,
+  prefix,
+  placeholder,
+  integer,
+  decimals,
+  className,
+}: {
+  label: string;
+  value: number | undefined;
+  onChange: (n: number | undefined) => void;
+  suffix?: string;
+  prefix?: string;
+  placeholder?: string;
+  integer?: boolean;
+  decimals?: number;
+  className?: string;
+}) {
+  return (
+    <Tile label={label} className={className}>
+      {prefix && <span className="shrink-0 text-base leading-5 text-ink-3">{prefix}</span>}
+      <NumField value={value} onChange={onChange} suffix={suffix} placeholder={placeholder} integer={integer} decimals={decimals} ariaLabel={label} fill />
+    </Tile>
+  );
 }
 
-/** Date row that opens the phone's own date picker: a transparent native `<input type="date">` covers the value. */
-function DateRow({
+/** The number input itself. With a suffix it sizes to its text, so the unit word sits right after the number. */
+function NumField({
+  value,
+  onChange,
+  suffix,
+  placeholder,
+  integer,
+  decimals,
+  ariaLabel,
+  fill,
+}: {
+  value: number | undefined;
+  onChange: (n: number | undefined) => void;
+  suffix?: string;
+  placeholder?: string;
+  integer?: boolean;
+  decimals?: number;
+  ariaLabel: string;
+  /** The suffix takes the leftover width (the last field in a tile). */
+  fill?: boolean;
+}) {
+  const show = (n: number | undefined) => (n === undefined || n === null ? '' : decimals === 2 ? formatPriceInput(n) : String(n));
+  const [text, setText] = useState(() => show(value));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(show(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <>
+      <span className={cx('grid min-w-0', !suffix && 'flex-1')}>
+        {suffix && (
+          <span aria-hidden="true" className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre text-base leading-5 tabular-nums">
+            {(text || placeholder || '') + ' '}
+          </span>
+        )}
+      <input
+        type="text"
+        size={1}
+        inputMode={integer ? 'numeric' : 'decimal'}
+        autoComplete="off"
+        value={text}
+        placeholder={placeholder}
+        onFocus={() => (focused.current = true)}
+        onChange={(e) => {
+          const t = e.target.value.replace(',', '.');
+          if (t !== '' && !/^\d*\.?\d*$/.test(t)) return;
+          setText(t);
+          if (t === '' || t === '.') return onChange(undefined);
+          const n = Number(t);
+          onChange(integer ? Math.round(n) : n);
+        }}
+        onBlur={() => {
+          focused.current = false;
+          setText(show(value));
+        }}
+        aria-label={ariaLabel}
+        className={cx(valueCls, 'col-start-1 row-start-1 tabular-nums', suffix && 'w-0! min-w-full!')}
+      />
+      </span>
+      {suffix && <span className={cx('truncate text-base leading-5 text-ink-3', fill ? 'min-w-0 flex-1' : 'mr-2 shrink-0')}>{suffix}</span>}
+    </>
+  );
+}
+
+/**
+ * Select tile. The visible text is ours, so it lines up with every other tile and has one chevron;
+ * an invisible native <select> covers the tile, so a tap opens the phone's own picker.
+ */
+function SelectTile({
+  label,
+  value,
+  onChange,
+  options,
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+  className?: string;
+}) {
+  const shown = options.find((o) => o.value === value)?.label ?? value;
+  return (
+    <Tile label={label} className={className}>
+      <span className="min-w-0 flex-1 truncate text-base leading-5 text-ink">{shown}</span>
+      <ChevronDown size={16} strokeWidth={2} className="shrink-0 text-ink-3" aria-hidden="true" />
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={label}
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </Tile>
+  );
+}
+
+/** Pick from a list, or "Other…" to type a new one in place. */
+function ComboTile({
+  label,
+  value,
+  onChange,
+  options,
+  placeholder,
+  emptyLabel,
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: string[];
+  placeholder?: string;
+  emptyLabel?: string;
+  className?: string;
+}) {
+  const [typing, setTyping] = useState(false);
+  const list = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const o of [value, ...options]) {
+      const t = o?.trim();
+      if (!t || seen.has(t.toLowerCase())) continue;
+      seen.add(t.toLowerCase());
+      out.push(t);
+    }
+    return out;
+  }, [options, value]);
+  if (typing) {
+    return (
+      <Tile label={label} className={className}>
+        <input
+          autoFocus
+          autoComplete="off"
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => setTyping(false)}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          enterKeyHint="done"
+          className={valueCls}
+        />
+      </Tile>
+    );
+  }
+  const opts = [...(emptyLabel ? [{ value: '', label: emptyLabel }] : []), ...list.map((o) => ({ value: o, label: o })), { value: '__other', label: 'Other…' }];
+  return (
+    <SelectTile
+      label={label}
+      value={value.trim()}
+      onChange={(v) => (v === '__other' ? setTyping(true) : onChange(v))}
+      options={opts}
+      className={className}
+    />
+  );
+}
+
+/** Date tile that opens the phone's own date picker: a transparent native date input covers it. */
+function DateTile({
   label,
   value,
   onChange,
   max,
   placeholder = 'Not set',
+  className,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   max?: string;
   placeholder?: string;
+  className?: string;
 }) {
-  const shown = value ? friendlyDate(value) : placeholder;
+  // Short form so it fits half a row: "22 Dec 2026", or Today / Tomorrow.
+  const shown = value ? friendlyDate(value).replace(/^[A-Za-z]{3}, /, '') : placeholder;
   return (
-    <div className="ifs-row pl-4">
-      <div className="ifs-line flex min-h-11 items-center gap-3 pr-4">
-        <span className="shrink-0 text-base text-ink">{label}</span>
-        <div className="relative flex min-w-0 flex-1 items-center justify-end self-stretch">
-          <span className={cx('truncate text-base tabular-nums', value ? 'text-ink-2' : 'text-ink-3')}>{shown}</span>
-          <input
-            type="date"
-            value={value}
-            max={max}
-            aria-label={`${label}: ${shown}`}
-            onClick={openNativePicker}
-            onChange={(e) => e.target.value !== value && onChange(e.target.value)}
-            className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0"
-          />
-        </div>
-        {value && (
-          <button
-            type="button"
-            aria-label={`Clear ${label.toLowerCase()}`}
-            onClick={() => onChange('')}
-            className="-mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        )}
-      </div>
+    <Tile label={label} className={className}>
+      <span className={cx('min-w-0 flex-1 truncate text-base leading-5 tabular-nums', value ? 'text-ink' : 'text-ink-3')}>{shown}</span>
+      <input
+        type="date"
+        value={value}
+        max={max}
+        aria-label={`${label}: ${shown}`}
+        onClick={openNativePicker}
+        onChange={(e) => e.target.value !== value && onChange(e.target.value)}
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label={`Clear ${label.toLowerCase()}`}
+          onClick={(e) => {
+            e.preventDefault();
+            onChange('');
+          }}
+          className="relative z-10 -mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3"
+        >
+          <X size={16} strokeWidth={1.75} />
+        </button>
+      )}
+    </Tile>
+  );
+}
+
+/** A closed row on the card (title, what's set, chevron); opens in place. */
+function Section({ title, summary, open, onToggle, children }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <div>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex h-11 w-full items-center gap-3 px-4 text-left">
+        <span className="shrink-0 text-base text-ink">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-3">{summary}</span>
+        <ChevronDown size={16} strokeWidth={2} className={cx('shrink-0 text-ink-3 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+      </button>
+      {open && (
+        <Inset.Provider value>
+          <div className="grid grid-cols-2 gap-2 px-2 pb-2">{children}</div>
+        </Inset.Provider>
+      )}
     </div>
   );
 }
 
-function ActionRow({ icon, label, onClick, danger }: { icon: ReactNode; label: string; onClick: () => void; danger?: boolean }) {
+function Hint({ children }: { children: ReactNode }) {
+  return <p className="col-span-2 px-2 text-[13px] leading-[18px] text-ink-3">{children}</p>;
+}
+
+/** Neutral segmented control for use inside an opened section (no accent). */
+function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <button type="button" onClick={onClick} className="ifs-row block w-full pl-4 text-left">
-      <span className={cx('ifs-line flex min-h-11 items-center gap-3 pr-4 text-base', danger ? 'text-danger' : 'text-ink')}>
-        <span className={danger ? 'text-danger' : 'text-ink-3'}>{icon}</span>
-        {label}
-      </span>
+    <div className="flex rounded-xl bg-surface p-1" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cx('h-8 flex-1 rounded-lg text-[13px] font-medium transition-[background-color,color]', value === o.value ? 'bg-muted text-ink' : 'text-ink-3')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={(e) => {
+        e.preventDefault();
+        onChange(!on);
+      }}
+      className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors', on ? 'bg-ok' : 'bg-line')}
+    >
+      <span className={cx('absolute left-0 top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-sm transition-transform', on ? 'translate-x-[22px]' : 'translate-x-[2px]')} />
     </button>
   );
 }

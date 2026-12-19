@@ -4,6 +4,7 @@ import { appStore, commit } from '@/app/state';
 import { commitWithUndo } from '@/components/toast';
 import { tapAmount } from '@/lib/actions';
 import { stockLabel, usedLabel } from '@/lib/format';
+import { macrosForUnits, macrosLine } from '@/lib/itemNutrition';
 import type { Item, ItemEvent, Op } from '@/lib/types';
 import { lookupBarcode } from '@/lib/food/webFood';
 import {
@@ -26,9 +27,10 @@ export function tapUsed(item: Item, memberId: string | undefined): void {
   const food = logMeal ? itemFood(item, tables.foods) : null;
   const { ops, meal } = consumeWithMealOps(item, { memberId }, { logMeal, memberId, food, tz: TZ });
   const base = `Used ${usedLabel(item, amount)} of ${item.name}. ${stockLabel({ ...item, qty: item.qty - amount })} left.`;
-  const logged = meal ? ` Logged to Food${meal.kcal !== undefined ? ` (${meal.kcal} kcal)` : ''}.` : '';
+  const own = macrosLine(macrosForUnits(item, amount));
+  const logged = meal ? ` Logged to Food${meal.kcal !== undefined ? ` (${meal.kcal} kcal)` : ''}.` : own ? ` ${own}` : '';
   commitWithUndo(ops, base + logged);
-  if (meal && !food && barcodeDigits(item.barcode)) void fillFromBarcode(meal, item);
+  if (meal && meal.kcal === undefined && !food && barcodeDigits(item.barcode)) void fillFromBarcode(meal, item);
 }
 
 /** Fetch nutrition for a barcode once, save it as a shared food, then fill in the meal if it still exists. */

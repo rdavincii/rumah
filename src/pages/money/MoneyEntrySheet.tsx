@@ -31,6 +31,7 @@ import { Button, DateTimeInput, Sheet, cx } from '@/components/ui';
 import { AI_SETUP_HINT, api, friendlyAiError } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
 import { formatRM, senToInput } from '@/lib/food/money';
+import { settlePriceText } from '@/lib/price';
 import { deleteExpenseOps } from '@/lib/food/ops';
 import { dayKey, fromFormFields, toFormFields } from '@/lib/food/time';
 import { type Expense, type SpendScope } from '@/lib/food/types';
@@ -524,6 +525,7 @@ export function MoneyEntrySheet({
               aria-label="Amount in RM"
               placeholder="0.00"
               onChange={(e) => setAmount(cleanAmount(e.target.value))}
+              onBlur={() => !calc && setAmount((a) => (a ? settlePriceText(a) : a))}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               style={{ width: `${Math.max(4, amount.length || 4) + 0.5}ch`, fontSize: amountFontPx(amount || '0.00') }}
               className={cx(

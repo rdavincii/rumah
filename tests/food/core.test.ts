@@ -28,8 +28,8 @@ function save(tables: Tables = emptyTables(), text: string) {
 
 describe('money', () => {
   it('formats and parses without float drift', () => {
-    expect(formatRM(350)).toBe('RM3.50');
-    expect(formatRM(123456)).toBe('RM1,234.56');
+    expect(formatRM(350)).toBe('RM 3.50');
+    expect(formatRM(123456)).toBe('RM 1,234.56');
     expect(parseToSen('3.5')).toBe(350);
     expect(parseToSen('RM 5')).toBe(500);
     expect(parseToSen('0.1')).toBe(10);

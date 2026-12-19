@@ -4,6 +4,7 @@ import { commit, useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Field, Input, Segmented, Select, Sheet } from '@/components/ui';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
+import { settlePriceText } from '@/lib/price';
 import { type Budget, type BudgetPeriod } from '@/lib/food/types';
 import { useExpenseCategories } from '@/lib/categoryOrder';
 import { newId } from '@/lib/ops';
@@ -103,7 +104,7 @@ function BudgetEditor({ initial, memberId, onDone }: { initial: Partial<Budget>;
         </Select>
       </Field>
       <Field label="Limit (RM)">
-        <Input inputMode="decimal" name="limit" autoComplete="off" className="tabular-nums" value={limit} placeholder="e.g. 800…" onChange={(e) => setLimit(e.target.value)} />
+        <Input inputMode="decimal" name="limit" autoComplete="off" className="tabular-nums" value={limit} placeholder="e.g. 800…" onChange={(e) => setLimit(e.target.value)} onBlur={() => setLimit((t) => settlePriceText(t))} />
       </Field>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
     </Sheet>

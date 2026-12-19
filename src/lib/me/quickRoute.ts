@@ -14,6 +14,7 @@
  */
 import type { Draft } from '@/lib/food/model';
 import { extractPrice } from '@/lib/food/parser';
+import { formatSen } from '@/lib/price';
 import type { Habit } from './db';
 import { addDays, formatDate, formatTime, type DateFormatPref, type LocalDate, type TimeFormatPref } from './dates';
 import { parseQuickAdd, type ParsedQuickAdd } from './quickAdd';
@@ -128,7 +129,7 @@ export function matchHabit(text: string, habits: readonly Habit[], today: LocalD
 }
 
 function money(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
+  return formatSen(sen);
 }
 
 export function describeFood(drafts: readonly Draft[]): string {

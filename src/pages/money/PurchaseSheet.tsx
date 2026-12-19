@@ -112,7 +112,7 @@ export function PurchaseSheet({ purchase, onClose }: { purchase: Purchase; onClo
           <NumberInput value={qty} onChange={changeQty} min={0} aria-label="Quantity" className="tabular-nums" />
         </Field>
         <Field label="Unit (RM)">
-          <NumberInput value={unitPrice} onChange={changeUnit} min={0} aria-label="Unit price" className="tabular-nums" />
+          <NumberInput value={unitPrice} onChange={changeUnit} min={0} aria-label="Unit price" money />
         </Field>
         <Field label="Total (RM)">
           <NumberInput
@@ -123,7 +123,7 @@ export function PurchaseSheet({ purchase, onClose }: { purchase: Purchase; onClo
             }}
             min={0}
             aria-label="Total"
-            className="tabular-nums"
+            money
           />
         </Field>
       </div>

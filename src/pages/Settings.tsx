@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Bell, BellOff, Check, ChevronRight, Cloud, Download, Eraser, Pencil, Plus, RefreshCw, Send, Share, Trash2, Upload } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
-import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select, Sheet } from '@/components/ui';
+import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet, cx } from '@/components/ui';
+import { CollapsibleSection } from '@/components/CollapsibleSection';
 import { commitWithUndo, toast } from '@/components/toast';
 import { api, type NotifyKind, type NotifySettings } from '@/lib/api';
 import { currentSubscription, deviceLabel, pushSupport, subscribePush, unsubscribePush } from '@/lib/push';
@@ -14,6 +15,29 @@ import { ImportOldApps } from '@/components/ImportOldApps';
 import { TabOrderSheet } from '@/components/TabOrderSheet';
 
 type Theme = 'light' | 'dark' | 'system';
+
+// Settings rhythm (4px grid): quiet hairlines, one row height per list (48 single line, 64 with a hint).
+const HAIRLINE = 'border-black/[0.06] dark:border-white/[0.08]';
+const LIST = 'divide-y divide-black/[0.06] dark:divide-white/[0.08]';
+const ROW = 'flex h-12 w-full items-center gap-3 px-4 text-left';
+const ROW_TAP = 'transition-colors hover:bg-muted/50 active:bg-muted';
+const ROW_2 = cx('flex min-h-16 w-full items-center justify-between gap-3 px-4 py-2 text-left', ROW_TAP);
+
+const PERSONAL_LINKS = [
+  { to: '/food/settings', label: 'Calories & body', hint: 'Targets, goal, voice' },
+  { to: '/food/library', label: 'My foods & recipes', hint: 'Saved foods and barcodes' },
+  { to: '/me/settings', label: 'Habits, journal & rewards', hint: 'Reminders, XP, journal passcode' },
+  { to: '/spending', label: 'Money & budgets', hint: 'Household and personal budgets' },
+] as const;
+
+/** Section header for the non-list sections, same metrics as CollapsibleSection's header. */
+function Heading({ children }: { children: ReactNode }) {
+  return (
+    <div className="mb-2 mt-6 flex h-10 items-center">
+      <h2 className="text-[20px] font-semibold tracking-tight">{children}</h2>
+    </div>
+  );
+}
 
 export function getTheme(): Theme {
   return (localStorage.getItem('rumah.theme') as Theme) || 'system';
@@ -108,6 +132,11 @@ export function SettingsPage() {
   };
 
   const sample = useMemo(() => sampleDataOps(tables), [tables]);
+  const itemsByLocation = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const i of tables.items) if (i.locationId && !i.archived) m.set(i.locationId, (m.get(i.locationId) ?? 0) + 1);
+    return m;
+  }, [tables.items]);
   const removeSample = () => {
     const parts = [
       sample.items && `${sample.items} items`,
@@ -138,7 +167,7 @@ export function SettingsPage() {
         <h1 className="text-xl font-semibold">Settings</h1>
       </div>
 
-      <SectionTitle>Appearance</SectionTitle>
+      <Heading>Appearance</Heading>
       <Segmented
         aria-label="Appearance"
         value={theme}
@@ -150,103 +179,95 @@ export function SettingsPage() {
         ]}
       />
       <Card className="mt-3">
-        <button type="button" onClick={() => setTabOrder(true)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted">
+        <button type="button" onClick={() => setTabOrder(true)} className={ROW_2}>
           <span className="min-w-0">
             <span className="block font-medium">Tab bar order</span>
             <span className="block text-xs text-ink-3">Drag to reorder. You can also long-press a tab.</span>
           </span>
-          <ChevronRight size={18} className="text-ink-3" />
+          <ChevronRight size={18} className="shrink-0 text-ink-3" />
         </button>
       </Card>
       {tabOrder && <TabOrderSheet onClose={() => setTabOrder(false)} />}
 
-      <SectionTitle
-        action={
-          <Button size="sm" variant="ghost" onClick={() => setEdit({ kind: 'member', name: '' })}>
-            <Plus size={15} /> Add
-          </Button>
-        }
+      <CollapsibleSection
+        id="settings.household"
+        title="Household"
+        count={tables.members.length}
+        onAdd={() => setEdit({ kind: 'member', name: '' })}
+        addLabel="Add person"
       >
-        Household
-      </SectionTitle>
-      <Card className="divide-y divide-line">
-        {tables.members.map((m) => (
-          <div key={m.id} className="flex items-center gap-3 px-3.5 py-2.5">
-            <Avatar member={m} size={32} />
-            <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
-            {m.id === me?.id ? (
-              <span className="flex items-center gap-1 text-xs font-medium text-accent">
-                <Check size={14} /> This device
+        <Card className={LIST}>
+          {tables.members.length === 0 && <p className={cx(ROW, 'text-sm text-ink-3')}>No one yet</p>}
+          {tables.members.map((m) => (
+            <div key={m.id} className={cx(ROW, 'pr-2')}>
+              <Avatar member={m} size={32} />
+              <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
+              {m.id === me?.id ? (
+                <span className="flex h-9 items-center gap-1 px-2 text-xs font-medium text-accent">
+                  <Check size={14} /> This device
+                </span>
+              ) : (
+                <Button size="sm" variant="ghost" onClick={() => appStore.setConfig({ memberId: m.id })}>
+                  Switch to
+                </Button>
+              )}
+              <IconButton label={`Edit ${m.name}`} onClick={() => setEdit({ kind: 'member', id: m.id, name: m.name })} className="h-9 w-9 shrink-0">
+                <Pencil size={16} />
+              </IconButton>
+            </div>
+          ))}
+        </Card>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        id="settings.locations"
+        title="Locations"
+        count={tables.locations.length}
+        onAdd={() => setEdit({ kind: 'location', name: '' })}
+        addLabel="Add location"
+      >
+        <Card className={LIST}>
+          {tables.locations.length === 0 && <p className={cx(ROW, 'text-sm text-ink-3')}>No locations yet</p>}
+          {tables.locations.map((l) => {
+            const n = itemsByLocation.get(l.id) ?? 0;
+            return (
+              <button key={l.id} type="button" onClick={() => setEdit({ kind: 'location', id: l.id, name: l.name })} className={cx(ROW, ROW_TAP, 'justify-between')}>
+                <span className="min-w-0 truncate font-medium">{l.name}</span>
+                <span className="shrink-0 text-xs text-ink-3 tabular-nums">
+                  {n} {n === 1 ? 'item' : 'items'}
+                </span>
+              </button>
+            );
+          })}
+        </Card>
+      </CollapsibleSection>
+
+      <CollapsibleSection id="settings.personal" title="Personal" count={PERSONAL_LINKS.length}>
+        <Card className={LIST}>
+          {PERSONAL_LINKS.map((l) => (
+            <button key={l.to} type="button" onClick={() => navigate(l.to)} className={ROW_2}>
+              <span className="min-w-0">
+                <span className="block font-medium">{l.label}</span>
+                <span className="block text-xs text-ink-3">{l.hint}</span>
               </span>
-            ) : (
-              <Button size="sm" variant="ghost" onClick={() => appStore.setConfig({ memberId: m.id })}>
-                Switch to
-              </Button>
-            )}
-            <IconButton label={`Edit ${m.name}`} onClick={() => setEdit({ kind: 'member', id: m.id, name: m.name })} className="h-9 w-9 shrink-0">
-              <Pencil size={15} />
-            </IconButton>
-          </div>
-        ))}
-      </Card>
-
-      <SectionTitle
-        action={
-          <Button size="sm" variant="ghost" onClick={() => setEdit({ kind: 'location', name: '' })}>
-            <Plus size={15} /> Add
-          </Button>
-        }
-      >
-        Locations
-      </SectionTitle>
-      <Card className="divide-y divide-line">
-        {tables.locations.length === 0 && <p className="px-4 py-3 text-sm text-ink-3">No locations yet.</p>}
-        {tables.locations.map((l) => {
-          const n = tables.items.filter((i) => i.locationId === l.id && !i.archived).length;
-          return (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => setEdit({ kind: 'location', id: l.id, name: l.name })}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted"
-            >
-              <span className="min-w-0 truncate font-medium">{l.name}</span>
-              <span className="shrink-0 text-xs text-ink-3 tabular-nums">{n} {n === 1 ? 'item' : 'items'}</span>
+              <ChevronRight size={18} className="shrink-0 text-ink-3" />
             </button>
-          );
-        })}
-      </Card>
+          ))}
+        </Card>
+        <p className="mt-2 px-1 text-xs text-ink-3">These apply to {me?.name ?? 'the person using this device'}</p>
+      </CollapsibleSection>
 
-      <SectionTitle>Personal</SectionTitle>
-      <Card className="divide-y divide-line">
-        {[
-          { to: '/food/settings', label: 'Calories & body', hint: 'Targets, goal, voice' },
-          { to: '/food/library', label: 'My foods & recipes', hint: 'Saved foods and barcodes' },
-          { to: '/me/settings', label: 'Habits, journal & rewards', hint: 'Reminders, XP, journal passcode' },
-          { to: '/spending', label: 'Money & budgets', hint: 'Household and personal budgets' },
-        ].map((l) => (
-          <button key={l.to} type="button" onClick={() => navigate(l.to)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 active:bg-muted">
-            <span className="min-w-0">
-              <span className="block font-medium">{l.label}</span>
-              <span className="block text-xs text-ink-3">{l.hint}</span>
-            </span>
-            <ChevronRight size={18} className="text-ink-3" />
-          </button>
-        ))}
-      </Card>
-      <p className="mt-1.5 px-1 text-xs text-ink-3">These apply to {me?.name ?? 'the person using this device'}.</p>
-
-      <SectionTitle>Reminders</SectionTitle>
+      <Heading>Reminders</Heading>
       <Card className="p-4">
-        <Field label="Warn me this many days before something runs out" hint="Individual items can override this.">
+        <Field label="Warn me this many days before something runs out" hint="Individual items can override this">
           <NumberInput value={config.bufferDays} onChange={(n) => appStore.setConfig({ bufferDays: Math.max(0, Math.round(n ?? 0)) })} min={0} className="w-28 tabular-nums" aria-label="Days of warning before something runs out" inputMode="numeric" />
         </Field>
       </Card>
 
-      <SectionTitle>Notifications</SectionTitle>
+      <Heading>Notifications</Heading>
       <NotificationsCard />
 
-      <SectionTitle>Data</SectionTitle>
+      <Heading>Data</Heading>
       <Card className="p-4">
         {config.mode === 'sheets' ? (
           <>
@@ -254,13 +275,13 @@ export function SettingsPage() {
               <Cloud size={18} className="text-accent" />
               <span className="font-medium">Google Sheets</span>
             </div>
-            <p className="text-sm text-ink-3">
+            <p className="text-sm text-ink-3 tabular-nums">
               {sync.status === 'error' || sync.status === 'offline'
                 ? sync.error
                 : sync.lastSync
                   ? `Last synced ${formatDate(sync.lastSync)} ${new Date(sync.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                   : 'Not synced yet'}
-              {queue.length > 0 && ` · ${queue.length} ${queue.length === 1 ? 'change' : 'changes'} waiting`}
+              {queue.length > 0 && <span className="tabular-nums">{` · ${queue.length} ${queue.length === 1 ? 'change' : 'changes'} waiting`}</span>}
             </p>
             <p className="mt-1 text-xs text-ink-3">
               <AiStatus />
@@ -280,11 +301,11 @@ export function SettingsPage() {
             </Button>
           </>
         )}
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+        <div className={cx('mt-4 flex flex-wrap gap-2 border-t pt-4', HAIRLINE)}>
           <Button size="sm" variant="outline" onClick={exportJson}>
             <Download size={15} /> Export backup
           </Button>
-          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 text-[13px] font-medium text-ink-2 hover:bg-muted active:bg-muted focus-within:ring-2 focus-within:ring-accent">
+          <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-line px-3 text-[13px] font-medium text-ink-2 hover:bg-muted active:bg-muted focus-within:ring-2 focus-within:ring-accent">
             <Upload size={15} /> Import backup
             <input type="file" accept="application/json" className="sr-only" onChange={(e) => void importJson(e.target.files?.[0])} />
           </label>
@@ -300,13 +321,13 @@ export function SettingsPage() {
         </div>
       </Card>
 
-      <SectionTitle>Bring in old apps</SectionTitle>
+      <Heading>Bring in old apps</Heading>
       <ImportOldApps />
 
       <Button variant="danger" className="mt-6 w-full" onClick={() => void reset()}>
         <Trash2 size={16} /> {config.mode === 'sheets' ? 'Disconnect this device' : 'Erase data on this device'}
       </Button>
-      <p className="mt-6 text-center text-xs text-ink-3">Rumah · v{__APP_VERSION__}</p>
+      <p className="mt-6 text-center text-xs text-ink-3 tabular-nums">Rumah · v{__APP_VERSION__}</p>
 
       {edit && (
         <Sheet
@@ -458,9 +479,9 @@ function NotificationsCard() {
         <div className="mb-2 flex items-center gap-2 font-medium">
           <Bell size={18} className="text-accent" /> Add Rumah to your Home Screen first
         </div>
-        <ol className="list-decimal space-y-1.5 pl-5 text-ink-2">
+        <ol className="list-decimal space-y-2 pl-5 text-ink-2">
           <li>
-            In Safari, tap <b>Share</b> <Share size={13} className="inline -translate-y-0.5" />, then <b>Add to Home Screen</b>.
+            In Safari, tap <span className="font-medium text-ink">Share</span> <Share size={14} className="inline align-[-2px]" />, then <span className="font-medium text-ink">Add to Home Screen</span>.
           </li>
           <li>Open Rumah from the new Home Screen icon.</li>
           <li>Come back here and turn notifications on.</li>
@@ -543,14 +564,14 @@ function NotificationsCard() {
           )}
         </div>
       ) : (
-        <div className="mt-4 space-y-3 border-t border-line pt-4 text-sm">
+        <div className={cx('mt-4 space-y-3 border-t pt-4 text-sm', HAIRLINE)}>
           <div className="flex items-center justify-between gap-3">
             <span>Send every day</span>
             <Toggle label="Send every day" checked={n.enabled} disabled={!!busy} onChange={(v) => void save({ enabled: v })} />
           </div>
           {n.enabled && (
             <div>
-              <p className="mb-1.5 text-[13px] font-medium text-ink-2">Tell me about</p>
+              <p className="mb-2 text-[13px] font-medium text-ink-2">Tell me about</p>
               <div className="flex flex-wrap gap-2">
                 {KIND_OPTIONS.map(([k, label]) => {
                   const kinds = n.kinds ?? KIND_OPTIONS.map(([x]) => x);
@@ -570,7 +591,7 @@ function NotificationsCard() {
                   );
                 })}
               </div>
-              <p className="mt-1 text-xs text-ink-3">Only sent on days when one of these has something to do.</p>
+              <p className="mt-1 text-xs text-ink-3">Only sent on days when one of these has something to do</p>
             </div>
           )}
           {n.enabled && (
@@ -592,12 +613,12 @@ function NotificationsCard() {
               <BellOff size={14} /> Turn off here
             </Button>
           </div>
-          <p className="text-xs text-ink-3">These settings are shared by everyone in the household.</p>
+          <p className="text-xs text-ink-3">These settings are shared by everyone in the household</p>
         </div>
       )}
 
       {n.devices.length > 0 && (
-        <div className="mt-3 border-t border-line pt-3">
+        <div className={cx('mt-4 border-t pt-4', HAIRLINE)}>
           <p className="mb-1 text-xs font-medium text-ink-3">Getting reminders</p>
           <ul className="space-y-1 text-sm text-ink-2">
             {n.devices.map((d) => (

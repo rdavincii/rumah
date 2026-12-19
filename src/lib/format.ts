@@ -1,7 +1,13 @@
+import { formatPrice } from './price';
+
+export { formatAmount, formatAxisPrice, formatPrice, formatPriceInput, formatSen } from './price';
+
+/** RM float -> "RM 3.60". Thin alias of formatPrice (src/lib/price.ts). */
 export function rm(n: number | undefined | null, opts: { compact?: boolean } = {}): string {
   const v = Number(n) || 0;
+  // Deliberately abbreviated, for tight chart axes only.
   if (opts.compact && Math.abs(v) >= 1000) return `RM ${(v / 1000).toFixed(1)}k`;
-  return `RM ${v.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatPrice(v);
 }
 
 export function fmtQty(n: number): string {

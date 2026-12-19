@@ -11,6 +11,7 @@ import { commitWithUndo } from '@/components/toast';
 import { Button, Card, Empty, IconButton, ProgressBar, SectionTitle, Segmented, Sheet, cx } from '@/components/ui';
 import { formatDate, monthLabel } from '@/lib/dates';
 import { formatRM, rmToSen } from '@/lib/food/money';
+import { formatAxisPrice, formatSen } from '@/lib/price';
 import { deleteExpenseOps } from '@/lib/food/ops';
 import { budgetProgress } from '@/lib/food/stats';
 import { dayKey } from '@/lib/food/time';
@@ -349,7 +350,7 @@ export function SpendingPage() {
             >
               <CartesianGrid stroke="var(--line)" vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} />
-              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} width={48} />
+              <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--ink-3)' }} width={48} tickFormatter={(v) => formatAxisPrice(Number(v))} />
               <Tooltip
                 cursor={{ fill: 'var(--muted)' }}
                 formatter={(v, name) => [formatRM(Math.round(Number(v) * 100)), String(name)]}
@@ -450,7 +451,7 @@ export function SpendingPage() {
                       <span className="shrink-0 whitespace-nowrap text-xs text-ink-3 tabular-nums">{formatRM(c.before)} →</span>
                       <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(c.now)}</span>
                       <span className={d > 0 ? 'min-w-16 shrink-0 whitespace-nowrap text-right text-xs text-warn tabular-nums' : 'min-w-16 shrink-0 whitespace-nowrap text-right text-xs text-ok tabular-nums'}>
-                        {d === 0 ? '–' : `${d > 0 ? '+' : '−'}${formatRM(Math.abs(d)).replace('RM', '')}`}
+                        {d === 0 ? '–' : `${d > 0 ? '+' : '−'}${formatSen(Math.abs(d), { symbol: false })}`}
                       </span>
                     </div>
                   );

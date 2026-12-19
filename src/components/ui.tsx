@@ -10,7 +10,7 @@ function formatDateLong(iso: string): string {
   const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   return `${wd}, ${d} ${MONTH_NAMES[m - 1]} ${y}`;
 }
-import { initials } from '@/lib/format';
+import { formatPriceInput, initials } from '@/lib/format';
 import type { Member } from '@/lib/types';
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -285,6 +285,7 @@ export function NumberInput({
   className,
   inputMode = 'decimal',
   name,
+  money = false,
   'aria-label': ariaLabel,
 }: {
   value: number | undefined;
@@ -295,12 +296,15 @@ export function NumberInput({
   className?: string;
   inputMode?: 'decimal' | 'numeric';
   name?: string;
+  /** A price: shows and settles to exactly two decimals ("3.60") when the field loses focus. */
+  money?: boolean;
   'aria-label'?: string;
 }) {
-  const [draft, setDraft] = useState(value == null ? '' : String(value));
+  const show = (n: number | undefined) => (n == null ? '' : money ? formatPriceInput(n) : String(n));
+  const [draft, setDraft] = useState(() => show(value));
   useEffect(() => {
     if (value === undefined && draft !== '') return;
-    if (value !== undefined && Number(draft) !== value) setDraft(String(value));
+    if (value !== undefined && Number(draft) !== value) setDraft(show(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   return (
@@ -319,7 +323,17 @@ export function NumberInput({
         const n = e.target.value === '' ? undefined : Number(e.target.value);
         onChange(n === undefined || Number.isNaN(n) ? undefined : n);
       }}
-      className={cx(inputCls, className)}
+      onBlur={
+        money
+          ? () => {
+              if (draft === '' || Number.isNaN(Number(draft))) return;
+              const n = Math.round(Number(draft) * 100) / 100;
+              setDraft(formatPriceInput(n));
+              if (n !== value) onChange(n);
+            }
+          : undefined
+      }
+      className={cx(inputCls, money && 'tabular-nums', className)}
     />
   );
 }

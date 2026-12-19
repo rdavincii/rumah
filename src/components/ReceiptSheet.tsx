@@ -265,7 +265,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
                 />
                 <div className="mb-2 grid grid-cols-[1fr_1fr_auto] items-center gap-2">
                   <NumberInput value={l.qty} onChange={(n) => update(l.key, { qty: n ?? 0 })} aria-label={`Quantity of ${l.name}`} className="h-9 text-sm" />
-                  <NumberInput value={l.unitPrice} onChange={(n) => update(l.key, { unitPrice: n ?? 0 })} aria-label={`Unit price of ${l.name} (RM)`} className="h-9 text-sm" />
+                  <NumberInput value={l.unitPrice} onChange={(n) => update(l.key, { unitPrice: n ?? 0 })} money aria-label={`Unit price of ${l.name} (RM)`} className="h-9 text-sm" />
                   <span className="min-w-20 shrink-0 whitespace-nowrap text-right text-sm font-medium tabular-nums">{rm(l.qty * l.unitPrice)}</span>
                 </div>
                 <div className="mb-2">

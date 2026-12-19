@@ -2,6 +2,7 @@
 // Pure helpers (plus a tiny localStorage preference); the UI commits the ops.
 import { consumeItem, type Ctx } from '@/lib/actions';
 import { newId } from '@/lib/ops';
+import { macrosForUnits, unitMacros } from '@/lib/itemNutrition';
 import type { Category as ItemCategory, Item, ItemEvent, Op } from '@/lib/types';
 import { FOODS, scaleNutrition, servingGrams } from './foods';
 import type { FoodRef, MealType } from './model';
@@ -83,19 +84,22 @@ export function mealTypeAtHour(h: number): MealType {
 }
 
 export interface MealFromUseInput {
-  item: Pick<Item, 'id' | 'name' | 'unit' | 'usesPerUnit' | 'portionName' | 'barcode'>;
+  item: Pick<Item, 'id' | 'name' | 'unit' | 'usesPerUnit' | 'portionName' | 'barcode'> &
+    Partial<Pick<Item, 'unitKcal' | 'unitProteinG' | 'unitCarbsG' | 'unitFatG'>>;
   event: Pick<ItemEvent, 'id' | 'qty' | 'at'>;
   memberId: string;
   food: FoodRef | null;
   tz: string;
 }
 
-/** Nutrition for what was used: grams when the item is weighed (g/ml), else 1 portion = 1 serving. */
+/** Nutrition for what was used: the item's own per-unit values first, else grams when weighed (g/ml), else 1 portion = 1 serving. */
 export function stockNutrition(
   item: MealFromUseInput['item'],
   units: number,
   food: FoodRef | null,
 ): { kcal?: number; proteinG?: number; carbsG?: number; fatG?: number; confidence: Confidence } {
+  const own = macrosForUnits(item, units);
+  if (own) return { ...own, confidence: 'high' };
   if (!food) return { confidence: 'none' };
   const confidence: Confidence = barcodeDigits(item.barcode) ? 'medium' : 'low';
   const gramsEach = GRAMS_PER[item.unit.trim().toLowerCase()];
@@ -130,7 +134,7 @@ export function mealFromUse({ item, event, memberId, food, tz }: MealFromUseInpu
     fatG: n.fatG,
     nutritionSource: n.kcal === undefined ? 'unknown' : 'inventory',
     confidence: n.confidence,
-    note: food && n.kcal !== undefined ? `From stock. Nutrition from ${food.name} (${food.serving}).` : 'From stock.',
+    note: unitMacros(item) ? 'From stock. Nutrition from the item.' : food && n.kcal !== undefined ? `From stock. Nutrition from ${food.name} (${food.serving}).` : 'From stock.',
     itemId: item.id,
     eventId: event.id,
     source: 'inventory',

@@ -9,6 +9,7 @@ import { PaymentMethodInput } from '@/components/PaymentInput';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
 import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
 import { parseToSen, senToInput } from '@/lib/food/money';
+import { settlePriceText } from '@/lib/price';
 import { foodsToRemember } from '@/lib/food/myFoods';
 import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
 import { fromFormFields, hourOf, toFormFields } from '@/lib/food/time';
@@ -228,6 +229,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
               setAmountText(e.target.value);
               onChange({ ...d, expense: { category: 'Food & Drinks', ...(d.expense ?? {}), amountSen: parseToSen(e.target.value) ?? 0 } });
             }}
+            onBlur={() => setAmountText((t) => settlePriceText(t))}
           />
         </Field>
         {d.expense && d.expense.amountSen > 0 ? (

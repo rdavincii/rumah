@@ -1,6 +1,7 @@
 // Pure helpers for the add expense / income sheet: calculator, day stepping, place names and the
 // member's saved money lists (custom categories, payment methods, accounts). Unit tested in tests/money.
 import { addDaysIso } from './money';
+import { formatPriceInput } from './price';
 
 // ------------------------------------------------------------ calculator
 
@@ -102,10 +103,10 @@ export function cleanAmount(input: string): string {
   return (s.slice(0, dot).slice(0, 9) || '0') + '.' + s.slice(dot + 1).replace(/\./g, '').slice(0, 2);
 }
 
-/** A result as text for the amount field: "15.5" -> "15.50", "12" -> "12". */
+/** A result as text for the amount field, always two decimals: "15.5" -> "15.50", "12" -> "12.00". */
 export function amountText(n: number): string {
   if (!(n > 0)) return '';
-  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  return formatPriceInput(n);
 }
 
 // ------------------------------------------------------------ dates

@@ -7,6 +7,7 @@ import { Button, DateInput, Field, Input, Segmented, Sheet, TimeInput } from '@/
 import { sumComponents } from '@/lib/food/combined';
 import { MEAL_TYPES, type MealComponent } from '@/lib/food/model';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
+import { settlePriceText } from '@/lib/price';
 import { deleteMealOps, duplicateMealOps, mealPriceOps, updateMealOps } from '@/lib/food/ops';
 import { fromFormFields, toFormFields } from '@/lib/food/time';
 import type { Meal, SpendScope } from '@/lib/food/types';
@@ -178,7 +179,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Price (RM)">
-          <Input inputMode="decimal" name="price" autoComplete="off" className="tabular-nums" value={priceText} placeholder="Optional" onChange={(e) => setPriceText(e.target.value)} />
+          <Input inputMode="decimal" name="price" autoComplete="off" className="tabular-nums" value={priceText} placeholder="Optional" onChange={(e) => setPriceText(e.target.value)} onBlur={() => setPriceText((t) => settlePriceText(t))} />
         </Field>
         {!expense && priceSen != null && priceSen > 0 ? (
           <Group label="Spend goes to">

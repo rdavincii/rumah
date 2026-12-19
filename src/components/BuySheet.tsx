@@ -106,7 +106,7 @@ export function BuySheet({ itemId, onClose }: { itemId: string; onClose: () => v
           <NumberInput value={qty} onChange={setQty} min={0} aria-label={`Quantity (${item.unit})`} />
         </Field>
         <Field label="Price per unit (RM)">
-          <NumberInput value={price} onChange={setPrice} min={0} step={0.01} placeholder="0.00" aria-label="Price per unit (RM)" />
+          <NumberInput value={price} onChange={setPrice} min={0} step={0.01} placeholder="0.00" money aria-label="Price per unit (RM)" />
         </Field>
       </div>
       <Field label="Store">

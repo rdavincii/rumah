@@ -3,6 +3,7 @@ import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { Button, Chip, Field, IconButton, Input, Segmented, Sheet, cx } from '@/components/ui';
 import { monthLabel } from '@/lib/dates';
 import { formatRM, senToInput } from '@/lib/food/money';
+import { settlePriceText } from '@/lib/price';
 import { activeFilterCount, filterTx, groupByDay, type Income, type TxFilter } from '@/lib/money';
 import { dayHeading, incomeDay, inView, rmTextToSen, sumSen, type Entry, type View } from './model';
 import { EntryRow, IncomeRow } from './rows';
@@ -128,7 +129,7 @@ export function TransactionsSheet(p: TxSheetProps) {
             ))}
             {(filter.minSen != null || filter.maxSen != null) && (
               <span className="rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent tabular-nums">
-                {filter.minSen != null ? formatRM(filter.minSen) : 'RM 0'} – {filter.maxSen != null ? formatRM(filter.maxSen) : 'any'}
+                {filter.minSen != null ? formatRM(filter.minSen) : formatRM(0)} – {filter.maxSen != null ? formatRM(filter.maxSen) : 'any'}
               </span>
             )}
             <button type="button" onClick={() => setFilter({})} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-ink-3">
@@ -279,10 +280,10 @@ function FilterSheet({
       {group('Paid with', options.payments, pays, setPays, 'No payment methods recorded yet. Add one when you edit a spend.')}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Min (RM)">
-          <Input inputMode="decimal" autoComplete="off" className="tabular-nums" value={min} placeholder="0.00" onChange={(e) => setMin(e.target.value)} />
+          <Input inputMode="decimal" autoComplete="off" className="tabular-nums" value={min} placeholder="0.00" onChange={(e) => setMin(e.target.value)} onBlur={() => setMin((t) => settlePriceText(t))} />
         </Field>
         <Field label="Max (RM)">
-          <Input inputMode="decimal" autoComplete="off" className="tabular-nums" value={max} placeholder="Any" onChange={(e) => setMax(e.target.value)} />
+          <Input inputMode="decimal" autoComplete="off" className="tabular-nums" value={max} placeholder="Any" onChange={(e) => setMax(e.target.value)} onBlur={() => setMax((t) => settlePriceText(t))} />
         </Field>
       </div>
     </Sheet>

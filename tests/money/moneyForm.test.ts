@@ -83,7 +83,7 @@ describe('amount text', () => {
   });
   it('formats a result', () => {
     expect(amountText(15.5)).toBe('15.50');
-    expect(amountText(12)).toBe('12');
+    expect(amountText(12)).toBe('12.00');
     expect(amountText(0)).toBe('');
   });
 });

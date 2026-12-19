@@ -1,6 +1,7 @@
 import { addDays, dayKey, monthKey, weekStart } from './time';
 import { DEFAULT_TARGETS, type Category } from './model';
 import type { Budget, FoodProfile, Meal } from './types';
+import { formatSen } from '../price';
 
 // Every number on every dashboard comes from these functions, from saved records only.
 // They take plain arrays (already filtered to a member / scope by the caller).
@@ -148,8 +149,8 @@ export function insights(
     const thisSpend = eatOut(thisW.start, today);
     const lastSpend = eatOut(lastW.start, addDays(lastW.start, elapsed));
     const diff = lastSpend - thisSpend;
-    if (diff > 0) out.push(`Food & Drinks spending is RM${(diff / 100).toFixed(2)} lower than the same days last week.`);
-    else if (diff < 0) out.push(`Food & Drinks spending is RM${(-diff / 100).toFixed(2)} higher than the same days last week.`);
+    if (diff > 0) out.push(`Food & Drinks spending is ${formatSen(diff)} lower than the same days last week.`);
+    else if (diff < 0) out.push(`Food & Drinks spending is ${formatSen(-diff)} higher than the same days last week.`);
   }
   const n = nutritionOnDay(meals, today, tz);
   if (kcalTarget > 0 && n.meals > 0 && n.kcal >= kcalTarget * 0.9) {

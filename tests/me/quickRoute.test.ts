@@ -60,7 +60,7 @@ describe('food and spend', () => {
   it('a price means food / spend', () => {
     const r = routeQuickText('nasi lemak rm5', opts);
     expect(r.kind).toBe('food');
-    if (r.kind === 'food') { expect(r.drafts.length).toBeGreaterThan(0); expect(r.label).toMatch(/RM5\.00/); }
+    if (r.kind === 'food') { expect(r.drafts.length).toBeGreaterThan(0); expect(r.label).toMatch(/RM 5\.00/); }
     expect(kind('petrol 50.00')).toBe('food');
   });
   it('eaten things go to food', () => {

@@ -92,6 +92,11 @@ export interface Item {
   usesPerUnit?: number;
   /** Name of one portion, singular (e.g. "slice", "pump"). */
   portionName?: string;
+  /** Nutrition in one whole unit (a whole loaf). "Used" divides by `usesPerUnit`. */
+  unitKcal?: number;
+  unitProteinG?: number;
+  unitCarbsG?: number;
+  unitFatG?: number;
 }
 
 export type UsageMode = 'count' | 'duration';
@@ -270,7 +275,7 @@ export const SHEET_NAMES: Record<TableName, string> = {
 
 /** Fields that must be numbers / booleans after reading from the Sheet. */
 export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
-  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit'],
+  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG'],
   events: ['qty'],
   purchases: ['qty', 'unitPrice', 'total'],
   receipts: ['total', 'itemCount'],
