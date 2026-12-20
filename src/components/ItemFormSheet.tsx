@@ -105,6 +105,8 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   const [modeTouched, setModeTouched] = useState(!!base.usageMode);
   const [openedOn, setOpenedOn] = useState(base.openedAt ? isoDate(base.openedAt) : existing ? '' : isoDate());
   const [pao, setPao] = useState<number | undefined>(base.paoMonths);
+  const [countUses, setCountUses] = useState(!!base.countUses);
+  const [usesPerPack, setUsesPerPack] = useState<number | undefined>(numOrUndef(base.usesPerPack));
   const [routine, setRoutine] = useState<Routine | ''>(base.routine ?? '');
   const [days, setDays] = useState<number[]>(() => routineDays(base));
   const toggleDay = (d: number) =>
@@ -305,6 +307,8 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       nutritionBasis: macrosEmpty && packG === undefined && servingG === undefined ? '' : basis,
       packG: tenth(packG),
       servingG: tenth(servingG),
+      countUses: countUses ? true : '',
+      usesPerPack: countUses && usesPerPack && usesPerPack > 0 ? Math.round(usesPerPack) : '',
     };
     const ops: Op[] = [];
     const ctx = { memberId: me?.id };
@@ -374,9 +378,12 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
   // Summaries shown on the closed rows, so you can see what's set without opening them.
   const summaries: Record<SectionId, string> = {
     portions: portions ? `${portions} ${pName(2)}` : 'Whole only',
-    tracking: duration
-      ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(' · ')
-      : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
+    tracking: [
+      duration
+        ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(' · ')
+        : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
+      countUses ? 'Counting uses' : '',
+    ].filter(Boolean).join(' · '),
     nutrition:
       suggest.status === 'loading'
         ? suggest.quick
@@ -588,6 +595,16 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
             <>
               <NumTile label="Each “Used” takes" value={step} onChange={setStep} suffix={portions ? pName(2) : unitWord} />
               {lastsAbout}
+            </>
+          )}
+          <label className="col-span-2 flex h-11 items-center justify-between gap-3 bg-muted px-4">
+            <span className="text-base text-ink">Count uses</span>
+            <Toggle on={countUses} onChange={setCountUses} />
+          </label>
+          {countUses && (
+            <>
+              <NumTile label="Uses per pack" value={usesPerPack} onChange={setUsesPerPack} integer placeholder={portions ? String(portions) : 'Optional'} className="col-span-2" />
+              <Hint>Tap +1 each time you use it, or tick a routine step linked to it. After the first finished pack the count is learned.</Hint>
             </>
           )}
         </Section>

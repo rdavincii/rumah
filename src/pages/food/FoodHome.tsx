@@ -30,6 +30,7 @@ import { MealBuilder } from './MealBuilder';
 import { useMealBuilder } from './useMealBuilder';
 import { mealTypeAt } from './ReviewSheet';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
+import { SHORTCUT_REVIEW_LABEL } from '@/lib/shareShortcut';
 import { PhotoSourceSheet } from './PhotoSourceSheet';
 import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
 import { toggleHidden, useSectionLayout } from '@/lib/order';
@@ -458,6 +459,7 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
             {showType ? ` · ${m.mealType}` : ''} · {qty}
             {m.expenseId ? ' · paid' : ''}
           </p>
+          {m.needsReview && <p className="truncate text-[13px] font-medium text-warn">{SHORTCUT_REVIEW_LABEL}</p>}
         </div>
         {m.kcal == null ? <ConfidenceBadge c={m.confidence} src="unknown" /> : <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{en.fmt(m.kcal)}</span>}
       </button>

@@ -217,6 +217,11 @@ export const api = {
   testNotify: (cfg: RemoteConfig, endpoint?: string) =>
     call<{ ok: true; title: string; sent: number; failed: number; errors?: string[] }>(cfg, 'testNotify', { endpoint }, 45_000),
   saveForecast: (cfg: RemoteConfig, rows: ReminderRow[]) => call<{ ok: true }>(cfg, 'saveForecast', { rows }, 30_000),
+  /** Save (or with token '' remove) this person's iPhone Shortcut token. The Sheet keeps only a hash. */
+  setShareToken: (cfg: RemoteConfig, memberId: string, token: string) =>
+    call<{ ok: true; hasToken: boolean; createdAt: number | null }>(cfg, 'setShareToken', { memberId, token }, 30_000),
+  shareStatus: (cfg: RemoteConfig, memberId: string) =>
+    call<{ ok: true; hasToken: boolean; createdAt: number | null }>(cfg, 'shareStatus', { memberId }, 30_000),
   /**
    * Speech to text with Groq Whisper through the Sheet (needs GROQ_API_KEY).
    * `audio` is base64 without the data: prefix. `prompt` adds vocabulary hints (e.g. the user's own foods).

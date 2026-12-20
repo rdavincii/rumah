@@ -34,6 +34,7 @@ const PERSONAL_LINKS = [
   { to: '/food/library', label: 'My foods & recipes', hint: 'Saved foods and barcodes' },
   { to: '/me/settings', label: 'Habits, journal & rewards', hint: 'Reminders, XP, journal passcode' },
   { to: '/spending', label: 'Money & budgets', hint: 'Household and personal budgets' },
+  { to: '/settings/shortcut', label: 'Log meals from Photos', hint: 'iPhone Shortcut in the share sheet' },
 ] as const;
 
 /** Section header for the non-list sections, same metrics as CollapsibleSection's header. */

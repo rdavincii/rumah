@@ -103,12 +103,19 @@ export interface Item {
   packG?: number;
   /** Label serving size, g or ml (for per serving). */
   servingG?: number;
+  /** "Skip next shopping": when it was skipped (ISO). Off the auto list until that trip ends. */
+  skipTripAt?: string;
+  /** Count each use (+1 button, skincare ticks) to predict when the pack runs out. */
+  countUses?: boolean;
+  /** Manual uses per pack, used until a counted pack has been finished. */
+  usesPerPack?: number;
 }
 
 export type UsageMode = 'count' | 'duration';
 export type Routine = 'am' | 'pm' | 'both';
 
-export type EventType = 'used' | 'finished' | 'bought' | 'adjusted' | 'expired' | 'opened';
+/** 'counted' = uses tapped on a "Count uses" item (qty = number of uses); stock does not change. */
+export type EventType = 'used' | 'finished' | 'bought' | 'adjusted' | 'expired' | 'opened' | 'counted';
 
 export interface ItemEvent {
   id: string;
@@ -281,7 +288,7 @@ export const SHEET_NAMES: Record<TableName, string> = {
 
 /** Fields that must be numbers / booleans after reading from the Sheet. */
 export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
-  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'packG', 'servingG'],
+  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'packG', 'servingG', 'usesPerPack'],
   events: ['qty'],
   purchases: ['qty', 'unitPrice', 'total'],
   receipts: ['total', 'itemCount'],
@@ -309,7 +316,7 @@ export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
 };
 
 export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
-  items: ['archived'],
+  items: ['archived', 'countUses'],
   shopping: ['checked'],
   chores: ['rotate', 'archived'],
   foods: ['drink', 'mine'],
@@ -318,6 +325,7 @@ export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
   plans: ['all_day'],
   workout_routines: ['active'],
   bills: ['active'],
+  meals: ['needsReview'],
 };
 
 /** Fields stored as JSON text in the Sheet (objects / arrays in the app). */

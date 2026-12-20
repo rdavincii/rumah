@@ -10,6 +10,7 @@ import { newId, round } from '@/lib/ops';
 import { prepareImage } from '@/lib/photos';
 import { classifyReceiptLine, matchItem, planReceiptSave, type LineKind, type ParsedReceipt } from '@/lib/receipt';
 import { EXPENSE_CATEGORIES, type SpendScope } from '@/lib/food/types';
+import { isEatenFood } from '@/lib/food/fromReceipt';
 import { TZ, toRef } from '@/pages/food/useFood';
 import { Toggle } from '@/pages/food/ReviewSheet';
 import { Button, DateInput, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
@@ -124,7 +125,8 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
           kind: m ? 'stock' : c.kind,
           scope: 'personal',
           expenseCategory: c.expenseCategory === 'Groceries' ? 'Food & Drinks' : c.expenseCategory,
-          ate: false,
+          // Food you'd eat yourself (not groceries) is logged as a meal unless switched off.
+          ate: !m && c.kind === 'notStock' && isEatenFood(l.name, l.category),
           food: c.food,
         };
       }),
@@ -317,7 +319,7 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
                       />
                     </div>
                     {(l.food || l.expenseCategory === 'Food & Drinks') && me && (
-                      <Toggle label="I ate this" on={l.ate} onToggle={(ate) => update(l.key, { ate })} />
+                      <Toggle label="Log as meal" on={l.ate} onToggle={(ate) => update(l.key, { ate })} />
                     )}
                     <p className="mt-1 text-xs text-ink-3">Saved as a spend, not added to stock.</p>
                   </>

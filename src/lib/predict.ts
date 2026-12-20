@@ -1,6 +1,8 @@
 // Usage-rate and restock prediction. Pure functions, no I/O - see tests/predict.test.ts.
 import type { Item, ItemEvent, Routine } from './types';
 import { DAY_MS, addDays, calendarDaysBetween, parseDate } from './dates';
+import { predictUses, type UsePrediction } from './uses';
+import { skipActive } from './shoppingTrip';
 
 export type StockStatus = 'out' | 'low' | 'soon' | 'ok';
 export type ExpiryStatus = 'expired' | 'expiring' | null;
@@ -35,6 +37,10 @@ export interface Forecast {
   } | null;
   /** End of the period-after-opening for the unit in use. */
   openExpiry: Date | null;
+  /** Skipped for the current shopping trip ("Skip next shopping"). */
+  skipped: boolean;
+  /** "Count uses" items: uses on this pack, finished packs and the uses-left prediction. */
+  uses: UsePrediction | null;
 }
 
 export const HISTORY_WINDOW_DAYS = 180;
@@ -54,6 +60,7 @@ export function historyRate(
   const cutoff = now.getTime() - HISTORY_WINDOW_DAYS * DAY_MS;
   const sorted = events
     .filter((e) => {
+      if (e.type === 'counted') return false;
       const t = new Date(e.at).getTime();
       return t >= cutoff && t <= now.getTime();
     })
@@ -78,7 +85,12 @@ export function historyRate(
 export function forecast(
   item: Item,
   events: ItemEvent[],
-  opts: { now?: Date; defaultBufferDays?: number } = {},
+  opts: {
+    now?: Date;
+    defaultBufferDays?: number;
+    /** Every 'bought' time across all items, sorted (see purchaseTimes). Ends "Skip next shopping". */
+    purchases?: readonly string[];
+  } = {},
 ): Forecast {
   const now = opts.now ?? new Date();
   const duration = isDurationItem(item);
@@ -128,6 +140,15 @@ export function forecast(
     daysLeft = ratePerDay ? qty / ratePerDay : null;
   }
 
+  // "Count uses": uses left on the packs at the recent rate beats the time / tap estimate.
+  const uses = item.countUses ? predictUses(item, own, now) : null;
+  if (uses && uses.daysLeft != null && uses.perPack && uses.ratePerDay) {
+    daysLeft = uses.daysLeft;
+    ratePerDay = uses.ratePerDay / uses.perPack;
+    rateSource ??= 'estimate';
+    if (unit && qty > 0) unit = { ...unit, progress: Math.min(1, uses.current / uses.perPack) };
+  }
+
   const runOutDate = daysLeft != null ? new Date(now.getTime() + daysLeft * DAY_MS) : null;
   const buyBy = runOutDate ? addDays(runOutDate, -buffer) : null;
 
@@ -153,7 +174,9 @@ export function forecast(
   }
 
   const snoozed = !!item.snoozeUntil && parseDate(item.snoozeUntil).getTime() > now.getTime();
-  const needsRestock = !item.archived && !snoozed && (status === 'out' || status === 'low');
+  // Skip once: without every purchase time only this item's own purchases can end the trip.
+  const skipped = skipActive(item, opts.purchases ?? own.filter((e) => e.type === 'bought').map((e) => e.at).sort(), now);
+  const needsRestock = !item.archived && !snoozed && !skipped && (status === 'out' || status === 'low');
 
   const bought = own.filter((e) => e.type === 'bought').sort((a, b) => a.at.localeCompare(b.at));
   let avgDaysBetweenPurchases: number | null = null;
@@ -180,6 +203,8 @@ export function forecast(
     mode: duration ? 'duration' : 'count',
     unit,
     openExpiry,
+    skipped,
+    uses,
   };
 }
 

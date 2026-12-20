@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Plus, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
@@ -10,6 +10,7 @@ import { Avatar, IconButton, SegmentThumb, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
 import { FoodFab } from './FoodFab';
+import { MoneyFab } from '@/pages/money/MoneyFab';
 import { useForecastUpload } from '@/lib/reminders';
 import { useReminders } from '@/features/me/settings/reminders';
 import { ConfirmHost } from '@/features/me/ui/Confirm';
@@ -194,12 +195,7 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
 
   if (tab === 'food') return <FoodFab className={FAB_CLS} />;
 
-  if (tab === 'money')
-    return (
-      <button type="button" onClick={() => navigate('/spending?add=spend')} aria-label="Add an expense, income or bill" className={FAB_CLS}>
-        <Plus size={26} />
-      </button>
-    );
+  if (tab === 'money') return <MoneyFab className={FAB_CLS} />;
 
   // Me: a shortcut (Journal by default). Long-press to choose another.
   const Icon = meTarget.icon;

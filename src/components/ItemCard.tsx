@@ -1,4 +1,4 @@
-import { CheckCheck, ListPlus, Minus, PackageOpen, ShoppingCart } from 'lucide-react';
+import { CheckCheck, ListPlus, Minus, PackageOpen, Plus, ShoppingCart, SkipForward, Undo2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { appStore, useApp, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -7,7 +7,9 @@ import { categoryInfo } from '@/lib/categories';
 import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import { daysLeftLabel, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
+import { skipTripOps, unskipOps } from '@/lib/shoppingTrip';
 import type { Item, Member } from '@/lib/types';
+import { countUseOps, packUses } from '@/lib/uses';
 import { Avatar, Badge, Button, Card, ProgressBar, cx } from './ui';
 import { SwipeActions } from './SwipeActions';
 import { commitWithUndo, toast } from './toast';
@@ -77,7 +79,34 @@ export function useQuickActions() {
       commitWithUndo(finishUnit(item, ctx), next ? `Finished one ${item.name}. Opened the next.` : `${item.name} finished.`);
     },
     bought: (item: Item) => openBuy(item.id),
+    /** "Count uses" items: one more use of the pack in use. */
+    countUse: (item: Item) => countUseWithUndo(item, me?.id),
   };
+}
+
+/** +1 use with an Undo toast that says how many this pack has had. */
+export function countUseWithUndo(item: Item, memberId?: string) {
+  const { tables } = appStore.getState();
+  const n = packUses(item, tables.events).current + 1;
+  commitWithUndo(countUseOps(item, { memberId }), `${item.name}: ${n} use${n === 1 ? '' : 's'} this pack`);
+}
+
+/** "Skip next shopping": off the auto list until this trip ends. */
+export function skipNextShopping(item: Item) {
+  commitWithUndo(skipTripOps(item, appStore.getState().tables.shopping), 'Skipped this trip');
+}
+
+/** Bring a skipped item back for the next shopping trip. */
+export function unskipShopping(item: Item) {
+  commitWithUndo(unskipOps(item), `${item.name} is back for the next shop`);
+}
+
+/** "42 uses left" for row and tile subtitles; empty when it can't be worked out yet. */
+export function usesShort(f: Forecast): string {
+  const left = f.uses?.usesLeft;
+  if (left == null || f.status === 'out') return '';
+  const n = Math.round(left);
+  return `${n} use${n === 1 ? '' : 's'} left`;
 }
 
 export function QuickActions({ item, f, compact }: { item: Item; f?: Forecast; compact?: boolean }) {
@@ -177,6 +206,9 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
           icon: <ListPlus size={18} strokeWidth={1.75} aria-hidden />,
           onPress: () => addItemToList(item, f, me?.id),
         },
+        f.skipped
+          ? { label: 'Unskip', tone: 'grey', icon: <Undo2 size={18} strokeWidth={1.75} aria-hidden />, onPress: () => unskipShopping(item) }
+          : { label: 'Skip next shopping', tone: 'grey', icon: <SkipForward size={18} strokeWidth={1.75} aria-hidden />, onPress: () => skipNextShopping(item) },
       ]}
     >
       <div
@@ -203,7 +235,8 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
             <span className="min-w-0 truncate">
               {stockLabel(item)}
               {duration && item.routine ? ` · ${routineLabel(item, true)}` : ''}
-              {f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
+              {usesShort(f) ? ` · ${usesShort(f)}` : f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
+              {f.skipped ? ' · Skipped this trip' : ''}
               {location ? ` · ${location}` : ''}
             </span>
           </p>
@@ -219,12 +252,13 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
  * and "Buy" (adds to the shopping list; reads "On list" when it is already there).
  * Drawn 32px tall with a 44pt hit area.
  */
-export function TileActions({ item, f, className }: ItemWithForecast & { className?: string }) {
+export function TileActions({ item, f, className, noCount }: ItemWithForecast & { className?: string; noCount?: boolean }) {
   const q = useQuickActions();
   const me = useMe();
   const { tables } = useApp();
   const onList = tables.shopping.some((s) => s.itemId === item.id && !s.checked);
   const out = item.qty <= 0;
+  const count = item.countUses && !noCount;
   const base = 'hit-44 flex h-8 min-w-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold leading-none whitespace-nowrap active:opacity-60 disabled:opacity-35';
   const duration = f.mode === 'duration';
   const useBtn = duration
@@ -233,7 +267,12 @@ export function TileActions({ item, f, className }: ItemWithForecast & { classNa
       : { label: 'Open', aria: `Open a new ${item.name}`, run: () => q.open(item), disabled: false }
     : { label: 'Used', aria: `Used ${item.name}`, run: () => q.used(item), disabled: out };
   return (
-    <div className={cx('grid grid-cols-2 gap-1.5', className)} onClick={(e) => e.stopPropagation()}>
+    <div className={cx('grid gap-1.5', count ? 'grid-cols-[auto_1fr_1fr]' : 'grid-cols-2', className)} onClick={(e) => e.stopPropagation()}>
+      {count && (
+        <button type="button" aria-label={`Add 1 use of ${item.name}`} disabled={out} onClick={() => q.countUse(item)} className={cx(base, 'bg-muted px-2.5 text-accent')}>
+          +1
+        </button>
+      )}
       <button type="button" aria-label={useBtn.aria} disabled={useBtn.disabled} onClick={useBtn.run} className={cx(base, 'bg-muted text-accent')}>
         {useBtn.label}
       </button>
@@ -258,6 +297,17 @@ export function RowQuickButtons({ item, f, small, className }: ItemWithForecast 
   const icon = small ? 15 : 16;
   return (
         <div className={cx('flex shrink-0 gap-1', className)} onClick={(e) => e.stopPropagation()}>
+          {item.countUses && (
+            <button
+              type="button"
+              aria-label={`Add 1 use of ${item.name}`}
+              disabled={item.qty <= 0}
+              onClick={() => q.countUse(item)}
+              className={cx(btn, 'hit-44 flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-30')}
+            >
+              <Plus size={icon} strokeWidth={1.75} />
+            </button>
+          )}
           {duration ? (
             item.openedAt || item.qty <= 0 ? (
               <button

@@ -87,7 +87,7 @@ export function buyItem(item: Item, input: BuyInput, ctx: Ctx, shopping: Shoppin
     { t: 'upsert', table: 'events', row: { id: newId(), itemId: item.id, type: 'bought', qty, memberId: ctx.memberId, at: at(ctx) } },
     { t: 'inc', table: 'items', id: item.id, field: 'qty', delta: qty },
   ];
-  const patch: { id: string } & Record<string, unknown> = { id: item.id, snoozeUntil: '' };
+  const patch: { id: string } & Record<string, unknown> = { id: item.id, snoozeUntil: '', skipTripAt: '' };
   if (input.unitPrice > 0) patch.defaultPrice = round(input.unitPrice, 2);
   if (input.store) patch.defaultStore = input.store;
   if (input.expiryDate) patch.expiryDate = input.expiryDate;

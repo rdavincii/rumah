@@ -5,7 +5,7 @@ import { categoryInfo } from '@/lib/categories';
 import { fmtQty, stockLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import type { Item, Purchase } from '@/lib/types';
-import { ItemThumb, RowQuickButtons, StatusBadge, TileActions } from './ItemCard';
+import { ItemThumb, RowQuickButtons, StatusBadge, TileActions, usesShort } from './ItemCard';
 import { Card, cx } from './ui';
 import { SortableGrid } from './SortableGrid';
 import { itemFacts, lastPurchaseByItem } from './viewMode';
@@ -97,7 +97,7 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
         <TilePhoto item={item} />
         <div className="px-2.5 pt-2">
           <p className="line-clamp-2 min-h-[2.5em] text-[15px] font-medium leading-[1.25] break-words">{item.name}</p>
-          <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{stockLabel(item)}</p>
+          <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{tileSubtitle(item, f)}</p>
           <div className="mt-1.5 min-h-[20px]">
             <StatusBadge f={f} />
           </div>
@@ -106,6 +106,11 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
       <TileActions item={item} f={f} className="px-2.5 pb-2.5 pt-2" />
     </div>
   );
+}
+
+/** Stock, then uses left ("Count uses") or "Skipped this trip" when they apply. */
+function tileSubtitle(item: Item, f: ItemWithForecast['f']): string {
+  return [stockLabel(item), usesShort(f), f.skipped ? 'Skipped this trip' : ''].filter(Boolean).join(' · ');
 }
 
 /** Photo tiles: 2 columns on a phone, 3 from 640px. Pass `onReorder` (sort mode) to drag the tiles in place. */
@@ -155,7 +160,7 @@ function SmallTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean 
         </span>
         <p className="line-clamp-2 min-h-[2.5em] px-2 pt-1.5 text-[13px] font-medium leading-[1.25] break-words">{item.name}</p>
       </div>
-      {!sorting && <TileActions item={item} f={f} className="mt-auto gap-1 px-1.5 pb-1.5 pt-1.5" />}
+      {!sorting && <TileActions item={item} f={f} noCount className="mt-auto gap-1 px-1.5 pb-1.5 pt-1.5" />}
     </div>
   );
 }
@@ -187,6 +192,8 @@ export function ItemSmallGrid({ items, className, onReorder }: { items: ItemWith
 function ItemDetailsRow({ item, f, last, location, owner }: ItemWithForecast & { last?: Purchase; location?: string; owner?: string }) {
   const open = useOpenItem();
   const facts = itemFacts(item, f, { last, location, owner });
+  if (usesShort(f)) facts.splice(1, 0, { label: 'Uses', value: usesShort(f) });
+  if (f.skipped) facts.push({ label: 'Shopping', value: 'Skipped this trip' });
   return (
     <div
       role="button"

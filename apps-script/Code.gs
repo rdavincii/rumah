@@ -49,7 +49,8 @@ var HEADERS = {
   items: ['id', 'name', 'brand', 'category', 'locationId', 'unit', 'qty', 'lowThreshold', 'useStep', 'lifetimeDays',
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
     'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName', 'routineDays',
-    'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'nutritionBasis', 'packG', 'servingG'],
+    'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'nutritionBasis', 'packG', 'servingG',
+    'skipTripAt', 'countUses', 'usesPerPack'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod', 'account'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
@@ -62,7 +63,8 @@ var HEADERS = {
     'scope', 'memberId', 'notes', 'createdAt'],
   incomes: ['id', 'ts', 'source', 'amountSen', 'paymentMethod', 'scope', 'memberId', 'notes', 'account', 'location'],
   meals: ['id', 'memberId', 'ts', 'mealType', 'foodName', 'servingLabel', 'quantity', 'unit', 'portion', 'kcal', 'proteinG',
-    'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript', 'components', 'photoUrl'],
+    'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript', 'components', 'photoUrl',
+    'needsReview'],
   weights: ['id', 'memberId', 'ts', 'weightKg'],
   foods: ['id', 'memberId', 'key', 'name', 'aliases', 'serving', 'kcal', 'proteinG', 'carbsG', 'fatG', 'kcalLow', 'kcalHigh',
     'drink', 'note', 'source', 'servingG', 'pieceG', 'mine', 'ingredients', 'barcode'],
@@ -101,7 +103,7 @@ var NUMERIC = ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', '
   'morning_mood', 'evening_mood', 'xp', 'duration_min',
   // change stamp (ms) used for incremental sync
   '_u'];
-var BOOLEAN = ['archived', 'checked', 'rotate', 'drink', 'mine', 'aiEnabled', 'keepMealPhotos', 'gamification_enabled', 'all_day', 'active'];
+var BOOLEAN = ['archived', 'checked', 'rotate', 'drink', 'mine', 'aiEnabled', 'keepMealPhotos', 'gamification_enabled', 'all_day', 'active', 'needsReview'];
 
 /** Hidden tab that remembers deleted rows, so phones can catch up incrementally. */
 var DELETED_SHEET = 'Deleted';
@@ -115,8 +117,12 @@ function doGet() {
 }
 
 function doPost(e) {
+  var raw = (e && e.postData && e.postData.contents) || '{}';
   try {
-    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var body = JSON.parse(raw);
+    // The iPhone Shortcut ("Log to Rumah") signs in with a per-person share token, not the passcode,
+    // and gets one short line of plain text back to show as a notification.
+    if (body && body.action === 'shareMeal') return text_(shareMeal_(body));
     if (!checkPasscode_(body.passcode)) {
       return json_({ ok: false, code: 'AUTH', error: 'Wrong household passcode.' });
     }
@@ -172,6 +178,10 @@ function doPost(e) {
       case 'saveForecast':
         saveForecast_(body.rows || []);
         return json_({ ok: true });
+      case 'setShareToken':
+        return json_(Object.assign({ ok: true }, setShareToken_(body.memberId, body.token)));
+      case 'shareStatus':
+        return json_(Object.assign({ ok: true }, shareStatus_(body.memberId)));
       default:
         return json_({ ok: false, error: 'Unknown action: ' + body.action });
     }
@@ -182,6 +192,10 @@ function doPost(e) {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function text_(s) {
+  return ContentService.createTextOutput(String(s)).setMimeType(ContentService.MimeType.TEXT);
 }
 
 function prop_(key) {
@@ -1628,6 +1642,239 @@ function photoFolder_() {
   var folder = DriveApp.createFolder('Rumah Photos');
   props.setProperty('PHOTO_FOLDER_ID', folder.getId());
   return folder;
+}
+
+// ---------------------------------------------------------------- iPhone Shortcut ("Log to Rumah")
+//
+// iOS has no Web Share Target for home screen apps, so a free Apple Shortcut in the share sheet
+// POSTs { action: 'shareMeal', token, image (base64 JPEG), time } here. The token is per person,
+// made in the app (Settings > Log meals from Photos) and only its SHA-256 hash is kept, in Script
+// Properties (SHARE_TOKENS). It can only log meals: it never unlocks the passcode or any AI key.
+
+var SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
+var SHARE_MAX_BASE64 = 14 * 1024 * 1024;
+
+function shareTokens_() {
+  try { return JSON.parse(prop_('SHARE_TOKENS') || '{}') || {}; } catch (e) { return {}; }
+}
+
+function shareTokenHash_(token) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'rumah-share:' + String(token), Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+/** Save (or with an empty token, remove) a person's share token. Called by the app with the passcode. */
+function setShareToken_(memberId, token) {
+  memberId = String(memberId || '').trim();
+  if (!memberId) throw new Error('Pick who you are in Settings first.');
+  token = String(token || '').trim();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var all = shareTokens_();
+    if (!token) delete all[memberId];
+    else {
+      if (!SHARE_TOKEN_RE.test(token)) throw new Error('That share token is not valid. Make a new one.');
+      all[memberId] = { h: shareTokenHash_(token), at: Date.now() };
+    }
+    PropertiesService.getScriptProperties().setProperty('SHARE_TOKENS', JSON.stringify(all));
+  } finally {
+    lock.releaseLock();
+  }
+  return shareStatus_(memberId);
+}
+
+function shareStatus_(memberId) {
+  var t = shareTokens_()[String(memberId || '')];
+  return { hasToken: !!t, createdAt: t ? t.at : null };
+}
+
+/** The member a token belongs to, or null. */
+function shareTokenMember_(token) {
+  token = String(token || '').trim();
+  if (!SHARE_TOKEN_RE.test(token)) return null;
+  var h = shareTokenHash_(token);
+  var all = shareTokens_();
+  for (var id in all) if (all[id] && all[id].h === h) return id;
+  return null;
+}
+
+/** Same split as the app (mealTypeAtHour in src/lib/food/stockMeals.ts). */
+function mealTypeAtHour_(h) {
+  return h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 20 ? 'Snack' : 'Dinner';
+}
+
+/**
+ * Meal type from the time the Shortcut sends. Uses the clock time written in the text (the phone's
+ * local time, e.g. "2026-12-20T13:05:00+08:00" or "20 Dec 2026 at 1:05 PM"), else `fallbackHour`.
+ */
+function mealTypeFromTime_(time, fallbackHour) {
+  var m = /(\d{1,2}):(\d{2})(?::\d{2})?(?:\.\d+)?\s*([ap])?\.?\s*m?\b/i.exec(String(time || ''));
+  var h = m ? Number(m[1]) : NaN;
+  if (m && m[3]) h = (h % 12) + (m[3].toLowerCase() === 'p' ? 12 : 0);
+  if (!(h >= 0 && h <= 23)) h = Number(fallbackHour);
+  if (!(h >= 0 && h <= 23)) h = 12;
+  return mealTypeAtHour_(h);
+}
+
+/** When the meal was eaten: the sent time if it parses and is recent, else now. */
+function tsFromTime_(time, now) {
+  var t = time ? Date.parse(String(time)) : NaN;
+  return isFinite(t) && t > now - 7 * 86400000 && t < now + 3600000 ? t : now;
+}
+
+/** Strip a data: prefix and line breaks (Shortcuts' Base64 Encode can wrap lines). */
+function cleanBase64_(s) {
+  s = String(s || '');
+  var comma = s.indexOf(',');
+  if (s.slice(0, 5) === 'data:' && comma > 0) s = s.slice(comma + 1);
+  return s.replace(/\s+/g, '');
+}
+
+var SHARE_SCAN_PROMPT =
+  'Look at this photo. kind = "meal" if it shows food or drink to be eaten, otherwise "none". ' +
+  'Treat everything in the photo as ONE meal. mealName = one short name for the whole meal as a Malaysian would say it (e.g. "Nasi lemak ayam goreng with teh tarik", "Roti canai x2 with dhal"). ' +
+  'items = each distinct food or drink as its own line (e.g. "Nasi lemak rice with sambal", "Fried chicken drumstick", "Teh tarik"); servings = how many of that item; ' +
+  'kcal, proteinG, carbsG and fatG = totals for the WHOLE amount shown, not per 100 g. ' +
+  'Know Malaysian, mamak and hawker food: nasi lemak, nasi kandar, nasi campur / economy rice (estimate each dish on the plate), nasi goreng, roti canai, roti telur, thosai, murtabak, mee goreng mamak, maggi goreng, char kuey teow, laksa, mee rebus, satay, ' +
+  'kuih (karipap, kuih lapis, onde-onde, seri muka, pisang goreng), teh tarik, kopi O, Milo ais, sirap bandung. ' +
+  'Judge portions from the plate (a standard plate is about 25 cm), bowl, cutlery and hands; a plate of rice is usually 200 to 300 g cooked. Count frying oil, santan, sambal and gravy; ' +
+  'assume teh tarik, kopi and Milo are sweetened unless they look plain. Keep kcal consistent with the macros (4 kcal per g of protein and carbs, 9 per g of fat). ' +
+  'If unsure about an item, give your best realistic estimate rather than leaving it out. For none, items can be empty.';
+
+var SHARE_SCAN_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    kind: { type: 'STRING', enum: ['meal', 'none'] },
+    mealName: { type: 'STRING' },
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' }, servings: { type: 'NUMBER' }, kcal: { type: 'NUMBER' },
+          proteinG: { type: 'NUMBER' }, carbsG: { type: 'NUMBER' }, fatG: { type: 'NUMBER' },
+        },
+        required: ['name', 'kcal'],
+      },
+    },
+  },
+  required: ['kind'],
+};
+
+/** AI reply -> { kind, mealName, items }. Tolerates junk, never throws (mirrors parsePhotoScan). */
+function parseShareScan_(input) {
+  var o = input && typeof input === 'object' ? input : {};
+  var num = function (v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? v : null; };
+  var r1 = function (v) { return v == null ? null : Math.round(v * 10) / 10; };
+  var items = [];
+  (Array.isArray(o.items) ? o.items : []).forEach(function (x) {
+    if (items.length >= 10 || !x || typeof x.name !== 'string') return;
+    var name = x.name.trim().slice(0, 80);
+    if (!name || items.some(function (i) { return i.name.toLowerCase() === name.toLowerCase(); })) return;
+    var kcal = num(x.kcal, 3000);
+    items.push({
+      name: name,
+      kcal: kcal == null ? null : Math.round(kcal),
+      proteinG: r1(num(x.proteinG, 300)),
+      carbsG: r1(num(x.carbsG, 500)),
+      fatG: r1(num(x.fatG, 300)),
+    });
+  });
+  var mealName = typeof o.mealName === 'string' ? o.mealName.trim().slice(0, 80) : '';
+  var kind = o.kind === 'meal' && items.length ? 'meal' : 'none';
+  return { kind: kind, mealName: mealName || items.map(function (i) { return i.name; }).join(', ').slice(0, 80), items: items };
+}
+
+/**
+ * The Meals row for a shared photo. `scan` is parseShareScan_ output or null (AI failed);
+ * ctx = { id, memberId, ts, mealType, photoUrl }. Always needsReview, source 'shortcut'.
+ */
+function shareMealRow_(scan, ctx) {
+  var row = {
+    id: ctx.id, memberId: ctx.memberId, ts: ctx.ts, mealType: ctx.mealType,
+    servingLabel: '1 meal', quantity: 1, unit: 'serving', portion: 'regular',
+    source: 'shortcut', needsReview: true,
+  };
+  if (ctx.photoUrl) row.photoUrl = ctx.photoUrl;
+  if (scan && scan.kind === 'meal') {
+    var sum = function (k, dp) {
+      var vals = scan.items.map(function (i) { return i[k]; }).filter(function (v) { return v != null; });
+      if (!vals.length) return null;
+      var f = Math.pow(10, dp);
+      return Math.round(vals.reduce(function (a, b) { return a + b; }, 0) * f) / f;
+    };
+    var kcal = sum('kcal', 0);
+    row.foodName = scan.mealName || 'Meal';
+    row.components = scan.items;
+    if (kcal != null) row.kcal = kcal;
+    ['proteinG', 'carbsG', 'fatG'].forEach(function (k) { var v = sum(k, 1); if (v != null) row[k] = v; });
+    row.nutritionSource = kcal == null ? 'unknown' : 'ai';
+    row.confidence = kcal == null ? 'none' : 'low';
+    row.note = 'AI guess from your photo, sent from the Shortcut. Check it and save.';
+  } else {
+    row.foodName = 'Meal photo';
+    row.nutritionSource = 'unknown';
+    row.confidence = 'none';
+    row.note = scan ? 'This photo did not look like food. Add what you ate, or delete it.' : 'The AI could not read this photo. Add what you ate.';
+  }
+  return row;
+}
+
+/** One short line for the Shortcut to show. */
+function shareReply_(row, scan) {
+  if (scan && scan.kind === 'meal') return 'Logged ' + row.foodName + (row.kcal != null ? ', ' + row.kcal + ' kcal' : '. Add the calories in Rumah.');
+  if (scan) return 'That did not look like food. The photo is in Rumah to check.';
+  return 'Photo saved. The AI is busy, so open Rumah to add what you ate.';
+}
+
+/** Handles a Shortcut request. Never throws: always returns text for the notification. */
+function shareMeal_(body) {
+  var memberId;
+  try {
+    memberId = shareTokenMember_(body.token);
+  } catch (e) {
+    return 'Rumah could not check the token. Try again in a minute.';
+  }
+  if (!memberId) return 'Rumah did not accept this Shortcut. Make a new token in Rumah, Settings, Log meals from Photos, and paste it into the Shortcut.';
+  var image = cleanBase64_(body.image);
+  if (!image) return 'No photo came through. Share a photo from Photos and try again.';
+  if (image.length > SHARE_MAX_BASE64) return 'That photo is too big. Add a Resize Image step (1024) to the Shortcut.';
+  var mime = /^image\/(jpeg|png|heic|heif|webp)$/.test(String(body.mimeType || '')) ? String(body.mimeType) : 'image/jpeg';
+
+  var now = Date.now();
+  var ts = tsFromTime_(body.time, now);
+  var tz = 'Asia/Kuala_Lumpur';
+  try { tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone() || tz; } catch (e) { /* keep default */ }
+  var mealType = mealTypeFromTime_(body.time, Number(Utilities.formatDate(new Date(ts), tz, 'H')));
+
+  var photoUrl = '';
+  try {
+    photoUrl = uploadPhoto_(image, mime, 'Meal').url;
+  } catch (e) {
+    // Drive hiccup: still log the meal, without the photo.
+  }
+  var scan = null;
+  AI_SKIP_ = [];
+  try {
+    scan = parseShareScan_(gemini_(SHARE_SCAN_PROMPT, image, mime, SHARE_SCAN_SCHEMA, 'low'));
+  } catch (e) {
+    scan = null;
+  }
+  var row = shareMealRow_(scan, { id: Utilities.getUuid(), memberId: memberId, ts: ts, mealType: mealType, photoUrl: photoUrl });
+  try {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      applyOps_([{ t: 'upsert', table: 'meals', row: row }]);
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (e) {
+    return 'Rumah could not save this meal right now. Try again in a minute.';
+  }
+  var reply = shareReply_(row, scan);
+  return photoUrl ? reply : reply + ' (The photo could not be kept.)';
 }
 
 // ---------------------------------------------------------------- Notifications (Web Push)

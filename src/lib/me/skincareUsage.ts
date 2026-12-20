@@ -113,3 +113,34 @@ export function skincareUsageOps(input: UsageInput): Op[] {
   }
   return ops;
 }
+
+export const skincareCountId = (memberId: string, itemId: string, date: LocalDate, period: Slot) =>
+  stableId(memberId, 'skincare-count', itemId, date, period);
+
+/**
+ * "Count uses" products: ticking the routine adds one use to each product linked to a step that runs
+ * that day (and to the member's products scheduled for the slot); un-ticking takes it back. Separate
+ * from skincareUsageOps (which can be switched off), because counting is switched on per item.
+ */
+export function skincareCountOps(input: UsageInput & { linkedItemIds: readonly string[] }): Op[] {
+  const { items, events, memberId, period, date, done, today } = input;
+  const byId = new Set(events.map(e => e.id));
+  const ops: Op[] = [];
+  if (!done) {
+    for (const item of items) {
+      const id = skincareCountId(memberId, item.id, date, period);
+      if (byId.has(id)) ops.push({ t: 'delete', table: 'events', id });
+    }
+    return ops;
+  }
+  const linked = new Set(input.linkedItemIds);
+  for (const i of routineItems(items, memberId, period, date)) linked.add(i.id);
+  const when = usageTime(date, period, today, input.now ?? new Date()).toISOString();
+  for (const item of items) {
+    if (!linked.has(item.id) || !item.countUses || item.archived) continue;
+    const id = skincareCountId(memberId, item.id, date, period);
+    if (byId.has(id)) continue;
+    ops.push({ t: 'upsert', table: 'events', row: { id, itemId: item.id, type: 'counted', qty: 1, memberId, at: when } });
+  }
+  return ops;
+}

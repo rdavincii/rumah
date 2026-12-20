@@ -88,7 +88,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       };
     }
     const ops = [
-      ...updateMealOps(meal.id, { foodName, mealType: m.mealType, ts: m.ts, note: m.note?.trim() || null, ...patch }),
+      ...updateMealOps(meal.id, { foodName, mealType: m.mealType, ts: m.ts, note: m.note?.trim() || null, ...patch, ...(meal.needsReview ? { needsReview: false } : {}) }),
       ...mealPriceOps({ ...meal, foodName, ts: m.ts }, priceSen, expense, { scope, paymentMethod: paidWith.trim() }),
       ...stockOps,
     ];

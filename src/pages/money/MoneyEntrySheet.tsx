@@ -62,6 +62,12 @@ import { amountFontPx, buildBillRow, countUp, receiptToFill, type ReceiptFill } 
 import { markBillPaidOps } from './model';
 import { useMoneyPrefs, usePaymentExtras, useUsedAccounts } from './prefs';
 import { TZ, useBudgetCheck, withAlert } from './shared';
+import { ReceiptMeals, type ReceiptMealRow } from './ReceiptMeals';
+import { estimateFood } from '@/lib/food/ai';
+import { useEnergy } from '@/lib/food/energy';
+import { namesNote, planReceiptMeals, receiptMealLines } from '@/lib/food/fromReceipt';
+import type { ParsedReceipt } from '@/lib/receipt';
+import { toRef } from '@/pages/food/useFood';
 
 type Mode = EntryKind | 'bill';
 type FillKey = 'amount' | 'merchant' | 'date' | 'category' | 'note';
@@ -101,6 +107,8 @@ export function MoneyEntrySheet({
   bill,
   memberId,
   onClose,
+  scanFile,
+  onMealsSaved,
 }: {
   expense?: Partial<Expense>;
   income?: Partial<Income>;
@@ -108,6 +116,10 @@ export function MoneyEntrySheet({
   bill?: Partial<Bill>;
   memberId: string;
   onClose: () => void;
+  /** A receipt photo to read as soon as the sheet opens (round + button, press and hold). */
+  scanFile?: File;
+  /** Meals were logged from receipt lines with this save (offer a meal photo). */
+  onMealsSaved?: (mealIds: string[], name: string) => void;
 }) {
   const { tables, config } = useApp();
   const checkBudget = useBudgetCheck();
@@ -166,6 +178,12 @@ export function MoneyEntrySheet({
   const timers = useRef<number[]>([]);
   const raf = useRef<number | undefined>(undefined);
   const urlRef = useRef<string | null>(null);
+  // Receipt lines you ate: logged as meals with the spend.
+  const en = useEnergy();
+  const [mealRows, setMealRows] = useState<ReceiptMealRow[]>([]);
+  const receiptNames = useRef<string[]>([]);
+  const autoNote = useRef('');
+  const updateMeal = (key: string, patch: Partial<ReceiptMealRow>) => setMealRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   useEffect(
     () => () => {
       scanToken.current++;
@@ -175,6 +193,14 @@ export function MoneyEntrySheet({
     },
     [],
   );
+  // Opened by pressing and holding the round + button: read that photo now. The timer (cancelled on
+  // cleanup) keeps React's dev double-mount from scanning twice or revoking the photo preview.
+  useEffect(() => {
+    if (!scanFile) return;
+    const t = window.setTimeout(() => void onPhoto(scanFile), 0);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const catKind: EntryKind = kind === 'income' ? 'income' : 'expense';
   const category = kind === 'expense' ? expenseCat : kind === 'income' ? incomeCat : billCat;
@@ -300,6 +326,7 @@ export function MoneyEntrySheet({
     setKind('expense');
     setCalc(false);
     setScan({ url, status: 'reading' });
+    setMealRows([]);
     const fail = (msg: string) => {
       if (token !== scanToken.current) return;
       setScan((s) => (s ? { ...s, status: 'error' } : s));
@@ -312,9 +339,53 @@ export function MoneyEntrySheet({
       const res = await api.parseReceipt({ url: config.url, passcode: config.passcode }, img.data, img.mime);
       if (token !== scanToken.current) return;
       setScan((s) => (s ? { ...s, status: 'done' } : s));
-      applyFill(receiptToFill(res.receipt, orderedCats, today));
+      const fill = receiptToFill(res.receipt, orderedCats, today);
+      autoNote.current = fill.note;
+      applyFill(fill);
+      startMeals(res.receipt, token);
     } catch (e) {
       fail(friendlyAiError((e as Error)?.message, 'Couldn’t read the receipt. Fill it in yourself.'));
+    }
+  }
+
+  /** Food lines on the receipt get a "Log as meal" card; missing nutrition comes from the free AI estimate. */
+  function startMeals(r: ParsedReceipt, token: number) {
+    receiptNames.current = (r.items ?? []).map((l) => l?.name?.trim() ?? '').filter(Boolean);
+    const foods = tables.foods.filter((f) => !f.memberId || f.memberId === memberId).map(toRef);
+    const rows: ReceiptMealRow[] = receiptMealLines(r, newId, foods).map((l) => ({
+      ...l,
+      lookup: l.kcal != null ? 'suggested' : 'looking',
+      basis: l.kcal != null ? (l.qty > 1 ? `${l.qty} × ${l.servingLabel}` : l.servingLabel) : undefined,
+    }));
+    const cfg = config.mode === 'sheets' && config.url ? { url: config.url, passcode: config.passcode } : null;
+    setMealRows(cfg ? rows : rows.map((x) => (x.lookup === 'looking' ? { ...x, lookup: 'none' } : x)));
+    if (!cfg) return;
+    for (const row of rows) {
+      if (row.lookup !== 'looking') continue;
+      const done = (patch: Partial<ReceiptMealRow>) => {
+        if (token !== scanToken.current) return;
+        // Never overwrite numbers the person has started typing.
+        setMealRows((rs) => rs.map((x) => (x.key === row.key && x.lookup === 'looking' ? { ...x, ...patch } : x)));
+      };
+      estimateFood(cfg, row.name)
+        .then((f) => {
+          if (!f) return done({ lookup: 'none' });
+          const q = row.qty > 0 ? row.qty : 1;
+          const r1 = (n: number) => Math.round(n * q * 10) / 10;
+          done({
+            lookup: 'suggested',
+            kcal: Math.round(f.kcal * q),
+            proteinG: r1(f.proteinG),
+            carbsG: r1(f.carbsG),
+            fatG: r1(f.fatG),
+            servingLabel: f.serving,
+            nutritionSource: 'ai',
+            confidence: 'medium',
+            note: f.note,
+            basis: `${q === 1 ? f.serving : `${q} × ${f.serving}`} · AI estimate`,
+          });
+        })
+        .catch(() => done({ lookup: 'none' }));
     }
   }
 
@@ -323,6 +394,7 @@ export function MoneyEntrySheet({
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     urlRef.current = null;
     setScan(null);
+    setMealRows([]);
   }
 
   // ---- Save / delete
@@ -349,7 +421,7 @@ export function MoneyEntrySheet({
     if (kind === 'expense') {
       const id = expense?.id ?? newId();
       const cat = expenseCat.trim() || 'Other';
-      const row = {
+      const row: Expense = {
         id,
         memberId: ownerId,
         scope,
@@ -365,7 +437,29 @@ export function MoneyEntrySheet({
         ...(expense?.id ? {} : { source: scan?.status === 'done' ? 'receipt' : 'manual' }),
       };
       const alert = checkBudget({ removeId: id, add: { id, ts, amountSen: sen, category: cat, scope, memberId: ownerId } });
-      commitWithUndo([{ t: 'upsert', table: 'expenses', row }], withAlert(isNew ? `Added ${formatRM(sen)}` : 'Spend updated', alert));
+      const eaten = isNew && scan?.status === 'done' ? mealRows.filter((r) => r.on) : [];
+      if (eaten.length) {
+        // Lines not logged as meals stay on the receipt spend; its text then lists just those.
+        const left = [...receiptNames.current];
+        for (const r of eaten) {
+          const i = left.indexOf(r.name);
+          if (i >= 0) left.splice(i, 1);
+        }
+        const plan = planReceiptMeals({
+          spend: row,
+          lines: eaten,
+          receiptLineCount: receiptNames.current.length,
+          memberId: ownerId,
+          tz: TZ,
+          restItem: note.trim() && note.trim() !== autoNote.current ? undefined : namesNote(left),
+          newId,
+        });
+        const n = plan.mealIds.length;
+        commitWithUndo(plan.ops, withAlert(`Added ${formatRM(sen)} · ${n} meal${n === 1 ? '' : 's'} logged`, alert));
+        onMealsSaved?.(plan.mealIds, eaten[0]!.name);
+      } else {
+        commitWithUndo([{ t: 'upsert', table: 'expenses', row: { ...row } }], withAlert(isNew ? `Added ${formatRM(sen)}` : 'Spend updated', alert));
+      }
     } else {
       const row = {
         id: income?.id ?? newId(),
@@ -579,6 +673,16 @@ export function MoneyEntrySheet({
             </div>
           )}
         </div>
+      )}
+
+      {kind === 'expense' && isNew && scan?.status === 'done' && mealRows.length > 0 && (
+        <>
+          <SectionLabel>Food on this receipt</SectionLabel>
+          <ReceiptMeals rows={mealRows} en={en} onChange={updateMeal} />
+          <p className="mt-2 px-1 text-[13px] text-ink-3">
+            {mealRows.some((r) => r.on) ? 'Saved to Food as meals with their prices. Tap the numbers to check them.' : 'Turn on Log as meal to add it to Food.'}
+          </p>
+        </>
       )}
 
       {calc && (

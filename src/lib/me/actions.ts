@@ -6,8 +6,8 @@
 import type { MemberEngine as SyncEngine } from './engine';
 import { uuid, stableId } from './uuid';
 import { IRRITATED_NOTE, parseSkincare } from './skincare';
-import { parseRoutines, type Routines } from './skincareRoutine';
-import { countUsageOn, skincareUsageOps } from './skincareUsage';
+import { parseRoutines, stepsOn, type Routines } from './skincareRoutine';
+import { countUsageOn, skincareCountOps, skincareUsageOps } from './skincareUsage';
 import {
   addDays, addMonths, endOfWeek, startOfWeek, weekdayOf, type LocalDate, type Weekday,
 } from './dates';
@@ -172,9 +172,14 @@ export function clearCompletion(ctx: Ctx, habitId: string, date: LocalDate): voi
 function syncSkincareUsage(ctx: Ctx, habitId: string, date: LocalDate, done: boolean): void {
   const raw = ctx.engine.get('profiles', ctx.userId)?.onboarding?.skincare;
   const period = raw?.am_habit === habitId ? 'am' : raw?.pm_habit === habitId ? 'pm' : null;
-  if (!period || !countUsageOn(raw) || typeof ctx.engine.householdTables !== 'function') return;
+  if (!period || typeof ctx.engine.householdTables !== 'function') return;
   const t = ctx.engine.householdTables();
-  const ops = skincareUsageOps({ items: t.items ?? [], events: t.events ?? [], memberId: ctx.userId, period, date, done, today: ctx.today });
+  const input = { items: t.items ?? [], events: t.events ?? [], memberId: ctx.userId, period, date, done, today: ctx.today } as const;
+  const ops = countUsageOn(raw) ? skincareUsageOps(input) : [];
+  // Steps linked to an inventory product that run that day: each "Count uses" product gets one use.
+  const steps = parseRoutines(raw?.routines)?.[period] ?? [];
+  const linkedItemIds = stepsOn(steps, weekdayOf(date)).map(s => s.itemId).filter((id): id is string => !!id);
+  ops.push(...skincareCountOps({ ...input, linkedItemIds }));
   if (ops.length) ctx.engine.commitRaw(ops);
 }
 

@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react';
-import { Check, Plus, ShoppingBasket, Sparkles, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, EyeOff, Plus, ShoppingBasket, SkipForward, Sparkles, Trash2, X } from 'lucide-react';
 import { commit, useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { HomeTabs, PageHeader } from '@/components/Layout';
-import { ItemThumb } from '@/components/ItemCard';
+import { ItemThumb, skipNextShopping, unskipShopping } from '@/components/ItemCard';
+import { SwipeActions } from '@/components/SwipeActions';
 import { Button, Card, Empty, Input, cx } from '@/components/ui';
-import { commitWithUndo, toast } from '@/components/toast';
+import { commitWithUndo } from '@/components/toast';
 import { addToShopping, snoozeItem } from '@/lib/actions';
 import { fmtQty, rm, stockLabel } from '@/lib/format';
 import { suggestedBuyQty } from '@/lib/predict';
+import { endTripOps, purchaseTimes, tripFinished } from '@/lib/shoppingTrip';
 import type { Item, ShoppingEntry } from '@/lib/types';
 import { applyOrder, useListOrder } from '@/lib/order';
 import { SortToggle } from '@/components/Arrange';
@@ -86,6 +88,14 @@ export function ShoppingPage() {
 
   const estimate = rows.reduce((s, r) => s + (r.price ?? 0) * r.qty, 0);
 
+  // Items skipped for this trip, and when the trip is over (all ticked off after a purchase) bring them back.
+  const skipped = useMemo(() => forecasts.filter((x) => x.f.skipped).map((x) => x.item), [forecasts]);
+  const purchases = useMemo(() => purchaseTimes(tables.events), [tables.events]);
+  const finished = tripFinished(rows.length, skipped, purchases);
+  useEffect(() => {
+    if (finished) commit(endTripOps(tables.items));
+  }, [finished, tables.items]);
+
   const add = () => {
     const t = text.trim();
     if (!t) return;
@@ -96,6 +106,9 @@ export function ShoppingPage() {
     setText('');
   };
 
+  /** Ticking or clearing the last rows ends the trip: skipped items come back next time. */
+  const endIfEmpty = (removing: number) => (rows.length - removing <= 0 ? endTripOps(tables.items) : []);
+
   const tick = (r: Row) => {
     if (r.item) {
       // Opens the Bought sheet; saving it removes the entry from the list.
@@ -103,8 +116,7 @@ export function ShoppingPage() {
       return;
     }
     if (r.entry) {
-      commit([{ t: 'delete', table: 'shopping', id: r.entry.id }]);
-      toast(`Got ${r.name}`, () => r.entry && commit([{ t: 'upsert', table: 'shopping', row: { ...r.entry } }]));
+      commitWithUndo([{ t: 'delete', table: 'shopping', id: r.entry.id }, ...endIfEmpty(1)], `Got ${r.name}`);
     }
   };
 
@@ -113,10 +125,12 @@ export function ShoppingPage() {
     else if (r.item) commitWithUndo(snoozeItem(r.item, 7), `Hidden ${r.name} for 7 days`);
   };
 
+  const skip = (r: Row) => r.item && skipNextShopping(r.item);
+
   const clearManual = () => {
     const manual = tables.shopping.filter((s) => !s.itemId);
     if (!manual.length || !confirm(`Remove ${manual.length} free-text item${manual.length === 1 ? '' : 's'} from the list?`)) return;
-    commit(manual.map((s) => ({ t: 'delete' as const, table: 'shopping' as const, id: s.id })));
+    commit([...manual.map((s) => ({ t: 'delete' as const, table: 'shopping' as const, id: s.id })), ...endIfEmpty(manual.length)]);
   };
 
   return (
@@ -179,7 +193,14 @@ export function ShoppingPage() {
             </div>
             <Card className="divide-y divide-line overflow-hidden [--sep-inset:56px]">
               {list.map((r) => (
-                <div key={r.key} className="flex items-center gap-3 px-4 py-2.5">
+                <SwipeActions
+                  key={r.key}
+                  label={r.name}
+                  onDelete={r.entry ? () => remove(r) : undefined}
+                  leading={r.entry ? [] : [{ label: 'Hide', tone: 'danger', icon: <EyeOff size={18} strokeWidth={1.75} aria-hidden />, onPress: () => remove(r) }]}
+                  trailing={r.item ? [{ label: 'Skip next shopping', tone: 'grey', icon: <SkipForward size={18} strokeWidth={1.75} aria-hidden />, onPress: () => skip(r) }] : []}
+                >
+                <div className="flex items-center gap-3 px-4 py-2.5">
                   <button
                     type="button"
                     onClick={() => tick(r)}
@@ -211,10 +232,28 @@ export function ShoppingPage() {
                     <X size={16} />
                   </button>
                 </div>
+                </SwipeActions>
               ))}
             </Card>
           </section>
         ))
+      )}
+
+      {skipped.length > 0 && (
+        <section className="mb-5">
+          <h2 className="mb-2 text-[13px] font-medium text-ink-3">Skipped this trip</h2>
+          <Card className="divide-y divide-line overflow-hidden">
+            {skipped.map((item) => (
+              <div key={item.id} className="flex min-h-11 items-center gap-3 px-4 py-2">
+                <ItemThumb item={item} size={34} />
+                <p className="min-w-0 flex-1 truncate text-[15px] text-ink-2">{item.name}</p>
+                <Button size="sm" variant="plain" className="shrink-0" onClick={() => unskipShopping(item)} aria-label={`Bring back ${item.name}`}>
+                  Bring back
+                </Button>
+              </div>
+            ))}
+          </Card>
+        </section>
       )}
 
       {tables.shopping.some((s) => !s.itemId) && (

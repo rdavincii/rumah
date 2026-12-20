@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { api, type RemoteConfig } from '@/lib/api';
 import { idbPersistence } from '@/lib/db';
 import { forecast, type Forecast } from '@/lib/predict';
+import { purchaseTimes } from '@/lib/shoppingTrip';
 import { Store } from '@/lib/store';
 import type { Item, Op } from '@/lib/types';
 
@@ -49,9 +50,10 @@ export function useForecasts(): ItemWithForecast[] {
       else byItem.set(e.itemId, [e]);
     }
     const now = new Date();
+    const purchases = purchaseTimes(events);
     return items
       .filter((i) => !i.archived)
-      .map((item) => ({ item, f: forecast(item, byItem.get(item.id) ?? [], { now, defaultBufferDays: config.bufferDays }) }));
+      .map((item) => ({ item, f: forecast(item, byItem.get(item.id) ?? [], { now, defaultBufferDays: config.bufferDays, purchases }) }));
   }, [items, events, config.bufferDays]);
 }
 

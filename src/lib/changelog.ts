@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.38',
+    date: '2026-12-20',
+    items: [
+      'Scan a receipt with food on it and log those lines as meals at the same time, with macros filled in for you.',
+      'Press and hold the Money + button to scan a receipt straight away.',
+      'Log a meal from the Photos app with the "Log to Rumah" Shortcut. Set it up in Settings, Log meals from Photos.',
+      'Skip an item for the next shopping trip. It comes back on its own afterwards.',
+      'Count uses of a product, like squeezes of a cleanser, to see how many are left and when to buy more.',
+    ],
+  },
+  {
     version: '1.37',
     date: '2026-12-19',
     items: [

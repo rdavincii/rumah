@@ -22,7 +22,7 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 export const MEAL_TYPES: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
-export type InputSource = 'manual' | 'text' | 'voice' | 'image' | 'receipt' | 'inventory' | 'import';
+export type InputSource = 'manual' | 'text' | 'voice' | 'image' | 'receipt' | 'inventory' | 'import' | 'shortcut';
 export type Portion = 'small' | 'regular' | 'large';
 export type Confidence = 'high' | 'medium' | 'low' | 'none';
 export type WeightGoal = 'lose' | 'maintain' | 'gain';
@@ -88,6 +88,8 @@ export interface Meal {
   components?: MealComponent[];
   /** Compressed photo of the meal (Drive thumbnail URL, or a small data URL on device-only setups). */
   photoUrl?: string;
+  /** Logged from the iPhone Shortcut and not yet checked; saving the meal in the app clears it. */
+  needsReview?: boolean;
 }
 
 /** One food inside a combined meal (totals for the amount eaten). */

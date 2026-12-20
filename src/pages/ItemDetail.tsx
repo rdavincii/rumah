@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BellOff, ChevronLeft, ListPlus, Trash, Utensils, X } from 'lucide-react';
+import { BellOff, ChevronLeft, ListPlus, Plus, SkipForward, Trash, Undo2, Utensils, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { ItemThumb, QuickActions, StatusBadge } from '@/components/ItemCard';
-import { Avatar, Badge, Button, Card, Empty, IconButton, ProgressBar, SectionTitle } from '@/components/ui';
+import { ItemThumb, QuickActions, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping } from '@/components/ItemCard';
+import { Avatar, Badge, Button, Card, Empty, IconButton, NumberInput, ProgressBar, SectionTitle } from '@/components/ui';
 import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
 import { fmtQty, formatPriceInput, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
-import { daysLeftLabel, routineLabel, suggestedBuyQty } from '@/lib/predict';
+import { daysLeftLabel, routineLabel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { photoUrl } from '@/lib/photos';
-import type { EventType } from '@/lib/types';
+import type { EventType, Item } from '@/lib/types';
+import { PACKS_AVERAGED, usesLeftLabel } from '@/lib/uses';
 import { EatLogToggle } from '@/pages/food/EatLogToggle';
 import { removeUse } from '@/pages/food/stockLog';
 
@@ -24,6 +25,7 @@ const EVENT_LABEL: Record<EventType, string> = {
   adjusted: 'Stock count',
   expired: 'Thrown away',
   opened: 'Opened a new one',
+  counted: 'Use',
 };
 
 function rateLabel(rate: number, unit: string, item?: { usesPerUnit?: number; portionName?: string }): string {
@@ -194,7 +196,11 @@ export function ItemDetailPage() {
           </div>
         )}
         <QuickActions item={item} f={f} />
+        {item.countUses && <UsesPanel item={item} f={f} memberId={me?.id} />}
         {!duration && <EatLogToggle item={item} />}
+        {f.skipped && (
+          <p className="mt-3 text-sm text-ink-2">Skipped this trip. It comes back on the list after the next shop.</p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           {!onList && (
             <Button
@@ -206,6 +212,15 @@ export function ItemDetailPage() {
               }}
             >
               <ListPlus size={15} /> Add to list
+            </Button>
+          )}
+          {f.skipped ? (
+            <Button size="sm" variant="outline" onClick={() => unskipShopping(item)}>
+              <Undo2 size={15} /> Unskip
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => skipNextShopping(item)}>
+              <SkipForward size={15} /> Skip next shopping
             </Button>
           )}
           {f.needsRestock && (
@@ -255,6 +270,20 @@ export function ItemDetailPage() {
         ) : (
           <Stat label="Usage" value={f.ratePerDay ? rateLabel(f.ratePerDay, item.unit, item) : 'Not enough data'} hint={f.rateSource === 'estimate' ? 'from your estimate' : f.rateSource === 'blend' ? 'learning from usage' : f.rateSource === 'history' ? 'from usage history' : 'Tap Used / Finished to learn'} />
         )}
+        {f.uses && (
+          <>
+            <Stat
+              label="Uses per pack"
+              value={f.uses.perPack ? `~${Math.round(f.uses.perPack)}` : 'Not known yet'}
+              hint={f.uses.perPackSource === 'history' ? `average of ${Math.min(PACKS_AVERAGED, f.uses.packs.length)} finished` : f.uses.perPackSource === 'estimate' ? 'from your estimate' : 'finish a pack to learn'}
+            />
+            <Stat
+              label="Uses a day"
+              value={f.uses.ratePerDay ? fmtQty(Math.round(f.uses.ratePerDay * 10) / 10) : 'Not known yet'}
+              hint={f.uses.rateSource === 'history' ? 'last 4 weeks' : f.uses.rateSource === 'routine' ? 'from the routine' : 'count a few uses'}
+            />
+          </>
+        )}
         <Stat label="Runs out" value={f.runOutDate ? formatDate(f.runOutDate) : '–'} hint={f.runOutDate ? relativeDays(f.runOutDate) : undefined} />
         <Stat label="Buy by" value={f.buyBy ? formatDate(f.buyBy) : '–'} hint={f.buyBy ? relativeDays(f.buyBy) : undefined} />
         <Stat label="Expiry" value={item.expiryDate ? formatDate(item.expiryDate, true) : '–'} hint={item.expiryDate ? relativeDays(item.expiryDate) : undefined} />
@@ -271,6 +300,19 @@ export function ItemDetailPage() {
             {f.unit!.lifespans.map((d, i) => (
               <Badge key={i} tone="neutral">
                 #{i + 1}: {Math.round(d)} days
+              </Badge>
+            ))}
+          </Card>
+        </>
+      )}
+
+      {(f.uses?.packs.length ?? 0) > 0 && (
+        <>
+          <SectionTitle>Uses per finished pack</SectionTitle>
+          <Card className="flex flex-wrap gap-2 p-4">
+            {f.uses!.packs.map((n, i) => (
+              <Badge key={i} tone="neutral">
+                #{i + 1}: {n} use{n === 1 ? '' : 's'}
               </Badge>
             ))}
           </Card>
@@ -309,8 +351,10 @@ export function ItemDetailPage() {
               <p className="text-sm">
                 <span className="font-medium">{EVENT_LABEL[e.type]}</span>{' '}
                 {e.type !== 'opened' && (<span className="text-ink-2 tabular-nums">
+                  {e.type === 'counted' ? `+${fmtQty(e.qty)}` : <>
                   {e.type === 'adjusted' ? (e.qty > 0 ? '+' : '') : e.type === 'bought' ? '+' : '−'}
                   {e.type === 'used' || e.type === 'adjusted' ? usedLabel(item, Math.abs(e.qty)) : `${fmtQty(Math.abs(e.qty))} ${item.unit}`}
+                  </>}
                 </span>)}
                 {mealEvents.has(e.id) && <Utensils size={13} className="ml-1.5 inline align-[-2px] text-accent" aria-label="Logged as a meal" />}
               </p>
@@ -318,6 +362,11 @@ export function ItemDetailPage() {
             <span className="text-xs text-ink-3 tabular-nums">{formatDate(e.at)}</span>
             {e.type === 'used' && (
               <IconButton label={mealEvents.has(e.id) ? `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry (also logged as a meal)` : `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry from ${formatDate(e.at)}`} onClick={() => removeUse(e)}>
+                <X size={15} />
+              </IconButton>
+            )}
+            {e.type === 'counted' && (
+              <IconButton label={`Remove use from ${formatDate(e.at)}`} onClick={() => commitWithUndo([{ t: 'delete', table: 'events', id: e.id }], 'Removed a use')}>
                 <X size={15} />
               </IconButton>
             )}
@@ -340,6 +389,49 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
       <p className="text-xs text-ink-3">{label}</p>
       <p className="mt-0.5 text-[15px] font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-ink-3">{hint}</p>}
+    </div>
+  );
+}
+
+/** "Count uses" items: +1, uses on this pack, the uses-left line, and "Uses per pack" until a pack is finished. */
+function UsesPanel({ item, f, memberId }: { item: Item; f: Forecast; memberId?: string }) {
+  const u = f.uses;
+  const [per, setPer] = useState<number | undefined>(item.usesPerPack);
+  const savePer = () => {
+    const next = per && per > 0 ? Math.round(per) : undefined;
+    if (next === item.usesPerPack) return;
+    commitWithUndo([{ t: 'upsert', table: 'items', row: { id: item.id, usesPerPack: next ?? '' } }], next ? `About ${next} uses per pack` : 'Uses per pack cleared');
+  };
+  const line = u ? usesLeftLabel(u, (d) => formatDate(d)) : '';
+  const current = u?.current ?? 0;
+  return (
+    <div className="mt-3 rounded-xl bg-muted p-3">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-medium tabular-nums">
+            {current} use{current === 1 ? '' : 's'} this pack
+          </p>
+          <p className="text-[13px] text-ink-2">{line || (u?.perPack ? 'Count a few uses to see when it runs out' : 'Add uses per pack or finish one to predict')}</p>
+        </div>
+        <Button size="sm" variant="primary" className="shrink-0" disabled={item.qty <= 0} onClick={() => countUseWithUndo(item, memberId)} aria-label={`Add 1 use of ${item.name}`}>
+          <Plus size={15} strokeWidth={1.75} /> 1 use
+        </Button>
+      </div>
+      {u?.perPackSource !== 'history' && (
+        <label className="mt-3 flex min-h-11 items-center justify-between gap-3 border-t border-line pt-3" onBlur={savePer}>
+          <span className="text-[15px] whitespace-nowrap">Uses per pack</span>
+          <div className="w-24 shrink-0">
+            <NumberInput
+              value={per}
+              onChange={setPer}
+              inputMode="numeric"
+              placeholder={item.usesPerUnit ? String(item.usesPerUnit) : 'Optional'}
+              aria-label="Uses per pack"
+              className="h-11 text-right"
+            />
+          </div>
+        </label>
+      )}
     </div>
   );
 }

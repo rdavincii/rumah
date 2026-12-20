@@ -18,6 +18,7 @@ import { PickMember, SetupPage } from '@/pages/Setup';
 const SpendingPage = lazy(() => import('@/pages/Spending').then((m) => ({ default: m.SpendingPage })));
 const FoodRoutes = lazy(() => import('@/pages/food/FoodRoutes').then((m) => ({ default: m.FoodRoutes })));
 const MeRoutes = lazy(() => import('@/features/me/MeRoutes').then((m) => ({ default: m.MeRoutes })));
+const ShortcutSetupPage = lazy(() => import('@/pages/settings/ShortcutSetup').then((m) => ({ default: m.ShortcutSetupPage })));
 const lazyPage = (el: ReactNode) => <Suspense fallback={<Splash />}>{el}</Suspense>;
 
 /** Background sync triggers: tab visible again, back online, and every minute. */
@@ -83,6 +84,7 @@ export function App() {
             <Route path="food/*" element={lazyPage(<FoodRoutes />)} />
             <Route path="me/*" element={lazyPage(<MeRoutes />)} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings/shortcut" element={lazyPage(<ShortcutSetupPage />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
