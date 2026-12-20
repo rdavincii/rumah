@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { applyOps } from '@/lib/ops';
 import { emptyTables, type Item, type Tables } from '@/lib/types';
-import { classifyReceiptLine, estimateLineMeal, planReceiptSave, type ReviewLine } from '@/lib/receipt';
+import { classifyReceiptLine } from '@/lib/receipt';
+import { estimateLineMeal, planReceiptSave, type ReviewLine } from '@/lib/receiptSave';
 import {
   barcodeFoodRow,
   consumeWithMealOps,
@@ -77,48 +78,37 @@ describe('receipt line classification', () => {
 
 describe('saving a receipt never counts a line twice', () => {
   const lines: ReviewLine[] = [
-    { name: 'Gardenia bread', qty: 1, unitPrice: 4.3, kind: 'stock', target: 'i1' },
-    { name: 'Dish sponge', qty: 2, unitPrice: 1.9, kind: 'stock', target: '__new' },
-    { name: 'Plastic bag', qty: 1, unitPrice: 0.2, kind: 'stock', target: '__skip' },
-    { name: 'Nasi lemak ayam', qty: 1, unitPrice: 8.5, kind: 'notStock', target: '__new', scope: 'personal', expenseCategory: 'Food & Drinks', ate: true },
-    { name: 'Parking', qty: 1, unitPrice: 3, kind: 'notStock', target: '__new', scope: 'household', expenseCategory: 'Transport' },
+    { key: 'a', name: 'Gardenia bread', qty: 1, totalSen: 430, kind: 'grocery', itemId: 'i1' },
+    { key: 'b', name: 'Dish sponge', qty: 2, totalSen: 380, kind: 'grocery', addNew: true },
+    { key: 'c', name: 'Plastic bag', qty: 1, totalSen: 20, kind: 'other' },
+    { key: 'd', name: 'Nasi lemak ayam', qty: 1, totalSen: 850, kind: 'meal', log: true, nutrition: { servingLabel: '1 plate', kcal: 640, proteinG: null, carbsG: null, fatG: null, nutritionSource: 'reference-estimate', confidence: 'medium' } },
+    { key: 'e', name: 'Parking', qty: 1, totalSen: 300, kind: 'other' },
   ];
   const run = () => {
     const base: Tables = { ...emptyTables(), items: [item()] };
-    const plan = planReceiptSave({ lines, store: 'Lotus', date: '2026-12-10', memberId: ME, items: base.items, shopping: [], tz: TZ, now: Date.UTC(2026, 11, 17, 4) });
+    const plan = planReceiptSave({ lines, store: 'Lotus', date: '2026-12-10', memberId: ME, scope: 'personal', category: '', items: base.items, shopping: [], tz: TZ, now: Date.UTC(2026, 11, 17, 4) });
     return { plan, t: applyOps(base, plan.ops) };
   };
 
-  it('splits lines into purchases and expenses exactly once', () => {
+  it('saves one spend for the whole receipt, its lines adding up', () => {
     const { plan, t } = run();
-    const purchaseSen = t.purchases.reduce((s, p) => s + Math.round(p.total * 100), 0);
-    const expenseSen = t.expenses.reduce((s, e) => s + e.amountSen, 0);
-    expect(t.purchases).toHaveLength(3);
-    expect(t.expenses).toHaveLength(2);
-    expect(purchaseSen).toBe(430 + 380 + 20);
-    expect(expenseSen).toBe(850 + 300);
-    expect(purchaseSen + expenseSen).toBe(Math.round(plan.total * 100));
-    expect(plan.purchaseTotal).toBe(8.3);
-    expect(plan.expenseSen).toBe(1150);
-    // No purchase row carries a not-stock line's name.
+    expect(t.expenses).toHaveLength(1);
+    const e = t.expenses[0]!;
+    expect(e.amountSen).toBe(430 + 380 + 20 + 850 + 300);
+    expect(e.lines!.reduce((s, l) => s + l.totalSen, 0)).toBe(e.amountSen);
+    expect(e).toMatchObject({ memberId: ME, merchant: 'Lotus', receiptId: plan.receiptId, source: 'receipt', scope: 'personal' });
+    // Grocery purchases carry the receipt (Money counts the spend and skips them).
+    expect(t.purchases).toHaveLength(2);
+    expect(t.purchases.every((p) => p.receiptId === plan.receiptId)).toBe(true);
     expect(t.purchases.map((p) => p.name)).not.toContain('Nasi lemak ayam');
-    expect(t.purchases.map((p) => p.name)).not.toContain('Parking');
+    expect(t.receipts[0]).toMatchObject({ id: plan.receiptId, total: 19.8, itemCount: 5 });
   });
 
-  it('links spends to the receipt and keeps scope and category', () => {
-    const { plan, t } = run();
-    const nasi = t.expenses.find((e) => e.item === 'Nasi lemak ayam')!;
-    expect(nasi).toMatchObject({ scope: 'personal', category: 'Food & Drinks', memberId: ME, merchant: 'Lotus', receiptId: plan.receiptId, source: 'receipt' });
-    expect(t.expenses.find((e) => e.item === 'Parking')).toMatchObject({ scope: 'household', category: 'Transport' });
-    expect(t.receipts[0]).toMatchObject({ id: plan.receiptId, total: plan.total, itemCount: 5 });
-  });
-
-  it('logs a meal for "I ate this", linked to its spend, with a calorie estimate', () => {
+  it('logs the meal with its own price, linked to the receipt spend', () => {
     const { plan, t } = run();
     expect(plan.meals).toBe(1);
-    const nasi = t.expenses.find((e) => e.item === 'Nasi lemak ayam')!;
     expect(t.meals).toHaveLength(1);
-    expect(t.meals[0]).toMatchObject({ memberId: ME, expenseId: nasi.id, foodName: 'Nasi lemak ayam', source: 'receipt' });
+    expect(t.meals[0]).toMatchObject({ memberId: ME, expenseId: plan.expenseId, foodName: 'Nasi lemak ayam', source: 'receipt', priceSen: 850 });
     expect(t.meals[0]!.kcal).toBeGreaterThan(300);
   });
 

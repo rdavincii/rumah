@@ -1,6 +1,7 @@
 // One sheet to add or edit an expense, an income or a repeat bill: big RM amount with a calculator
-// (and a receipt scan for expenses), category picker, payment / account chips and a details card.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// (the receipt button hands the photo to the shared receipt screen), category picker, payment /
+// account chips and a details card. A receipt spend shows its lines (groceries / meals / other).
+import { useMemo, useRef, useState } from 'react';
 import {
   BellRing,
   Calculator,
@@ -17,7 +18,6 @@ import {
   Plus,
   ReceiptText,
   Repeat,
-  RotateCcw,
   Store,
   Trash2,
   Users,
@@ -25,19 +25,18 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/app/state';
+import { useSheets } from '@/app/sheets';
 import { useKnownStores } from '@/components/BuySheet';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, DateTimeInput, Sheet, buttonClass, cx } from '@/components/ui';
-import { AI_SETUP_HINT, api, friendlyAiError } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
 import { formatRM, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
 import { deleteExpenseOps } from '@/lib/food/ops';
 import { dayKey, fromFormFields, toFormFields } from '@/lib/food/time';
-import { type Expense, type SpendScope } from '@/lib/food/types';
+import { type Expense, type ExpenseLine, type SpendScope } from '@/lib/food/types';
 import { useExpenseCategories } from '@/lib/categoryOrder';
 import { BILL_FREQUENCIES, INCOME_SOURCES, addDaysIso, type Bill, type BillFrequency, type Income } from '@/lib/money';
-import { prepareImage } from '@/lib/photos';
 import {
   accountOptions,
   amountText,
@@ -58,38 +57,13 @@ import { entryCatStyle } from './catIcons';
 import { AccountChips, PAY_ICONS, PaymentChips, paymentList } from './EntryChips';
 import { ArrangeSheet } from '@/components/Arrange';
 import { useListOrder } from '@/lib/order';
-import { amountFontPx, buildBillRow, countUp, receiptToFill, type ReceiptFill } from './entryHelpers';
-import { markBillPaidOps } from './model';
+import { amountFontPx, buildBillRow } from './entryHelpers';
+import { adjustmentLine, markBillPaidOps, receiptSpendDeleteOps } from './model';
 import { useMoneyPrefs, usePaymentExtras, useUsedAccounts } from './prefs';
+import { ReceiptLinesCard } from './ReceiptLinesCard';
 import { TZ, useBudgetCheck, withAlert } from './shared';
-import { ReceiptMeals, type ReceiptMealRow } from './ReceiptMeals';
-import { estimateFood } from '@/lib/food/ai';
-import { useEnergy } from '@/lib/food/energy';
-import { mergeTyped, namesNote, planReceiptMeals, receiptMealLines } from '@/lib/food/fromReceipt';
-import { attachPhotoTo } from '@/lib/photos';
-import { scanDishPhoto } from './dishPhoto';
-import type { ParsedReceipt } from '@/lib/receipt';
-import { toRef } from '@/pages/food/useFood';
 
 type Mode = EntryKind | 'bill';
-type FillKey = 'amount' | 'merchant' | 'date' | 'category' | 'note';
-interface ScanState {
-  url: string;
-  status: 'reading' | 'done' | 'error';
-}
-
-/** Scan + fill animations. Plain CSS so they can switch off for reduced motion. */
-const SCAN_CSS = `
-@keyframes money-fill { 0%, 35% { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 999px color-mix(in srgb, var(--accent) 16%, transparent); } 100% { box-shadow: inset 0 0 0 2px transparent, inset 0 0 0 999px transparent; } }
-.money-fill { animation: money-fill 1.1s ease-out; }
-@keyframes money-scanline { from { top: 0; } to { top: calc(100% - 3px); } }
-.money-scanline { animation: money-scanline 1.5s ease-in-out infinite alternate; }
-@keyframes money-shimmer { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
-.money-shimmer { animation: money-shimmer 1.5s ease-in-out infinite alternate; }
-@media (prefers-reduced-motion: reduce) { .money-fill, .money-scanline, .money-shimmer { animation: none !important; } .money-shimmer { display: none; } }
-`;
-
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const KEYS = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '.'];
 
@@ -109,8 +83,6 @@ export function MoneyEntrySheet({
   bill,
   memberId,
   onClose,
-  scanFile,
-  onMealsSaved,
 }: {
   expense?: Partial<Expense>;
   income?: Partial<Income>;
@@ -118,12 +90,8 @@ export function MoneyEntrySheet({
   bill?: Partial<Bill>;
   memberId: string;
   onClose: () => void;
-  /** A receipt photo to read as soon as the sheet opens (round + button, press and hold). */
-  scanFile?: File;
-  /** Meals were logged from receipt lines with this save (offer a meal photo). */
-  onMealsSaved?: (mealIds: string[], name: string) => void;
 }) {
-  const { tables, config } = useApp();
+  const { tables } = useApp();
   const checkBudget = useBudgetCheck();
   const [prefs, savePrefs] = useMoneyPrefs(memberId);
   const usedAccounts = useUsedAccounts();
@@ -170,91 +138,16 @@ export function MoneyEntrySheet({
   const amountRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
-  // Receipt scan.
+  // Receipt scan: the photo goes to the shared receipt screen (one spend with its lines).
   const [scanAsk, setScanAsk] = useState(false);
-  const [scan, setScan] = useState<ScanState | null>(null);
-  const [flash, setFlash] = useState<ReadonlySet<FillKey>>(new Set());
   const takeRef = useRef<HTMLInputElement>(null);
   const chooseRef = useRef<HTMLInputElement>(null);
-  const scanToken = useRef(0);
-  const timers = useRef<number[]>([]);
-  const raf = useRef<number | undefined>(undefined);
-  const urlRef = useRef<string | null>(null);
-  // Receipt lines you ate: logged as meals with the spend.
-  const en = useEnergy();
-  const [mealRows, setMealRows] = useState<ReceiptMealRow[]>([]);
-  const receiptNames = useRef<string[]>([]);
-  const autoNote = useRef('');
-  const updateMeal = (key: string, patch: Partial<ReceiptMealRow>) => setMealRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  // Dish photos on the meal cards: preview URLs to free, and the latest read per card.
-  const dishUrls = useRef<Set<string>>(new Set());
-  const dishSeq = useRef<Record<string, number>>({});
-  useEffect(
-    () => () => {
-      dishUrls.current.forEach((u) => URL.revokeObjectURL(u));
-      dishUrls.current.clear();
-    },
-    [],
-  );
-
-  /** A photo of one dish: show it, read its nutrition (same AI as a Food meal photo) and keep typed numbers. */
-  async function onDishPhoto(key: string, file: File | null) {
-    const row = mealRows.find((r) => r.key === key);
-    if (!row) return;
-    const seq = (dishSeq.current[key] = (dishSeq.current[key] ?? 0) + 1);
-    if (row.photoUrl) {
-      URL.revokeObjectURL(row.photoUrl);
-      dishUrls.current.delete(row.photoUrl);
-    }
-    if (!file) return updateMeal(key, { photo: undefined, photoUrl: undefined, photoState: undefined });
-    const url = URL.createObjectURL(file);
-    dishUrls.current.add(url);
-    const cfg = config.mode === 'sheets' && config.url ? { url: config.url, passcode: config.passcode } : null;
-    updateMeal(key, { photo: file, photoUrl: url, photoState: cfg ? 'reading' : 'failed' });
-    if (!cfg) return;
-    const stale = () => dishSeq.current[key] !== seq;
-    try {
-      const img = await prepareImage(file, 1024, 0.7);
-      const m = await scanDishPhoto(cfg, img.data, img.mime, row.name, row.qty > 0 ? row.qty : 1);
-      if (stale()) return;
-      if (!m) return updateMeal(key, { photoState: 'failed' });
-      setMealRows((rs) =>
-        rs.map((r) => {
-          if (r.key !== key) return r;
-          const typed = r.lookup === 'editing' ? (r.typed ?? []) : [];
-          return {
-            ...r,
-            ...mergeTyped(r, m, typed),
-            photoState: undefined,
-            lookup: typed.length ? 'editing' : 'suggested',
-            nutritionSource: typed.length ? 'manual' : 'ai',
-            confidence: 'medium',
-            servingLabel: r.qty > 1 ? `${r.qty} servings, from photo` : '1 serving, from photo',
-            basis: 'From your photo · AI estimate',
-          };
-        }),
-      );
-    } catch {
-      if (!stale()) updateMeal(key, { photoState: 'failed' });
-    }
+  const sheets = useSheets();
+  function scanPhoto(file: File | undefined) {
+    if (!file) return;
+    onClose();
+    sheets.openReceipt({ file, from: 'money', scope: scope === 'household' ? 'household' : undefined });
   }
-  useEffect(
-    () => () => {
-      scanToken.current++;
-      timers.current.forEach((t) => window.clearTimeout(t));
-      if (raf.current) cancelAnimationFrame(raf.current);
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    },
-    [],
-  );
-  // Opened by pressing and holding the round + button: read that photo now. The timer (cancelled on
-  // cleanup) keeps React's dev double-mount from scanning twice or revoking the photo preview.
-  useEffect(() => {
-    if (!scanFile) return;
-    const t = window.setTimeout(() => void onPhoto(scanFile), 0);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const catKind: EntryKind = kind === 'income' ? 'income' : 'expense';
   const category = kind === 'expense' ? expenseCat : kind === 'income' ? incomeCat : billCat;
@@ -279,6 +172,17 @@ export function MoneyEntrySheet({
   const accounts = accountOptions(prefs, usedAccounts, account);
   const linkedMeals = expense?.id ? tables.meals.filter((m) => m.expenseId === expense.id) : [];
   const savedBill = bill?.id ? (tables.bills ?? []).find((b) => b.id === bill.id) ?? (bill as Bill) : null;
+  // A receipt spend's lines (groceries / meals / other). Editing the total keeps them; when they no
+  // longer add up the card says so and offers an Other line for the difference.
+  const savedExpense = expense?.id ? tables.expenses.find((e) => e.id === expense.id) : undefined;
+  const [receiptLines, setReceiptLines] = useState<ExpenseLine[]>(() => (Array.isArray(savedExpense?.lines) ? savedExpense.lines : []));
+  const [linesEdited, setLinesEdited] = useState(false);
+  function addAdjustment() {
+    const diff = sen - receiptLines.reduce((s, l) => s + (Number(l.totalSen) || 0), 0);
+    if (!diff) return;
+    setReceiptLines((ls) => [...ls, adjustmentLine(diff)]);
+    setLinesEdited(true);
+  }
 
   function press(key: string) {
     if (key === '=') {
@@ -312,143 +216,6 @@ export function MoneyEntrySheet({
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
-  }
-
-  // ---- Receipt scan: photo -> AI -> fill this expense, one field after another.
-
-  function later(ms: number, fn: () => void) {
-    timers.current.push(window.setTimeout(fn, ms));
-  }
-
-  function flashField(key: FillKey) {
-    setFlash((s) => new Set(s).add(key));
-    later(1150, () =>
-      setFlash((s) => {
-        const next = new Set(s);
-        next.delete(key);
-        return next;
-      }),
-    );
-  }
-
-  function countAmount(target: number, still: boolean) {
-    if (still) return setAmount(amountText(target));
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const t = (now - t0) / 700;
-      if (t >= 1) {
-        raf.current = undefined;
-        setAmount(amountText(target));
-        return;
-      }
-      setAmount(countUp(target, t).toFixed(2));
-      raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-  }
-
-  function applyFill(fill: ReceiptFill) {
-    const still = reducedMotion();
-    const steps: [FillKey, () => void][] = [];
-    if (fill.amount > 0) steps.push(['amount', () => countAmount(fill.amount, still)]);
-    if (fill.merchant) steps.push(['merchant', () => setMerchant(fill.merchant)]);
-    if (fill.date)
-      steps.push([
-        'date',
-        () => {
-          setDate(fill.date!);
-          if (fill.time) setTime(fill.time);
-        },
-      ]);
-    if (fill.category) steps.push(['category', () => setExpenseCat(fill.category!)]);
-    if (fill.note) steps.push(['note', () => setNote((n) => (n.trim() ? n : fill.note))]);
-    steps.forEach(([key, run], i) =>
-      later(still ? 0 : 120 + i * 280, () => {
-        run();
-        if (!still) flashField(key);
-      }),
-    );
-    if (!steps.length) toast('Couldn’t find a total on that receipt. Fill it in yourself.');
-  }
-
-  async function onPhoto(file: File | undefined) {
-    if (!file) return;
-    const token = ++scanToken.current;
-    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    const url = URL.createObjectURL(file);
-    urlRef.current = url;
-    setKind('expense');
-    setCalc(false);
-    setScan({ url, status: 'reading' });
-    setMealRows([]);
-    const fail = (msg: string) => {
-      if (token !== scanToken.current) return;
-      setScan((s) => (s ? { ...s, status: 'error' } : s));
-      toast(msg);
-    };
-    if (!(config.mode === 'sheets' && config.url)) return fail(`Receipt reading needs a connected Google Sheet. ${AI_SETUP_HINT}`);
-    try {
-      // Receipts are long and narrow: a little more resolution keeps small print readable.
-      const img = await prepareImage(file, 1400, 0.75);
-      const res = await api.parseReceipt({ url: config.url, passcode: config.passcode }, img.data, img.mime);
-      if (token !== scanToken.current) return;
-      setScan((s) => (s ? { ...s, status: 'done' } : s));
-      const fill = receiptToFill(res.receipt, orderedCats, today);
-      autoNote.current = fill.note;
-      applyFill(fill);
-      startMeals(res.receipt, token);
-    } catch (e) {
-      fail(friendlyAiError((e as Error)?.message, 'Couldn’t read the receipt. Fill it in yourself.'));
-    }
-  }
-
-  /** Food lines on the receipt get a "Log as meal" card; missing nutrition comes from the free AI estimate. */
-  function startMeals(r: ParsedReceipt, token: number) {
-    receiptNames.current = (r.items ?? []).map((l) => l?.name?.trim() ?? '').filter(Boolean);
-    const foods = tables.foods.filter((f) => !f.memberId || f.memberId === memberId).map(toRef);
-    const rows: ReceiptMealRow[] = receiptMealLines(r, newId, foods).map((l) => ({
-      ...l,
-      lookup: l.kcal != null ? 'suggested' : 'looking',
-      basis: l.kcal != null ? (l.qty > 1 ? `${l.qty} × ${l.servingLabel}` : l.servingLabel) : undefined,
-    }));
-    const cfg = config.mode === 'sheets' && config.url ? { url: config.url, passcode: config.passcode } : null;
-    setMealRows(cfg ? rows : rows.map((x) => (x.lookup === 'looking' ? { ...x, lookup: 'none' } : x)));
-    if (!cfg) return;
-    for (const row of rows) {
-      if (row.lookup !== 'looking') continue;
-      const done = (patch: Partial<ReceiptMealRow>) => {
-        if (token !== scanToken.current) return;
-        // Never overwrite numbers the person has started typing.
-        setMealRows((rs) => rs.map((x) => (x.key === row.key && x.lookup === 'looking' ? { ...x, ...patch } : x)));
-      };
-      estimateFood(cfg, row.name)
-        .then((f) => {
-          if (!f) return done({ lookup: 'none' });
-          const q = row.qty > 0 ? row.qty : 1;
-          const r1 = (n: number) => Math.round(n * q * 10) / 10;
-          done({
-            lookup: 'suggested',
-            kcal: Math.round(f.kcal * q),
-            proteinG: r1(f.proteinG),
-            carbsG: r1(f.carbsG),
-            fatG: r1(f.fatG),
-            servingLabel: f.serving,
-            nutritionSource: 'ai',
-            confidence: 'medium',
-            note: f.note,
-            basis: `${q === 1 ? f.serving : `${q} × ${f.serving}`} · AI estimate`,
-          });
-        })
-        .catch(() => done({ lookup: 'none' }));
-    }
-  }
-
-  function removePhoto() {
-    scanToken.current++;
-    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    urlRef.current = null;
-    setScan(null);
-    setMealRows([]);
   }
 
   // ---- Save / delete
@@ -488,42 +255,12 @@ export function MoneyEntrySheet({
         paymentMethod: payment.trim(),
         account: account.trim(),
         location: location.trim(),
-        ...(expense?.id ? {} : { source: scan?.status === 'done' ? 'receipt' : 'manual' }),
+        ...(expense?.id ? {} : { source: 'manual' }),
+        // Lines edited here (an adjustment added); otherwise the saved lines stay as they are.
+        ...(linesEdited ? { lines: receiptLines } : {}),
       };
       const alert = checkBudget({ removeId: id, add: { id, ts, amountSen: sen, category: cat, scope, memberId: ownerId } });
-      const eaten = isNew && scan?.status === 'done' ? mealRows.filter((r) => r.on) : [];
-      if (eaten.length) {
-        // Lines not logged as meals stay on the receipt spend; its text then lists just those.
-        const left = [...receiptNames.current];
-        for (const r of eaten) {
-          const i = left.indexOf(r.name);
-          if (i >= 0) left.splice(i, 1);
-        }
-        const plan = planReceiptMeals({
-          spend: row,
-          lines: eaten,
-          receiptLineCount: receiptNames.current.length,
-          memberId: ownerId,
-          tz: TZ,
-          restItem: note.trim() && note.trim() !== autoNote.current ? undefined : namesNote(left),
-          newId,
-        });
-        const n = plan.mealIds.length;
-        commitWithUndo(plan.ops, withAlert(`Added ${formatRM(sen)} · ${n} meal${n === 1 ? '' : 's'} logged`, alert));
-        // Dish photos go straight onto their meals (mealIds follow the switched-on lines), unless
-        // "keep meal photos" is off: then the photo was only used to read the macros.
-        const keepPhotos = tables.foodProfiles.find((p) => p.id === memberId)?.keepMealPhotos !== false;
-        const withPhoto = keepPhotos ? eaten.map((r, i) => ({ r, id: plan.mealIds[i] })).filter((x): x is { r: ReceiptMealRow; id: string } => !!x.r.photo && !!x.id) : [];
-        for (const { r, id } of withPhoto)
-          void attachPhotoTo({ table: 'meals', field: 'photoUrl', id, name: r.name, file: r.photo!, maxSide: 800, quality: 0.7 }).catch((e: Error) =>
-            toast(`Photo not saved: ${e.message}`),
-          );
-        const needPhoto = eaten.map((r, i) => (r.photo ? null : plan.mealIds[i])).filter((id): id is string => !!id);
-        const firstNeed = eaten.find((r) => !r.photo);
-        if (needPhoto.length && firstNeed) onMealsSaved?.(needPhoto, firstNeed.name);
-      } else {
-        commitWithUndo([{ t: 'upsert', table: 'expenses', row: { ...row } }], withAlert(isNew ? `Added ${formatRM(sen)}` : 'Spend updated', alert));
-      }
+      commitWithUndo([{ t: 'upsert', table: 'expenses', row: { ...row } }], withAlert(isNew ? `Added ${formatRM(sen)}` : 'Spend updated', alert));
     } else {
       const row = {
         id: income?.id ?? newId(),
@@ -543,8 +280,10 @@ export function MoneyEntrySheet({
   }
 
   function remove(alsoMeals: boolean) {
-    if (expense?.id) commitWithUndo(deleteExpenseOps(expense.id, tables.meals, alsoMeals), alsoMeals ? 'Spend and meal deleted' : 'Spend deleted');
-    else if (income?.id) commitWithUndo([{ t: 'delete', table: 'incomes', id: income.id }], 'Income deleted');
+    if (expense?.id) {
+      const ops = [...deleteExpenseOps(expense.id, tables.meals, alsoMeals), ...receiptSpendDeleteOps(savedExpense, tables)];
+      commitWithUndo(ops, alsoMeals ? 'Spend and meal deleted' : 'Spend deleted');
+    } else if (income?.id) commitWithUndo([{ t: 'delete', table: 'incomes', id: income.id }], 'Income deleted');
     else if (bill?.id) commitWithUndo([{ t: 'delete', table: 'bills', id: bill.id }], 'Bill deleted');
     onClose();
   }
@@ -582,9 +321,7 @@ export function MoneyEntrySheet({
   const fieldCls = 'h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3';
   const roundBtn = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bg text-ink-2 active:opacity-60 disabled:opacity-30';
   const sideBtn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:opacity-60';
-  const lit = (k: FillKey) => flash.has(k) && 'money-fill';
   const canScan = isNew && kind === 'expense';
-  const reading = scan?.status === 'reading';
 
   return (
     <Sheet
@@ -628,7 +365,6 @@ export function MoneyEntrySheet({
         </div>
       }
     >
-      <style>{SCAN_CSS}</style>
       <input
         ref={takeRef}
         type="file"
@@ -638,7 +374,7 @@ export function MoneyEntrySheet({
         aria-hidden="true"
         tabIndex={-1}
         onChange={(e) => {
-          void onPhoto(e.target.files?.[0]);
+          scanPhoto(e.target.files?.[0]);
           e.target.value = '';
         }}
       />
@@ -650,7 +386,7 @@ export function MoneyEntrySheet({
         aria-hidden="true"
         tabIndex={-1}
         onChange={(e) => {
-          void onPhoto(e.target.files?.[0]);
+          scanPhoto(e.target.files?.[0]);
           e.target.value = '';
         }}
       />
@@ -660,7 +396,7 @@ export function MoneyEntrySheet({
         <div className="flex h-[60px] w-full items-center justify-center gap-2">
           <span className="w-[76px] shrink-0" aria-hidden="true" />
           <div
-            className={cx('flex min-w-0 flex-1 items-baseline justify-center gap-2 rounded-xl px-1', lit('amount'))}
+            className={cx('flex min-w-0 flex-1 items-baseline justify-center gap-2 rounded-xl px-1')}
             onClick={() => !calc && amountRef.current?.focus()}
           >
             <span className="font-rounded text-[26px] font-semibold text-ink-3">RM</span>
@@ -685,7 +421,7 @@ export function MoneyEntrySheet({
           </div>
           <div className="flex w-[76px] shrink-0 items-center justify-end gap-1">
             {canScan ? (
-              <button type="button" onClick={() => setScanAsk(true)} disabled={reading} aria-label="Scan receipt" className={cx(sideBtn, 'bg-muted text-ink-2 disabled:opacity-50')}>
+              <button type="button" onClick={() => setScanAsk(true)} aria-label="Scan receipt" className={cx(sideBtn, 'bg-muted text-ink-2')}>
                 <ReceiptText size={18} />
               </button>
             ) : (
@@ -709,44 +445,8 @@ export function MoneyEntrySheet({
         {calc && <p className="mt-1 h-5 text-[15px] tabular-nums text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
       </div>
 
-      {kind === 'expense' && scan && (
-        <div className="mt-2 overflow-hidden rounded-2xl bg-muted" role="status" aria-live="polite">
-          {reading ? (
-            <div className="relative h-48 w-full overflow-hidden bg-bg">
-              <img src={scan.url} alt="Receipt being read" className="h-full w-full object-contain" />
-              <div className="money-shimmer pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-accent/15 to-transparent" aria-hidden="true" />
-              <div className="money-scanline pointer-events-none absolute inset-x-0 h-0.5 bg-accent" aria-hidden="true" />
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black/55 py-2 text-[15px] font-medium text-white">
-                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                Reading receipt…
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3 p-2">
-              <img src={scan.url} alt="Receipt photo" className="h-14 w-11 shrink-0 rounded-lg bg-bg object-cover" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-medium text-ink">{scan.status === 'done' ? 'Filled from receipt' : 'Couldn’t read the receipt'}</p>
-                <p className="text-[13px] text-ink-3">{scan.status === 'done' ? 'Check the details below' : 'Fill in the details yourself'}</p>
-              </div>
-              <button type="button" onClick={() => setScanAsk(true)} aria-label="Scan again" className={roundBtn}>
-                <RotateCcw size={16} />
-              </button>
-              <button type="button" onClick={removePhoto} aria-label="Remove photo" className={roundBtn}>
-                <X size={16} />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {kind === 'expense' && isNew && scan?.status === 'done' && mealRows.length > 0 && (
-        <>
-          <SectionLabel>Food on this receipt</SectionLabel>
-          <ReceiptMeals rows={mealRows} en={en} onChange={updateMeal} onPhoto={(k, f) => void onDishPhoto(k, f)} />
-          <p className="mt-2 px-1 text-[13px] text-ink-3">
-            {mealRows.some((r) => r.on) ? 'Saved to Food as meals with their prices. Tap the numbers to check them, or add a photo of the dish.' : 'Turn on Log as meal to add it to Food.'}
-          </p>
-        </>
+      {kind === 'expense' && receiptLines.length > 0 && (
+        <ReceiptLinesCard expense={{ amountSen: sen }} lines={receiptLines} onAdjust={addAdjustment} onOpen={onClose} />
       )}
 
       {calc && (
@@ -773,7 +473,7 @@ export function MoneyEntrySheet({
       )}
 
       <SectionLabel>Category</SectionLabel>
-      <button type="button" onClick={() => setPicker(true)} className={cx(rowCls, 'w-full rounded-2xl bg-muted text-left active:opacity-80', lit('category'))}>
+      <button type="button" onClick={() => setPicker(true)} className={cx(rowCls, 'w-full rounded-2xl bg-muted text-left active:opacity-80')}>
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white" style={{ background: catColor }}>
           <CatIcon size={18} aria-hidden="true" />
         </span>
@@ -874,7 +574,7 @@ export function MoneyEntrySheet({
           </>
         ) : (
           <>
-            <div className={cx(rowCls, lit('date'))}>
+            <div className={cx(rowCls)}>
               <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
               <span className="flex-1 text-base text-ink-2">Date &amp; time</span>
               <DateTimeInput
@@ -903,7 +603,7 @@ export function MoneyEntrySheet({
               </button>
             </div>
             {kind === 'expense' && (
-              <label className={cx(rowCls, lit('merchant'))}>
+              <label className={cx(rowCls)}>
                 <Store size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
                 <input value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="Shop" aria-label="Shop" autoComplete="off" list="money-entry-stores" className={fieldCls} />
               </label>
@@ -941,7 +641,7 @@ export function MoneyEntrySheet({
       )}
 
       {noteOpen || note ? (
-        <label className={cx(rowCls, 'mt-3 rounded-2xl bg-muted', lit('note'))}>
+        <label className={cx(rowCls, 'mt-3 rounded-2xl bg-muted')}>
           <NotebookPen size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
           <input
             value={note}

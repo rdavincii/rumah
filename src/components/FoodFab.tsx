@@ -56,7 +56,7 @@ export function FoodFab({ className }: { className: string }) {
       case 'gallery':
         return galRef.current?.click();
       case 'receipt':
-        return openReceipt();
+        return openReceipt({ from: 'home' });
       default:
         return navigate(`/food?add=${id}`);
     }

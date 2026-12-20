@@ -1,23 +1,29 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { Item } from '@/lib/types';
-import type { ParsedReceipt } from '@/lib/receipt';
 import type { DetailField } from '@/lib/completeness';
 import { BuySheet } from '@/components/BuySheet';
 import { ItemFormSheet } from '@/components/ItemFormSheet';
 import { ScanSheet } from '@/components/ScanSheet';
-import { ReceiptSheet } from '@/components/ReceiptSheet';
+import { ReceiptReview, type ReceiptOpenOpts } from '@/components/receipt/ReceiptReview';
 
 export type ItemDraft = Partial<Item> & {
   /** A photo to attach when the item is saved (e.g. the one used to identify it). */
   photo?: Blob;
 };
 
+export type { ReceiptOpenOpts };
+
 export interface SheetsApi {
   openBuy: (itemId: string) => void;
-  /** ocus: open scrolled to that detail (\"Complete details\"). */
+  /** \focus: open scrolled to that detail (\"Complete details\"). */
   openItemForm: (opts?: { itemId?: string; draft?: ItemDraft; focus?: DetailField }) => void;
   openScan: () => void;
-  openReceipt: (opts?: { parsed?: ParsedReceipt }) => void;
+  /**
+   * The one receipt screen (Money, Home and Food all open it): photo -> read -> review Groceries /
+   * Meals / Other -> one Save. `file` reads that photo straight away, `parsed` skips reading,
+   * `linkMealId` links a meal that's already logged to its receipt line.
+   */
+  openReceipt: (opts?: ReceiptOpenOpts) => void;
 }
 
 const Ctx = createContext<SheetsApi | null>(null);
@@ -36,7 +42,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
   const [buyId, setBuyId] = useState<string | null>(null);
   const [form, setForm] = useState<{ itemId?: string; draft?: ItemDraft; focus?: DetailField; key: number } | null>(null);
   const [scan, setScan] = useState(false);
-  const [receipt, setReceipt] = useState<{ parsed?: ParsedReceipt; key: number } | null>(null);
+  const [receipt, setReceipt] = useState<{ opts: ReceiptOpenOpts; key: number } | null>(null);
 
   const openItemForm = useCallback(
     (opts?: { itemId?: string; draft?: ItemDraft; focus?: DetailField }) => setForm({ ...(opts ?? {}), key: Date.now() }),
@@ -47,7 +53,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
       openBuy: setBuyId,
       openItemForm,
       openScan: () => setScan(true),
-      openReceipt: (opts) => setReceipt({ parsed: opts?.parsed, key: Date.now() }),
+      openReceipt: (opts) => setReceipt({ opts: opts ?? {}, key: Date.now() }),
     }),
     [openItemForm],
   );
@@ -63,11 +69,11 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
           onClose={() => setScan(false)}
           onReceipt={() => {
             setScan(false);
-            setReceipt({ key: Date.now() });
+            setReceipt({ opts: { from: 'home' }, key: Date.now() });
           }}
         />
       )}
-      {receipt && <ReceiptSheet key={receipt.key} parsed={receipt.parsed} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptReview key={receipt.key} {...receipt.opts} onClose={() => setReceipt(null)} />}
     </Ctx.Provider>
   );
 }

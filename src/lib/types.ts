@@ -111,6 +111,8 @@ export interface Item {
   usesPerPack?: number;
   /** Added quickly (e.g. from a receipt): listed under "Needs details" until the item form is saved. */
   needsDetails?: boolean;
+  /** Receipt line names confirmed as this item (normalised, e.g. "munchys oatkrunch 208g"), matched exactly on later scans. */
+  receiptNames?: string[];
 }
 
 export type UsageMode = 'count' | 'duration';
@@ -297,7 +299,7 @@ export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
   shopping: ['qty'],
   chores: ['frequencyDays'],
   expenses: ['ts', 'amountSen'],
-  meals: ['ts', 'quantity', 'kcal', 'proteinG', 'carbsG', 'fatG'],
+  meals: ['ts', 'quantity', 'kcal', 'proteinG', 'carbsG', 'fatG', 'priceSen'],
   weights: ['ts', 'weightKg'],
   foods: ['kcal', 'proteinG', 'carbsG', 'fatG', 'kcalLow', 'kcalHigh', 'servingG', 'pieceG'],
   budgets: ['limitSen'],
@@ -332,6 +334,8 @@ export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
 
 /** Fields stored as JSON text in the Sheet (objects / arrays in the app). */
 export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
+  items: ['receiptNames'],
+  expenses: ['lines'],
   foods: ['aliases', 'ingredients'],
   meals: ['components'],
   foodProfiles: ['moneyPrefs'],

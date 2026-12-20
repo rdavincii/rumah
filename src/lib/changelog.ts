@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.41',
+    date: '2026-12-20',
+    items: [
+      'One receipt screen everywhere. Scan from Money or Home and check Groceries, Meals and Other, then save once.',
+      'Groceries on a receipt restock your inventory with the price and date you paid, and tick off your shopping list.',
+      'The app asks once if a receipt name is your item, then remembers it.',
+      'A receipt is saved as one spend with its lines inside. Discounts come off the items they belong to.',
+      'Warns you if you scan the same receipt twice.',
+      'Price history on each item: last price, cheapest shop and when the price went up.',
+      'Meals show their price. Add a photo to a receipt meal later, or add a receipt to a meal you logged.',
+    ],
+  },
+  {
     version: '1.40',
     date: '2026-12-20',
     items: ['Meal photos added on a receipt follow your Keep meal photos setting. When it is off, the photo is only used to work out the macros.'],

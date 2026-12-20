@@ -1,18 +1,22 @@
 // Edit, duplicate or delete a logged meal.
 import { useState } from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
-import { useApp } from '@/app/state';
+import { Copy, Loader2, Plus, ReceiptText, Sparkles, Trash2 } from 'lucide-react';
+import { remoteConfig, useApp } from '@/app/state';
+import { useSheets } from '@/app/sheets';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, DateInput, Field, Input, Segmented, Sheet, TimeInput } from '@/components/ui';
 import { sumComponents } from '@/lib/food/combined';
+import { useEnergy } from '@/lib/food/energy';
 import { MEAL_TYPES, type MealComponent } from '@/lib/food/model';
 import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
 import { decimalInputProps } from '@/lib/decimal';
-import { deleteMealOps, duplicateMealOps, mealPriceOps, updateMealOps } from '@/lib/food/ops';
+import { cameFromReceipt, deleteMealOps, deleteReceiptLineMealOps, duplicateMealOps, isReceiptLineMeal, mealLinePriceOps, mealPrice, mealPriceOps, updateMealOps } from '@/lib/food/ops';
+import { macrosFromPhoto, type PhotoMacros } from '@/lib/food/photoMacros';
 import { fromFormFields, toFormFields } from '@/lib/food/time';
 import type { Meal, SpendScope } from '@/lib/food/types';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
+import { friendlyAiError } from '@/lib/api';
 import { blankItem, mealAsItem } from '@/lib/food/items';
 import { stockUseOps } from '@/lib/food/inventoryParts';
 import { ComponentsEditor } from './ComponentsEditor';
@@ -23,24 +27,42 @@ import { TZ, useFood } from './useFood';
 
 type Macro = 'kcal' | 'proteinG' | 'carbsG' | 'fatG';
 
-export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }) {
-  const { tables } = useApp();
+type PhotoAi = { s: 'offer'; file: File } | { s: 'busy'; file: File } | { s: 'ready'; file: File; m: PhotoMacros } | { s: 'none' | 'error'; file: File; msg: string };
+
+/**
+ * `photo`: a photo just added from the meal's row: offer to update the macros from it.
+ */
+export function MealSheet({ meal, onClose, photo }: { meal: Meal; onClose: () => void; photo?: File }) {
+  const { tables, config } = useApp();
   const { myFoods } = useFood();
+  const sheets = useSheets();
+  const en = useEnergy();
   const expense = meal.expenseId ? tables.expenses.find((e) => e.id === meal.expenseId) : undefined;
+  // One line of a receipt: price edits and deletes go onto the receipt's line and total.
+  const lineMode = isReceiptLineMeal(meal, expense);
+  const startPrice = mealPrice(meal, expense);
   const [m, setM] = useState<Meal>(meal);
   const [nut, setNut] = useState<Record<Macro, number | null>>({
     kcal: meal.kcal ?? null, proteinG: meal.proteinG ?? null, carbsG: meal.carbsG ?? null, fatG: meal.fatG ?? null,
   });
+  // Macros the person took from the photo AI (saved as an AI estimate unless they change them again).
+  const [aiNut, setAiNut] = useState<Record<Macro, number | null> | null>(null);
   const [parts, setParts] = useState<MealComponent[] | null>(meal.components?.length ? meal.components : null);
   const [qtyText, setQtyText] = useState(String(meal.quantity ?? 1));
-  const [priceText, setPriceText] = useState(expense ? senToInput(expense.amountSen) : '');
+  const [priceText, setPriceText] = useState(startPrice != null ? senToInput(startPrice) : '');
   const [scope, setScope] = useState<SpendScope>('personal');
   const [paidWith, setPaidWith] = useState(expense?.paymentMethod ?? '');
   const [asking, setAsking] = useState(false);
   const [addedAt, setAddedAt] = useState<number | null>(null);
+  const cfg = remoteConfig();
+  const canAi = !!cfg && config.hasGemini !== false;
+  const [photoAi, setPhotoAi] = useState<PhotoAi | null>(photo && canAi && !meal.components?.length ? { s: 'offer', file: photo } : null);
   const local = usePendingPhoto(meal.id);
   const live = tables.meals.find((x) => x.id === meal.id);
   const img = local ?? photoUrl(live?.photoUrl, 400);
+  const keepPhotos = tables.foodProfiles.find((p) => p.id === meal.memberId)?.keepMealPhotos !== false;
+  // A receipt meal without a photo: the photo button is tinted to invite one.
+  const askPhoto = !img && keepPhotos && cameFromReceipt(live ?? meal);
   const when = toFormFields(m.ts, TZ);
   const priceSen = priceText.trim() === '' ? null : parseToSen(priceText);
 
@@ -78,33 +100,69 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
       // Changing only the amount scales the nutrition with it.
       const f = !changedNut && q > 0 && meal.quantity > 0 && q !== meal.quantity ? q / meal.quantity : 1;
       const scaled = (v: number | null, k: Macro) => (v == null || f === 1 ? v : k === 'kcal' ? Math.round(v * f) : Math.round(v * f * 10) / 10);
+      const fromPhoto = aiNut != null && (['kcal', 'proteinG', 'carbsG', 'fatG'] as Macro[]).every((k) => aiNut[k] === nut[k]);
       patch = {
         quantity: q > 0 ? q : meal.quantity,
         kcal: scaled(nut.kcal, 'kcal'),
         proteinG: scaled(nut.proteinG, 'proteinG'),
         carbsG: scaled(nut.carbsG, 'carbsG'),
         fatG: scaled(nut.fatG, 'fatG'),
-        ...(changedNut ? { nutritionSource: 'manual', confidence: 'high' } : {}),
+        ...(changedNut ? (fromPhoto ? { nutritionSource: 'ai', confidence: 'medium' } : { nutritionSource: 'manual', confidence: 'high' }) : {}),
       };
     }
+    const priceOps = lineMode
+      ? mealLinePriceOps(meal, priceSen, expense, { paymentMethod: paidWith.trim() })
+      : mealPriceOps({ ...meal, foodName, ts: m.ts }, priceSen, expense, { scope, paymentMethod: paidWith.trim() });
+    // A leftover own price without its receipt (e.g. the spend went missing) would hide the new one.
+    if (!lineMode && meal.priceSen != null) patch.priceSen = null;
     const ops = [
       ...updateMealOps(meal.id, { foodName, mealType: m.mealType, ts: m.ts, note: m.note?.trim() || null, ...patch, ...(meal.needsReview ? { needsReview: false } : {}) }),
-      ...mealPriceOps({ ...meal, foodName, ts: m.ts }, priceSen, expense, { scope, paymentMethod: paidWith.trim() }),
+      ...priceOps,
       ...stockOps,
     ];
-    commitWithUndo(ops, used || stockOps.length ? 'Meal updated. Stock updated.' : 'Meal updated');
+    const receiptChanged = lineMode && priceOps.some((o) => o.table === 'expenses');
+    commitWithUndo(ops, used || stockOps.length ? 'Meal updated. Stock updated.' : receiptChanged ? 'Meal updated. Receipt total updated.' : 'Meal updated');
     onClose();
   }
   function remove(alsoExpense: boolean) {
     commitWithUndo(deleteMealOps(meal, alsoExpense), alsoExpense ? 'Meal and spend deleted' : 'Meal deleted');
     onClose();
   }
+  function removeFromReceipt() {
+    if (!lineMode) return;
+    commitWithUndo(deleteReceiptLineMealOps(meal, expense), 'Meal deleted. Receipt total updated.');
+    onClose();
+  }
   function addPhoto(file: File | undefined) {
     if (!file) return;
     void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: meal.id, name: m.foodName || 'Meal', file, maxSide: 800, quality: 0.7 })
       .catch((e: Error) => toast(`Photo not saved: ${e.message}`));
+    // A receipt meal's calories were guessed from its name: offer a better read from the photo.
+    if (canAi && !parts && cameFromReceipt(live ?? meal)) setPhotoAi({ s: 'offer', file });
   }
   const removePhoto = () => commitWithUndo(updateMealOps(meal.id, { photoUrl: null }), 'Photo removed');
+  async function readPhoto(file: File) {
+    if (!cfg) return;
+    setPhotoAi({ s: 'busy', file });
+    try {
+      const got = await macrosFromPhoto(cfg, file);
+      setPhotoAi(got ? { s: 'ready', file, m: got } : { s: 'none', file, msg: 'No food seen in that photo.' });
+    } catch (e) {
+      setPhotoAi({ s: 'error', file, msg: friendlyAiError((e as Error)?.message, 'Could not read the photo. Try again.') });
+    }
+  }
+  function takePhotoMacros(got: PhotoMacros) {
+    const next = { kcal: got.kcal, proteinG: got.proteinG, carbsG: got.carbsG, fatG: got.fatG };
+    setNut(next);
+    setAiNut(next);
+    setPhotoAi(null);
+  }
+  function addReceipt() {
+    // The shared receipt check links its matching line to this meal and gives it the price.
+    onClose();
+    sheets.openReceipt({ linkMealId: meal.id, from: 'food' });
+  }
+  const hasSpend = !!(live ?? meal).expenseId;
 
   return (
     <Sheet
@@ -123,7 +181,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button variant="danger" aria-label="Delete meal" onClick={() => (expense ? setAsking(true) : remove(false))}>
+            <Button variant="danger" aria-label="Delete meal" onClick={() => (lineMode ? removeFromReceipt() : expense ? setAsking(true) : remove(false))}>
               <Trash2 size={16} />
             </Button>
             <Button
@@ -146,7 +204,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
           macro boxes (kcal, Protein, Carbs, Fat) so their edges line up. */}
       <div className="grid min-w-0 grid-cols-4 items-end gap-2">
         <div className="col-span-3 flex min-w-0 items-end gap-2">
-          <PhotoButton src={img ?? null} name={m.foodName || 'this meal'} onPick={addPhoto} onRemove={removePhoto} />
+          <PhotoButton src={img ?? null} name={m.foodName || 'this meal'} onPick={addPhoto} onRemove={removePhoto} className={askPhoto ? 'bg-accent-soft' : 'bg-muted'} />
           <div className="min-w-0 flex-1 [&>label]:mb-0">
             <Field label="Meal name">
               <Input name="food" autoComplete="off" enterKeyHint="done" value={m.foodName} onChange={(e) => setM({ ...m, foodName: e.target.value })} />
@@ -161,6 +219,7 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
               enterKeyHint="done"
+              id="meal-price"
               name="price"
               autoComplete="off"
               placeholder="0.00"
@@ -174,8 +233,64 @@ export function MealSheet({ meal, onClose }: { meal: Meal; onClose: () => void }
         </div>
       </div>
       <p className="mt-1.5 mb-3 px-1 text-[13px] text-ink-3">
-        {expense ? 'Linked to a spend. Clear the price to remove it.' : 'A price also logs a spend.'}
+        {lineMode
+          ? `Part of a receipt of ${formatRM(expense.amountSen)}. A new price changes the receipt total; clear it to take this meal off the receipt.`
+          : expense
+            ? 'Linked to a spend. Clear the price to remove it.'
+            : askPhoto
+              ? 'From a receipt. Add a photo to check the calories.'
+              : 'A price also logs a spend.'}
       </p>
+      {!hasSpend && (
+        // No spend yet: scan its receipt (the receipt check links the line to this meal), or just type a price.
+        <div className="-mt-1 mb-3 flex min-w-0 flex-wrap items-center gap-2">
+          <Button size="sm" variant="tinted" onClick={addReceipt}>
+            <ReceiptText size={16} strokeWidth={1.75} aria-hidden /> Add receipt
+          </Button>
+          {priceText.trim() === '' && (
+            <Button size="sm" variant="plain" onClick={() => document.getElementById('meal-price')?.focus()}>
+              Enter price instead
+            </Button>
+          )}
+        </div>
+      )}
+      {photoAi && (
+        <div className="mb-3 min-w-0 rounded-xl bg-muted p-4" aria-live="polite">
+          {photoAi.s === 'offer' && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-[15px] text-ink-2">Photo added. Update the calories from it?</p>
+              <Button size="sm" variant="tinted" onClick={() => void readPhoto(photoAi.file)}>
+                <Sparkles size={16} strokeWidth={1.75} aria-hidden /> Update macros from photo
+              </Button>
+              <Button size="sm" variant="plain" onClick={() => setPhotoAi(null)}>Not now</Button>
+            </div>
+          )}
+          {photoAi.s === 'busy' && (
+            <p role="status" className="flex items-center gap-2 text-[15px] text-ink-2">
+              <Loader2 size={16} className="animate-spin" aria-hidden /> Reading your photo…
+            </p>
+          )}
+          {photoAi.s === 'ready' && (
+            <>
+              <p className="text-[13px] text-ink-3">From the photo</p>
+              <p className="text-[15px] tabular-nums text-ink">
+                {en.fmt(photoAi.m.kcal)} · {photoAi.m.proteinG ?? '–'} g protein · {photoAi.m.carbsG ?? '–'} g carbs · {photoAi.m.fatG ?? '–'} g fat
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" variant="tinted" onClick={() => takePhotoMacros(photoAi.m)}>Use these</Button>
+                <Button size="sm" variant="plain" onClick={() => setPhotoAi(null)}>Keep mine</Button>
+              </div>
+            </>
+          )}
+          {(photoAi.s === 'none' || photoAi.s === 'error') && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <p role="alert" className="min-w-0 flex-1 text-[15px] text-warn">{photoAi.msg}</p>
+              {photoAi.s === 'error' && <Button size="sm" variant="tinted" onClick={() => void readPhoto(photoAi.file)}>Try again</Button>}
+              <Button size="sm" variant="plain" onClick={() => setPhotoAi(null)}>Close</Button>
+            </div>
+          )}
+        </div>
+      )}
       {priceSen != null && priceSen > 0 && (
         // Payment method and who the spend belongs to share one line, like the Money sheet.
         <div className="mb-3 flex min-h-11 min-w-0 items-center gap-2">

@@ -50,7 +50,7 @@ var HEADERS = {
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
     'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName', 'routineDays',
     'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'nutritionBasis', 'packG', 'servingG',
-    'skipTripAt', 'countUses', 'usesPerPack', 'needsDetails'],
+    'skipTripAt', 'countUses', 'usesPerPack', 'needsDetails', 'receiptNames'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod', 'account'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
@@ -58,13 +58,13 @@ var HEADERS = {
   chores: ['id', 'name', 'area', 'frequencyDays', 'assigneeId', 'rotate', 'lastDone', 'nextDue', 'notes', 'archived'],
   choreLog: ['id', 'choreId', 'memberId', 'at'],
   expenses: ['id', 'ts', 'item', 'merchant', 'category', 'amountSen', 'currency', 'scope', 'memberId', 'notes', 'source',
-    'transcript', 'receiptId', 'paymentMethod', 'account', 'location'],
+    'transcript', 'receiptId', 'paymentMethod', 'account', 'location', 'lines'],
   bills: ['id', 'name', 'amountSen', 'category', 'merchant', 'paymentMethod', 'frequency', 'nextDue', 'lastPaid', 'dueDay', 'active',
     'scope', 'memberId', 'notes', 'createdAt'],
   incomes: ['id', 'ts', 'source', 'amountSen', 'paymentMethod', 'scope', 'memberId', 'notes', 'account', 'location'],
   meals: ['id', 'memberId', 'ts', 'mealType', 'foodName', 'servingLabel', 'quantity', 'unit', 'portion', 'kcal', 'proteinG',
     'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript', 'components', 'photoUrl',
-    'needsReview'],
+    'needsReview', 'priceSen'],
   weights: ['id', 'memberId', 'ts', 'weightKg'],
   foods: ['id', 'memberId', 'key', 'name', 'aliases', 'serving', 'kcal', 'proteinG', 'carbsG', 'fatG', 'kcalLow', 'kcalHigh',
     'drink', 'note', 'source', 'servingG', 'pieceG', 'mine', 'ingredients', 'barcode'],
@@ -1533,10 +1533,14 @@ function parseReceipt_(imageBase64, mimeType) {
   if (!imageBase64) throw new Error('No image received.');
   var prompt =
     'You read shopping receipts from Malaysian shops (e.g. Lotus\'s, AEON, Mydin, 99 Speedmart, Jaya Grocer, ' +
-    'Watsons, Guardian). Extract the store name, purchase date (YYYY-MM-DD), grand total in RM, and every ' +
-    'purchased line item. For each item give a clean, readable product name (expand abbreviations, keep brand ' +
-    'and size, e.g. "DUTCH LADY F/CRM 1L" -> "Dutch Lady Full Cream Milk 1L"), quantity, unit price and line ' +
-    'total in RM. Merge discount lines into the item they apply to. Skip subtotal, tax, rounding, payment and ' +
+    'Watsons, Guardian). Extract the store name, purchase date (YYYY-MM-DD), time (HH:MM, 24 hour) if printed, ' +
+    'grand total in RM, and every purchased line item. For each item give a clean, readable product name (expand ' +
+    'abbreviations, always keep the brand and the pack size or weight exactly, e.g. "DUTCH LADY F/CRM 1L" -> ' +
+    '"Dutch Lady Full Cream Milk 1L", "6X30G" stays "6 x 30g"), rawName (the line text exactly as printed, ' +
+    'without the price), quantity, unit price and line total in RM. If a barcode, EAN or article code is printed ' +
+    'for the line, give it as barcode (digits only), else leave it out. Give every discount, promo, member price ' +
+    'or "less" line as its own line straight after the item it belongs to, with a negative total and ' +
+    'discount: true; do not merge it into the item. Skip subtotal, tax, rounding, payment and ' +
     'change lines. If a value is unreadable, make your best estimate. For each item also give a category: use ' +
     '"Groceries" for anything taken home to keep or use up later (food and drinks to store, toiletries, skincare, ' +
     'cleaning and household supplies). Use "Food & Drinks" for ready-to-eat takeaway or restaurant food and drinks, ' +
@@ -1547,6 +1551,7 @@ function parseReceipt_(imageBase64, mimeType) {
     properties: {
       store: { type: 'STRING' },
       date: { type: 'STRING' },
+      time: { type: 'STRING' },
       total: { type: 'NUMBER' },
       items: {
         type: 'ARRAY',
@@ -1558,6 +1563,9 @@ function parseReceipt_(imageBase64, mimeType) {
             unitPrice: { type: 'NUMBER' },
             total: { type: 'NUMBER' },
             category: { type: 'STRING' },
+            rawName: { type: 'STRING' },
+            barcode: { type: 'STRING' },
+            discount: { type: 'BOOLEAN' },
           },
           required: ['name', 'qty', 'unitPrice', 'total'],
         },

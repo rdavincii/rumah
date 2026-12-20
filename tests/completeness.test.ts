@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemsWithUsage, missingDetails, missingLabel, needsDetails, usageKnown } from '@/lib/completeness';
-import { guessUnit, isFeeLine, planReceiptSave } from '@/lib/receipt';
+import { guessUnit, isFeeLine } from '@/lib/receipt';
+import { planReceiptSave } from '@/lib/receiptSave';
 import { buildMembers, buildSampleData } from '@/lib/seed';
 import type { Item, ItemEvent } from '@/lib/types';
 
@@ -85,13 +86,15 @@ describe('receipt: new items', () => {
   it('creates new lines as flagged items with price, store and category, and links the purchase', () => {
     const plan = planReceiptSave({
       lines: [
-        { name: 'Serum vitamin C', qty: 1, unitPrice: 39.9, kind: 'stock', target: '__new', category: 'skincare' },
-        { name: 'Tepung gandum 1kg', qty: 2, unitPrice: 3.5, kind: 'stock', target: '__new' },
-        { name: 'Beg plastik', qty: 1, unitPrice: 0.2, kind: 'stock', target: '__skip' },
+        { key: 'a', name: 'Serum vitamin C', qty: 1, totalSen: 3990, kind: 'grocery', addNew: true, category: 'skincare' },
+        { key: 'b', name: 'Tepung gandum 1kg', qty: 2, totalSen: 700, kind: 'grocery', addNew: true },
+        { key: 'c', name: 'Beg plastik', qty: 1, totalSen: 20, kind: 'other' },
       ],
       store: 'Lotus',
       date: '2026-12-16',
       memberId: 'm1',
+      scope: 'household',
+      category: 'Groceries',
       items: [],
       shopping: [],
       tz: 'Asia/Kuala_Lumpur',
@@ -106,7 +109,9 @@ describe('receipt: new items', () => {
     ]);
     const purchases = rows('purchases');
     expect(purchases.find((p) => p.name === 'Tepung gandum 1kg')?.itemId).toBe(created[1]!.id);
-    expect(purchases.find((p) => p.name === 'Beg plastik')?.itemId).toBeUndefined();
+    // The bag is an Other line on the spend, not a purchase.
+    expect(purchases.find((p) => p.name === 'Beg plastik')).toBeUndefined();
+    expect(plan.lines.find((l) => l.name === 'Beg plastik')).toMatchObject({ kind: 'other', totalSen: 20 });
     // buyItem stores the price on the new item.
     expect(rows('items').find((r) => r.id === created[0]!.id && 'defaultPrice' in r)?.defaultPrice).toBe(39.9);
   });

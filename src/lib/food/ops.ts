@@ -79,7 +79,114 @@ export function draftsToOps(drafts: Draft[], meta: DraftMeta): Op[] {
 
 /** Patch a meal. null nutrition values clear the cell (unknown). */
 export function updateMealOps(id: string, patch: Partial<Record<keyof Meal, unknown>>): Op[] {
-  return [{ t: 'upsert', table: 'meals', row: clean({ ...patch, id }, ['kcal', 'proteinG', 'carbsG', 'fatG', 'note', 'unit', 'expenseId', 'photoUrl']) }];
+  return [{ t: 'upsert', table: 'meals', row: clean({ ...patch, id }, ['kcal', 'proteinG', 'carbsG', 'fatG', 'note', 'unit', 'expenseId', 'photoUrl', 'priceSen']) }];
+}
+
+type PricedMeal = Pick<Meal, 'id' | 'expenseId' | 'priceSen'>;
+
+/** A meal logged off a receipt (so it has a price but usually no photo of its own). */
+export function cameFromReceipt(m: Pick<Meal, 'source' | 'expenseId'>): boolean {
+  return m.source === 'receipt' || !!m.expenseId;
+}
+type LinkedSpend = Pick<Expense, 'id' | 'amountSen' | 'lines'> & { paymentMethod?: string };
+
+const validSen = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+
+/**
+ * What a meal cost, in sen: its own price when it came off a receipt (meal.priceSen), else the
+ * whole linked spend. null when it has no price. priceSen only counts while the meal is still
+ * linked to a spend (unlinking it, e.g. deleting the receipt, leaves a stale priceSen behind).
+ */
+export function mealPrice(meal: Pick<Meal, 'expenseId' | 'priceSen'>, expense: Pick<Expense, 'id' | 'amountSen'> | undefined): number | null {
+  if (!meal.expenseId) return null;
+  if (validSen(meal.priceSen)) return meal.priceSen;
+  if (expense && meal.expenseId === expense.id && validSen(expense.amountSen)) return expense.amountSen;
+  return null;
+}
+
+/** Price of each priced meal by id, looked up from a list of spends (for lists and day totals). */
+export function mealPrices(meals: Pick<Meal, 'id' | 'expenseId' | 'priceSen'>[], expenses: Pick<Expense, 'id' | 'amountSen'>[]): Map<string, number> {
+  const byId = new Map(expenses.map((e) => [e.id, e]));
+  const out = new Map<string, number>();
+  for (const m of meals) {
+    const p = mealPrice(m, m.expenseId ? byId.get(m.expenseId) : undefined);
+    if (p != null) out.set(m.id, p);
+  }
+  return out;
+}
+
+/** Index of the receipt line logged as this meal, or -1. */
+function lineIndex(meal: PricedMeal, expense: LinkedSpend | undefined): number {
+  return expense?.lines?.length ? expense.lines.findIndex((l) => l.mealId === meal.id) : -1;
+}
+
+/**
+ * True when the meal is part of a bigger spend (a receipt): it has its own price (priceSen) or a
+ * line of the spend's lines. Its edits must keep the line and the spend total in step
+ * (mealLinePriceOps, deleteReceiptLineMealOps) instead of overwriting the whole spend (mealPriceOps).
+ */
+export function isReceiptLineMeal(meal: PricedMeal, expense: LinkedSpend | undefined): expense is LinkedSpend {
+  if (!expense || meal.expenseId !== expense.id) return false;
+  return validSen(meal.priceSen) || lineIndex(meal, expense) >= 0;
+}
+
+/**
+ * Change or clear the price of a meal that is one line of a receipt spend.
+ * The difference goes onto the meal's line and the spend's total, so the lines still add up.
+ * Clearing the price takes the meal off the receipt (its line goes, the total drops); when nothing
+ * would be left of the spend it is deleted. Payment method changes go onto the spend.
+ */
+export function mealLinePriceOps(
+  meal: PricedMeal,
+  amountSen: number | null,
+  expense: LinkedSpend,
+  opts: { paymentMethod?: string } = {},
+): Op[] {
+  const lines = expense.lines ?? [];
+  const idx = lineIndex(meal, expense);
+  const current = mealPrice(meal, expense) ?? 0;
+  const has = amountSen != null && Number.isSafeInteger(amountSen) && amountSen > 0;
+  const payChanged = opts.paymentMethod !== undefined && (opts.paymentMethod || '') !== (expense.paymentMethod || '');
+  const pay: Record<string, string> = payChanged ? { paymentMethod: opts.paymentMethod || '' } : {};
+  if (!has) return removeMealLine(meal, expense, { unlink: true, pay });
+  const diff = amountSen - current;
+  if (diff === 0 && !payChanged) return [];
+  if (diff === 0) return [{ t: 'upsert', table: 'expenses', row: { id: expense.id, ...pay } }];
+  const next = idx >= 0 ? lines.map((l, i) => (i === idx ? { ...l, totalSen: Math.max(0, l.totalSen + diff) } : l)) : lines;
+  const ops: Op[] = [{
+    t: 'upsert',
+    table: 'expenses',
+    row: { id: expense.id, amountSen: Math.max(0, expense.amountSen + diff), ...(lines.length ? { lines: next } : {}), ...pay },
+  }];
+  // A meal without its own price stands for the whole spend, so the new total is its price already.
+  if (validSen(meal.priceSen)) ops.push({ t: 'upsert', table: 'meals', row: { id: meal.id, priceSen: amountSen } });
+  return ops;
+}
+
+/** Take a meal's line off its receipt spend (and the line's amount off the total). */
+function removeMealLine(meal: PricedMeal, expense: LinkedSpend, o: { unlink: boolean; pay?: Record<string, string> }): Op[] {
+  const lines = expense.lines ?? [];
+  const idx = lineIndex(meal, expense);
+  const cut = idx >= 0 ? lines[idx]!.totalSen : (mealPrice(meal, expense) ?? 0);
+  const rest = idx >= 0 ? lines.filter((_, i) => i !== idx) : lines;
+  const amount = expense.amountSen - cut;
+  // Nothing left, or only tax / rounding lines left: the spend has no purpose any more.
+  const empty = amount <= 0 || (lines.length > 0 && !rest.some((l) => l.kind !== 'other' && l.totalSen > 0));
+  const ops: Op[] = [
+    empty
+      ? { t: 'delete', table: 'expenses', id: expense.id }
+      : { t: 'upsert', table: 'expenses', row: { id: expense.id, amountSen: amount, ...(lines.length ? { lines: rest } : {}), ...(o.pay ?? {}) } },
+  ];
+  if (o.unlink) ops.push({ t: 'upsert', table: 'meals', row: { id: meal.id, expenseId: '', priceSen: '' } });
+  return ops;
+}
+
+/**
+ * Delete a meal that is one line of a receipt spend: its line comes off the receipt and the
+ * spend's total drops by the line's amount (the spend goes when nothing is left of it).
+ */
+export function deleteReceiptLineMealOps(meal: PricedMeal, expense: LinkedSpend): Op[] {
+  return [{ t: 'delete', table: 'meals', id: meal.id }, ...removeMealLine(meal, expense, { unlink: false })];
 }
 
 /**

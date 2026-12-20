@@ -3,7 +3,7 @@ import { categoryInfo } from '@/lib/categories';
 import { formatRM, rmToSen } from '@/lib/food/money';
 import { budgetProgress, type SpendLike } from '@/lib/food/stats';
 import { dayKey, zonedToEpoch } from '@/lib/food/time';
-import type { Budget, Expense, SpendScope } from '@/lib/food/types';
+import type { Budget, Expense, ExpenseLine, SpendScope } from '@/lib/food/types';
 import { billAfterPayment, budgetCrossing, daysUntil, type Bill, type Income, type TxRow } from '@/lib/money';
 
 /** Mon–Sun spending for the week starting `start` (ISO Monday). Index 0 = Monday. */
@@ -112,6 +112,53 @@ export function totalsBy<T extends { sen: number }>(rows: T[], key: (r: T) => st
 }
 
 // ------------------------------------------------------------ receipts
+
+/** Receipts saved as one spend with its lines: their grocery purchases are already in that spend. */
+export function receiptsWithSpend(expenses: Pick<Expense, 'receiptId' | 'lines'>[]): Set<string> {
+  const out = new Set<string>();
+  for (const e of expenses) if (e.receiptId && Array.isArray(e.lines) && e.lines.length) out.add(e.receiptId);
+  return out;
+}
+
+/** Every spend once: expenses, plus grocery purchases that aren't part of a receipt spend. */
+export function spendEntries(purchases: Purchase[], expenses: Expense[], tz: string): Entry[] {
+  const covered = receiptsWithSpend(expenses);
+  const out: Entry[] = [];
+  for (const p of purchases) {
+    if (p.receiptId && covered.has(p.receiptId)) continue;
+    const e = fromPurchase(p, tz);
+    if (e) out.push(e);
+  }
+  for (const x of expenses) out.push(fromExpense(x, tz));
+  return out;
+}
+
+/**
+ * Deleting a receipt spend with lines: its grocery purchases and receipt row go too (they're the
+ * same money, and would otherwise pop back into Money). Stock and meals aren't touched here.
+ */
+export function receiptSpendDeleteOps(
+  expense: Pick<Expense, 'id' | 'receiptId' | 'lines'> | undefined,
+  tables: { purchases: Pick<Purchase, 'id' | 'receiptId'>[]; receipts: Pick<Receipt, 'id'>[]; expenses: Pick<Expense, 'id' | 'receiptId'>[] },
+): Op[] {
+  const rid = expense?.receiptId;
+  if (!rid || !Array.isArray(expense.lines) || !expense.lines.length) return [];
+  // Another spend still on this receipt (older split saves): leave the receipt alone.
+  if (tables.expenses.some((e) => e.id !== expense.id && e.receiptId === rid)) return [];
+  const ops: Op[] = tables.purchases.filter((p) => p.receiptId === rid).map((p) => ({ t: 'delete', table: 'purchases', id: p.id }));
+  if (tables.receipts.some((r) => r.id === rid)) ops.push({ t: 'delete', table: 'receipts', id: rid });
+  return ops;
+}
+
+/** An Other line that makes a receipt spend's lines add up to its (edited) total. */
+export function adjustmentLine(diffSen: number): ExpenseLine {
+  return { name: diffSen > 0 ? 'Adjustment' : 'Discount', qty: 1, totalSen: Math.round(diffSen), kind: 'other' };
+}
+
+/** Sum of a spend's lines in sen. */
+export function linesTotalSen(lines: Pick<ExpenseLine, 'totalSen'>[] | undefined): number {
+  return (lines ?? []).reduce((s, l) => s + (Number(l.totalSen) || 0), 0);
+}
 
 /** Ops that keep a receipt's total and item count in line with its purchases after one is edited or deleted. */
 export function receiptSyncOps(

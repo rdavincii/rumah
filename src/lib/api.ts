@@ -3,7 +3,7 @@
 // Requests are POSTed as text/plain so the browser treats them as "simple"
 // requests and skips the CORS preflight, which Apps Script cannot answer.
 import type { Op } from './types';
-import type { ParsedReceipt } from './receipt';
+import { normaliseParsedReceipt, type ParsedReceipt } from './receipt';
 import type { ReminderRow } from './reminders';
 import type { PullResult } from './store';
 
@@ -192,7 +192,10 @@ export const api = {
     );
   },
   parseReceipt: (cfg: RemoteConfig, image: string, mimeType: string) =>
-    hedged((x) => call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType, ...x }, 90_000), 20_000),
+    hedged((x) => call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType, ...x }, 90_000), 20_000).then(
+      // Tolerant read: string amounts, DD/MM dates, discount lines, older replies without the new fields.
+      (r) => ({ ...r, receipt: normaliseParsedReceipt(r.receipt) }),
+    ),
   identifyProduct: (cfg: RemoteConfig, image: string, mimeType: string) =>
     hedged((x) =>
       call<{ ok: true; product: { name: string; brand?: string; size?: string; category: string } }>(

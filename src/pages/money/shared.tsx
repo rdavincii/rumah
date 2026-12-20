@@ -21,7 +21,7 @@ import { categoryInfo } from '@/lib/categories';
 import { DEFAULT_TZ, dayKey } from '@/lib/food/time';
 import type { Expense } from '@/lib/food/types';
 import type { Purchase } from '@/lib/types';
-import { budgetAlertText, entryToSpend, fromExpense, fromPurchase, type Entry, type ScopedSpend } from './model';
+import { budgetAlertText, entryToSpend, spendEntries, type Entry, type ScopedSpend } from './model';
 
 export const TZ = DEFAULT_TZ;
 
@@ -50,22 +50,14 @@ export function catStyle(catKey: string): { icon: LucideIcon; color: string } {
   return EXPENSE_STYLE[catKey] ?? { icon: Package, color: '#6b7280' };
 }
 
-/** Every spend in the household: grocery purchases + all logged expenses. */
+/** Every spend in the household: grocery purchases + all logged expenses (a receipt spend once). */
 export function useAllEntries(): Entry[] {
   const { tables } = useApp();
   return useMemoEntries(tables.purchases, tables.expenses);
 }
 
 function useMemoEntries(purchases: Purchase[], expenses: Expense[]): Entry[] {
-  return useMemo(() => {
-    const out: Entry[] = [];
-    for (const p of purchases) {
-      const e = fromPurchase(p, TZ);
-      if (e) out.push(e);
-    }
-    for (const x of expenses) out.push(fromExpense(x, TZ));
-    return out;
-  }, [purchases, expenses]);
+  return useMemo(() => spendEntries(purchases, expenses, TZ), [purchases, expenses]);
 }
 
 /** Returns a checker: given a change to one spend, the budget toast text (or null). */
@@ -76,12 +68,7 @@ export function useBudgetCheck(): (change: { removeId?: string; add?: ScopedSpen
   return useCallback(
     (change) => {
       if (!tables.budgets.length) return null;
-      const spends: ScopedSpend[] = [];
-      for (const p of tables.purchases) {
-        const e = fromPurchase(p, TZ);
-        if (e) spends.push(entryToSpend(e));
-      }
-      for (const x of tables.expenses) spends.push(entryToSpend(fromExpense(x, TZ)));
+      const spends: ScopedSpend[] = spendEntries(tables.purchases, tables.expenses, TZ).map(entryToSpend);
       return budgetAlertText(tables.budgets, spends, change, memberId, dayKey(Date.now(), TZ), TZ);
     },
     [tables.budgets, tables.purchases, tables.expenses, memberId],

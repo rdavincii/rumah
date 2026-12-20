@@ -18,7 +18,7 @@ import { BillsSection } from './money/Bills';
 import { BreakdownDonut, type Part } from './money/BreakdownDonut';
 import { budgetName, periodWord } from './money/BudgetsSheet';
 import { useCatStyle } from './money/catIcons';
-import { entryToSpend, incomeDay, inView, moneyCSV, pct, receiptSyncOps, shiftMonth, sumSen, totalsBy, type CsvRow, type Entry, type View } from './money/model';
+import { entryToSpend, incomeDay, inView, moneyCSV, pct, receiptSpendDeleteOps, receiptSyncOps, shiftMonth, sumSen, totalsBy, type CsvRow, type Entry, type View } from './money/model';
 import { MoneySheets, type MoneySheetsApi } from './money/MoneySheets';
 import { SpendChart } from './money/SpendChart';
 import { EntryRow } from './money/rows';
@@ -207,9 +207,11 @@ export function SpendingPage() {
         return;
       }
       const linked = tables.meals.some((m) => m.expenseId === e.id);
-      commitWithUndo(deleteExpenseOps(e.id, tables.meals, false), linked ? 'Spend deleted (meal kept)' : 'Spend deleted');
+      // A receipt spend with lines also takes its grocery purchases and receipt row (stock stays).
+      const ops = [...deleteExpenseOps(e.id, tables.meals, false), ...receiptSpendDeleteOps(tables.expenses.find((x) => x.id === e.id), tables)];
+      commitWithUndo(ops, linked ? 'Spend deleted (meal kept)' : 'Spend deleted');
     },
-    [tables.purchases, tables.receipts, tables.meals],
+    [tables.purchases, tables.receipts, tables.meals, tables.expenses],
   );
   const onEditIncome = useCallback((i: Income) => sheets.current?.editIncome(i), []);
   const onDeleteIncome = useCallback((i: Income) => commitWithUndo([{ t: 'delete', table: 'incomes', id: i.id }], 'Income deleted'), []);

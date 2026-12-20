@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BellOff, ChevronLeft, ListPlus, Plus, SkipForward, Trash, Undo2, Utensils, X } from 'lucide-react';
+import { BellOff, ChevronLeft, ListPlus, Plus, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -14,6 +14,7 @@ import { formatDate, relativeDays } from '@/lib/dates';
 import { fmtQty, formatPriceInput, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
 import { daysLeftLabel, routineLabel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { photoUrl } from '@/lib/photos';
+import { cheapestLabel, priceChangeLabel, priceHistory } from '@/lib/priceHistory';
 import type { EventType, Item } from '@/lib/types';
 import { PACKS_AVERAGED, usesLeftLabel } from '@/lib/uses';
 import { EatLogToggle } from '@/pages/food/EatLogToggle';
@@ -65,6 +66,7 @@ export function ItemDetailPage() {
     () => tables.purchases.filter((p) => p.itemId === id).sort((a, b) => a.date.localeCompare(b.date)),
     [tables.purchases, id],
   );
+  const prices = useMemo(() => priceHistory(tables.purchases, id ?? ''), [tables.purchases, id]);
 
   if (!entry) {
     const archived = tables.items.find((i) => i.id === id);
@@ -334,24 +336,67 @@ export function ItemDetailPage() {
         </>
       )}
 
-      {priceData.length >= 2 && (
+      {prices.last && (
         <>
           <SectionTitle>Price history</SectionTitle>
-          <Card className="h-44 p-3">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={priceData} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-                <CartesianGrid stroke="var(--line)" vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} tickFormatter={(v) => formatPriceInput(Number(v))} />
-                <Tooltip
-                  formatter={(v) => [rm(Number(v)), 'Price']}
-                  contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' }}
-                  itemStyle={{ color: 'var(--ink)' }}
-                  labelStyle={{ color: 'var(--ink-2)', fontWeight: 600 }}
-                />
-                <Line type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          <Card className="divide-y divide-line">
+            <div className="px-4 py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-sm text-ink-2">Last bought</span>
+                <span className="text-[17px] font-semibold tabular-nums">
+                  {rm(prices.last.unitPrice)}
+                  <span className="text-sm font-normal text-ink-3"> / {item.unit}</span>
+                </span>
+              </div>
+              <p className="mt-0.5 text-sm text-ink-3">
+                {formatDate(prices.last.date, true)}
+                {prices.last.store ? ` · ${prices.last.store}` : ''}
+              </p>
+              {prices.change && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-2">
+                  {prices.change.dir === 'up' ? <TrendingUp size={15} aria-hidden /> : <TrendingDown size={15} aria-hidden />}
+                  <span className="tabular-nums">
+                    {priceChangeLabel(prices.change)} since {formatDate(prices.previous!.date)}
+                  </span>
+                </p>
+              )}
+              {prices.cheapest && (
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-2">
+                  <Store size={15} aria-hidden />
+                  <span className="tabular-nums">{cheapestLabel(prices.cheapest)}</span>
+                </p>
+              )}
+            </div>
+            {priceData.length >= 2 && (
+              <div className="h-40 p-3">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={priceData} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
+                    <CartesianGrid stroke="var(--line)" vertical={false} />
+                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} tickFormatter={(v) => formatPriceInput(Number(v))} />
+                    <Tooltip
+                      formatter={(v) => [rm(Number(v)), 'Price']}
+                      contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' }}
+                      itemStyle={{ color: 'var(--ink)' }}
+                      labelStyle={{ color: 'var(--ink-2)', fontWeight: 600 }}
+                    />
+                    <Line type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+            {prices.points.slice(0, 5).map((p) => (
+              <div key={p.purchaseId} className="flex min-h-11 items-center gap-3 px-4 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm">{p.store || 'Shop not noted'}</p>
+                  <p className="text-xs text-ink-3 tabular-nums">
+                    {formatDate(p.date, true)}
+                    {p.qty && p.qty !== 1 ? ` · ${fmtQty(p.qty)} × ${rm(p.unitPrice)}` : ''}
+                  </p>
+                </div>
+                <span className="text-sm tabular-nums text-ink-2">{rm(p.qty && p.qty !== 1 ? p.total || p.qty * p.unitPrice : p.unitPrice)}</span>
+              </div>
+            ))}
           </Card>
         </>
       )}

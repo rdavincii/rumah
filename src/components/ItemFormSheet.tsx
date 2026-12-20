@@ -70,6 +70,10 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const [store, setStore] = useState(base.defaultStore ?? '');
   const [price, setPrice] = useState<number | undefined>(base.defaultPrice);
   const [notes, setNotes] = useState(base.notes ?? '');
+  // Receipt line names learned for this item (matched exactly on later scans). Removing one here
+  // only drops that name on save; names learned meanwhile are kept.
+  const receiptNames = (Array.isArray(base.receiptNames) ? base.receiptNames : []).filter((n): n is string => typeof n === 'string' && !!n);
+  const [removedNames, setRemovedNames] = useState<string[]>([]);
   const [ownerId, setOwnerId] = useState(base.ownerId ?? '');
   // Nutrition per whole unit (1 loaf = 1194 kcal); "Used" takes its share per portion.
   const [kcal, setKcal] = useState<number | undefined>(numOrUndef(base.unitKcal));
@@ -326,6 +330,9 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
       usesPerPack: countUses && usesPerPack && usesPerPack > 0 ? Math.round(usesPerPack) : '',
       // Saving the form once counts as reviewing an item added from a receipt.
       needsDetails: '',
+      ...(removedNames.length
+        ? { receiptNames: receiptNames.filter((n) => !removedNames.includes(n)).length ? receiptNames.filter((n) => !removedNames.includes(n)) : '' }
+        : {}),
     };
     const ops: Op[] = [];
     const ctx = { memberId: me?.id };
@@ -718,6 +725,30 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
         <Section title="More" summary={summaries.more} open={!!open.more} onToggle={() => toggle('more')}>
           <TextTile label="Barcode" value={barcode} onChange={setBarcode} placeholder="None" name="barcode" numeric className="col-span-2" />
           <TextTile label="Notes" value={notes} onChange={setNotes} placeholder="Buy the refill pack" name="item-notes" className="col-span-2" />
+          {receiptNames.length > 0 && (
+            <div className="col-span-2 bg-muted px-4 pt-2.5 pb-1">
+              <p className="text-xs leading-4 text-ink-3">Names on receipts</p>
+              <ul>
+                {receiptNames.map((n) => {
+                  const gone = removedNames.includes(n);
+                  return (
+                    <li key={n} className="flex min-h-11 items-center gap-2">
+                      <span className={cx('min-w-0 flex-1 truncate text-base', gone && 'text-ink-3 line-through')}>{n}</span>
+                      <button
+                        type="button"
+                        aria-label={gone ? `Keep ${n}` : `Forget ${n}`}
+                        onClick={() => setRemovedNames((r) => (gone ? r.filter((x) => x !== n) : [...r, n]))}
+                        className="-mr-2 flex size-11 items-center justify-center text-ink-3 active:opacity-60"
+                      >
+                        {gone ? <span className="text-sm text-accent">Undo</span> : <X size={17} />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="pb-2 text-xs text-ink-3">Matched straight away on the next scan. Remove one if it was the wrong item.</p>
+            </div>
+          )}
         </Section>
       </div>
 

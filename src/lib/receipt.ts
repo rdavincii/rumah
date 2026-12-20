@@ -1,26 +1,32 @@
 // Receipt parsing results and matching receipt lines to inventory items.
-import { buyItem } from './actions';
-import { newId, round } from './ops';
-import type { Category, Item, Op, ShoppingEntry } from './types';
-import { findFood, scaleNutrition } from './food/foods';
-import type { FoodRef } from './food/model';
-import { rmToSen } from './food/money';
-import { hourOf, zonedToEpoch } from './food/time';
-import type { Expense, ExpenseCategory, Meal, SpendScope } from './food/types';
+// Saving a reviewed receipt lives in ./receiptSave (planReceiptSave).
+import type { Category, Item } from './types';
+import type { ExpenseCategory } from './food/types';
 import { EXPENSE_CATEGORIES } from './food/types';
+// Matching (learned names, barcode, fuzzy), pack sizes, discounts, duplicates, shopping ticks, AI reply reader.
+export * from './receiptLines';
 
 export interface ReceiptLine {
   name: string;
   qty: number;
   unitPrice: number;
+  /** RM. Negative for a discount line. */
   total: number;
   /** Optional category from the receipt reader (stock or money category). */
   category?: string;
+  /** The line exactly as printed ("MUNCHYS OATKRUNCH 208G"), used to learn which item it is. */
+  rawName?: string;
+  /** Barcode / EAN / article code when the receipt prints one. */
+  barcode?: string;
+  /** A discount, promo or "less" line (its total is negative). */
+  discount?: boolean;
 }
 
 export interface ParsedReceipt {
   store?: string;
   date?: string;
+  /** HH:MM when printed (Money uses it, and it hints the meal type). */
+  time?: string;
   total?: number;
   items: ReceiptLine[];
 }
@@ -127,24 +133,6 @@ export function classifyReceiptLine(name: string, category?: string): LineClass 
   return { kind: 'stock', expenseCategory: 'Groceries', food: false };
 }
 
-// ---- Saving a reviewed receipt ----
-
-export interface ReviewLine {
-  name: string;
-  qty: number;
-  /** RM. */
-  unitPrice: number;
-  kind: LineKind;
-  /** Stock lines: item id, '__new' to create an item, or '__skip' for a grocery spend without stock. */
-  target: string;
-  /** Not-stock lines. */
-  scope?: SpendScope;
-  expenseCategory?: string;
-  ate?: boolean;
-  /** Category from the receipt reader, used for new stock items when it is a stock category. */
-  category?: string;
-}
-
 /** A unit for a new item from its receipt name: "Beras 5kg" -> pack, "Susu 1L" -> bottle. */
 export function guessUnit(name: string): string {
   const n = name.toLowerCase();
@@ -153,164 +141,4 @@ export function guessUnit(name: string): string {
   if (/\d\s?(ml|l|ltr)\b/.test(n) || /\b(bottle|botol|shampoo|sauce|sos|kicap|oil|minyak|juice)\b/.test(n)) return 'bottle';
   if (/\d\s?(kg|g|gm)\b/.test(n) || /\b(pack|pek|bag|beras|rice|sugar|gula|flour|tepung)\b/.test(n) || /\bx\s?\d+\b|\b\d+\s?x\b/.test(n)) return 'pack';
   return 'pcs';
-}
-
-export interface ReceiptSaveInput {
-  lines: ReviewLine[];
-  store: string;
-  /** YYYY-MM-DD */
-  date: string;
-  memberId?: string;
-  items: Item[];
-  shopping: ShoppingEntry[];
-  /** Saved foods, for calorie estimates on "I ate this". */
-  foods?: FoodRef[];
-  tz: string;
-  now?: number;
-  /** How it was paid (Cash, card, e-wallet…), stored on every purchase and spend. */
-  paymentMethod?: string;
-}
-
-export interface ReceiptSavePlan {
-  ops: Op[];
-  receiptId: string;
-  /** New stock items created. */
-  added: number;
-  /** RM counted as household groceries (purchases). */
-  purchaseTotal: number;
-  /** Sen counted as spends (expenses). */
-  expenseSen: number;
-  meals: number;
-  /** Whole receipt, RM. */
-  total: number;
-}
-
-/** When the receipt is from today use the current time, else midday that day. */
-function receiptTs(date: string, tz: string, now: number): number {
-  const todayNoonish = zonedToEpoch(date, 12, 0, tz);
-  return Math.abs(now - todayNoonish) < 12 * 3600_000 ? now : todayNoonish;
-}
-
-/** Calorie estimate for a takeaway line from the food table / saved foods (unknown when not found). */
-export function estimateLineMeal(name: string, qty: number, foods: FoodRef[] = []): Pick<Meal, 'foodName' | 'servingLabel' | 'quantity' | 'kcal' | 'proteinG' | 'carbsG' | 'fatG' | 'nutritionSource' | 'confidence' | 'note'> {
-  const hit = findFood(name, foods);
-  const quantity = qty > 0 ? qty : 1;
-  if (!hit) return { foodName: name, servingLabel: '1 serving', quantity, nutritionSource: 'unknown', confidence: 'none' };
-  const n = scaleNutrition(hit.food, quantity, 'regular');
-  return {
-    foodName: name,
-    servingLabel: hit.food.serving,
-    quantity,
-    ...n,
-    nutritionSource: hit.food.source === 'web' ? 'web' : hit.food.source === 'ai' ? 'ai' : 'reference-estimate',
-    confidence: 'medium',
-    note: `Estimated as ${hit.food.name}.`,
-  };
-}
-
-const mealTypeAt = (h: number): Meal['mealType'] => (h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 20 ? 'Snack' : 'Dinner');
-
-function strip(row: object): { id: string } & Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) if (v !== undefined) out[k] = v;
-  return out as { id: string } & Record<string, unknown>;
-}
-
-/**
- * Ops for a reviewed receipt. Each line is counted exactly once:
- * Stock lines -> purchases (Money counts them as household groceries);
- * Not-stock lines -> expenses only (never a purchase), optionally with a linked meal.
- */
-export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
-  const { lines, date, memberId, items, shopping, tz } = input;
-  const store = input.store.trim();
-  const paymentMethod = input.paymentMethod?.trim() || undefined;
-  const now = input.now ?? Date.now();
-  const receiptId = newId();
-  const total = round(lines.reduce((s, l) => s + l.qty * l.unitPrice, 0), 2);
-  const ops: Op[] = [
-    { t: 'upsert', table: 'receipts', row: strip({ id: receiptId, store, date, total, itemCount: lines.length, memberId }) },
-  ];
-  const ctx = { memberId };
-  let added = 0;
-  let purchaseTotal = 0;
-  let expenseSen = 0;
-  let meals = 0;
-  const ts = receiptTs(date, tz, now);
-  for (const l of lines) {
-    const lineTotal = round(l.qty * l.unitPrice, 2);
-    if (l.kind === 'notStock') {
-      const amountSen = rmToSen(lineTotal);
-      const expenseId = newId();
-      const e: Expense = {
-        id: expenseId,
-        memberId,
-        scope: l.scope ?? 'personal',
-        ts,
-        item: l.name.trim() || 'Receipt item',
-        merchant: store || undefined,
-        category: l.expenseCategory || classifyReceiptLine(l.name).expenseCategory,
-        amountSen,
-        currency: 'MYR',
-        source: 'receipt',
-        receiptId,
-        paymentMethod,
-      };
-      ops.push({ t: 'upsert', table: 'expenses', row: strip(e) });
-      expenseSen += amountSen;
-      if (l.ate && memberId) {
-        const est = estimateLineMeal(l.name.trim(), l.qty, input.foods);
-        const m: Meal = {
-          id: newId(),
-          memberId,
-          ts,
-          mealType: mealTypeAt(hourOf(ts, tz)),
-          unit: 'serving',
-          portion: 'regular',
-          ...est,
-          expenseId,
-          source: 'receipt',
-        };
-        ops.push({ t: 'upsert', table: 'meals', row: strip(m) });
-        meals++;
-      }
-      continue;
-    }
-    purchaseTotal = round(purchaseTotal + lineTotal, 2);
-    const buy = { qty: l.qty, unitPrice: l.unitPrice, store, date, receiptId };
-    if (l.target === '__skip') {
-      ops.push({
-        t: 'upsert',
-        table: 'purchases',
-        row: strip({ id: newId(), name: l.name, category: guessCategory(l.name), qty: l.qty, unitPrice: l.unitPrice, total: lineTotal, store, date, receiptId, memberId, paymentMethod }),
-      });
-      continue;
-    }
-    let item: Item | undefined = items.find((i) => i.id === l.target);
-    if (!item) {
-      const readerCat = (l.category ?? '').trim().toLowerCase();
-      item = {
-        id: newId(),
-        name: l.name,
-        category: STOCK_CATS.has(readerCat) ? (readerCat as Category) : guessCategory(l.name),
-        unit: guessUnit(l.name),
-        qty: 0,
-        lowThreshold: 0,
-        useStep: 1,
-        defaultStore: store || undefined,
-        // Added from a receipt: show under "Needs details" until the form is saved once.
-        needsDetails: true,
-        createdAt: new Date(now).toISOString(),
-      };
-      ops.push({ t: 'upsert', table: 'items', row: strip(item) });
-      added++;
-    }
-    const bought = buyItem(item, buy, ctx, shopping);
-    ops.push(
-      ...(paymentMethod
-        ? bought.map((o) => (o.t === 'upsert' && o.table === 'purchases' ? { ...o, row: { ...o.row, paymentMethod } } : o))
-        : bought),
-    );
-  }
-  return { ops, receiptId, added, purchaseTotal, expenseSen, meals, total };
 }

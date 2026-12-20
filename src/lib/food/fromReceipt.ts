@@ -4,7 +4,7 @@
 // Tests: tests/food/fromReceipt.test.ts.
 import type { Op } from '@/lib/types';
 import type { ParsedReceipt } from '@/lib/receipt';
-import { estimateLineMeal } from '@/lib/receipt';
+import { findFood, scaleNutrition } from './foods';
 import type { Draft, FoodRef } from './model';
 import { draftsToOps } from './ops';
 import { hourOf } from './time';
@@ -42,6 +42,23 @@ export function isEatenFood(name: string, category?: string): boolean {
 }
 
 // ---- Review lines ----
+
+/** Calorie estimate for a takeaway line from the food table / saved foods (unknown when not found). */
+export function estimateLineMeal(name: string, qty: number, foods: FoodRef[] = []): Pick<Meal, 'foodName' | 'servingLabel' | 'quantity' | 'kcal' | 'proteinG' | 'carbsG' | 'fatG' | 'nutritionSource' | 'confidence' | 'note'> {
+  const hit = findFood(name, foods);
+  const quantity = qty > 0 ? qty : 1;
+  if (!hit) return { foodName: name, servingLabel: '1 serving', quantity, nutritionSource: 'unknown', confidence: 'none' };
+  const n = scaleNutrition(hit.food, quantity, 'regular');
+  return {
+    foodName: name,
+    servingLabel: hit.food.serving,
+    quantity,
+    ...n,
+    nutritionSource: hit.food.source === 'web' ? 'web' : hit.food.source === 'ai' ? 'ai' : 'reference-estimate',
+    confidence: 'medium',
+    note: `Estimated as ${hit.food.name}.`,
+  };
+}
 
 export interface Macros {
   kcal: number | null;

@@ -55,6 +55,21 @@ export interface Expense {
   account?: string;
   /** Where it was spent (typed or from GPS). */
   location?: string;
+  /** A scanned receipt saved as one spend: what was on it, line by line (net of discounts). */
+  lines?: ExpenseLine[];
+}
+
+/** One line of a receipt spend. Lines add up to the spend's amountSen (tax and rounding go in an 'other' line). */
+export interface ExpenseLine {
+  name: string;
+  qty: number;
+  /** Line total in sen, after any discount spread onto it. */
+  totalSen: number;
+  kind: 'grocery' | 'meal' | 'other';
+  /** Inventory item restocked by this line. */
+  itemId?: string;
+  /** Meal logged from this line. */
+  mealId?: string;
 }
 
 export interface Meal {
@@ -90,6 +105,8 @@ export interface Meal {
   photoUrl?: string;
   /** Logged from the iPhone Shortcut and not yet checked; saving the meal in the app clears it. */
   needsReview?: boolean;
+  /** This meal's own price in sen. Set when the linked spend covers more than this meal (a receipt with several lines); else the price is the linked spend's amountSen. */
+  priceSen?: number;
 }
 
 /** One food inside a combined meal (totals for the amount eaten). */

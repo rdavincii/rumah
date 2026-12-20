@@ -1,28 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { applyOps } from '@/lib/ops';
 import { emptyTables, type Item, type Tables } from '@/lib/types';
-import { planReceiptSave, type ReviewLine } from '@/lib/receipt';
+import { planReceiptSave, type ReviewLine } from '@/lib/receiptSave';
 import { AI_SETUP_HINT, friendlyAiError, isRetryableAiError } from '@/lib/api';
 
 const item: Item = { id: 'i1', name: 'Gardenia bread', category: 'pantry', unit: 'pcs', qty: 0, lowThreshold: 0, useStep: 1, createdAt: '2026-01-01T00:00:00Z' } as Item;
 
 const lines: ReviewLine[] = [
-  { name: 'Gardenia bread', qty: 1, unitPrice: 4.3, kind: 'stock', target: 'i1' },
-  { name: 'Dish sponge', qty: 2, unitPrice: 1.9, kind: 'stock', target: '__new' },
-  { name: 'Plastic bag', qty: 1, unitPrice: 0.2, kind: 'stock', target: '__skip' },
-  { name: 'Parking', qty: 1, unitPrice: 3, kind: 'notStock', target: '__new', scope: 'household', expenseCategory: 'Transport' },
+  { key: 'a', name: 'Gardenia bread', qty: 1, totalSen: 430, kind: 'grocery', itemId: 'i1' },
+  { key: 'b', name: 'Dish sponge', qty: 2, totalSen: 380, kind: 'grocery', addNew: true },
+  { key: 'c', name: 'Plastic bag', qty: 1, totalSen: 20, kind: 'other' },
+  { key: 'd', name: 'Parking', qty: 1, totalSen: 300, kind: 'other' },
 ];
 
 const run = (paymentMethod?: string) => {
   const base: Tables = { ...emptyTables(), items: [item] };
-  const plan = planReceiptSave({ lines, store: 'Lotus', date: '2026-12-10', memberId: 'm1', items: base.items, shopping: [], tz: 'Asia/Kuala_Lumpur', now: Date.UTC(2026, 11, 17, 4), paymentMethod });
+  const plan = planReceiptSave({
+    lines,
+    store: 'Lotus',
+    date: '2026-12-10',
+    memberId: 'm1',
+    scope: 'household',
+    category: 'Groceries',
+    items: base.items,
+    shopping: [],
+    tz: 'Asia/Kuala_Lumpur',
+    now: Date.UTC(2026, 11, 17, 4),
+    paymentMethod,
+  });
   return applyOps(base, plan.ops);
 };
 
 describe('receipt payment method', () => {
-  it('stores "Paid with" on every purchase and spend', () => {
+  it('stores "Paid with" on every purchase and the one spend', () => {
     const t = run('Maybank card');
-    expect(t.purchases).toHaveLength(3);
+    expect(t.purchases).toHaveLength(2);
     expect(t.expenses).toHaveLength(1);
     expect(t.purchases.every((p) => p.paymentMethod === 'Maybank card')).toBe(true);
     expect(t.expenses[0]?.paymentMethod).toBe('Maybank card');

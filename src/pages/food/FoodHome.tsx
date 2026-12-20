@@ -23,7 +23,8 @@ import { remoteConfig } from '@/app/state';
 import { whisperHint } from '@/lib/voice';
 import { setPendingReview, usePendingReview } from './pendingReview';
 import { builderToDraft } from '@/lib/food/mealBuilder';
-import { draftsToOps } from '@/lib/food/ops';
+import { cameFromReceipt, draftsToOps, mealPrices } from '@/lib/food/ops';
+import { formatSen } from '@/lib/price';
 import { draftsStockOps } from '@/lib/food/inventoryParts';
 import { commitWithUndo, toast } from '@/components/toast';
 import { MealBuilder } from './MealBuilder';
@@ -52,13 +53,13 @@ const FOOD_SECTION_LABELS: Record<FoodSection, string> = {
 
 export function FoodHome() {
   const nav = useNavigate();
-  const { tables, me, memberId, meals, weights, foodRows, myFoods, profile, targets, todayKey } = useFood();
+  const { tables, config, me, memberId, meals, weights, foodRows, myFoods, profile, targets, todayKey } = useFood();
   const en = useEnergy();
   const [day, setDay] = useState(todayKey);
   const [text, setText] = useState('');
   const [review, setReview] = useState<ReviewState | null>(null);
   const [adder, setAdder] = useState<Adder>(null);
-  const [editing, setEditing] = useState<Meal | null>(null);
+  const [editing, setEditing] = useState<{ meal: Meal; photo?: File } | null>(null);
   const [historyDays, setHistoryDays] = useState(7);
   const [voiceMode, setVoiceMode] = useState<'voice' | 'type' | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -163,18 +164,35 @@ export function FoodHome() {
   const tips = useMemo(() => insights(myExpenses, meals, todayKey, TZ, targets.kcal), [myExpenses, meals, todayKey, targets.kcal]);
   const favourites = useMemo(() => topFoods(meals.filter((m) => m.ts > Date.now() - 30 * 86400000), 5), [meals]);
 
+  // What each meal cost: its own receipt price, else its linked spend.
+  const prices = useMemo(() => mealPrices(meals, tables.expenses), [meals, tables.expenses]);
   const history = useMemo(() => {
-    const out: { key: string; meals: Meal[]; kcal: number }[] = [];
+    const out: { key: string; meals: Meal[]; kcal: number; spent: number }[] = [];
     for (let i = 0; i < historyDays; i++) {
       const k = addDays(todayKey, -i);
       const list = meals.filter((m) => dayKey(m.ts, TZ) === k).sort((a, b) => b.ts - a.ts);
-      if (list.length) out.push({ key: k, meals: list, kcal: list.reduce((s, m) => s + (m.kcal ?? 0), 0) });
+      if (list.length) out.push({ key: k, meals: list, kcal: list.reduce((s, m) => s + (m.kcal ?? 0), 0), spent: list.reduce((s, m) => s + (prices.get(m.id) ?? 0), 0) });
     }
     return out;
-  }, [meals, todayKey, historyDays]);
+  }, [meals, todayKey, historyDays, prices]);
 
   const burned = useMemo(() => burnedKcalFrom(tables, memberId, day), [tables, memberId, day]);
   const left = targets.kcal + burned - n.kcal;
+
+  const spentOn = (list: Meal[]) => list.reduce((s, m) => s + (prices.get(m.id) ?? 0), 0);
+  const daySpent = spentOn(dayMeals);
+  const keepPhotos = profile?.keepMealPhotos !== false;
+  const canAi = !!remoteConfig() && config.hasGemini !== false;
+  const rowProps = (m: Meal) => {
+    const invitePhoto = keepPhotos && !m.photoUrl && cameFromReceipt(m);
+    return {
+      price: prices.get(m.id),
+      invitePhoto,
+      onClick: () => setEditing({ meal: m }),
+      // A receipt meal's first photo opens it, offering to update its calories from the photo.
+      onPhotoAdded: invitePhoto && canAi ? (photo: File) => setEditing({ meal: m, photo }) : undefined,
+    };
+  };
 
   return (
     <>
@@ -311,7 +329,7 @@ export function FoodHome() {
 
       <Slot layout={layout} k="meals">
       {/* Meals for the day */}
-      <SectionTitle>Meals</SectionTitle>
+      <SectionTitle action={daySpent > 0 ? <span className="pb-0.5 text-[15px] text-ink-3 tabular-nums">{formatSen(daySpent)} spent</span> : undefined}>Meals</SectionTitle>
       {dayMeals.length === 0 ? (
         <Card>
           <Empty icon={<UtensilsCrossed size={28} />} title="Nothing logged yet" body={day === todayKey ? 'Log your first meal above.' : 'No meals on this day.'} />
@@ -329,7 +347,7 @@ export function FoodHome() {
                 </div>
                 <ul className="divide-y divide-line [--sep-inset:68px]">
                   {list.map((m) => (
-                    <MealItem key={m.id} m={m} onClick={() => setEditing(m)} />
+                    <MealItem key={m.id} m={m} {...rowProps(m)} />
                   ))}
                 </ul>
               </Card>
@@ -373,11 +391,11 @@ export function FoodHome() {
             <Card key={h.key}>
               <button type="button" onClick={() => setDay(h.key)} className="flex w-full items-center justify-between px-4 pt-3 text-[13px] font-semibold text-ink-2">
                 <span>{dayHeading(h.key, todayKey)}</span>
-                <span className="tabular-nums">{en.fmt(h.kcal)}</span>
+                <span className="tabular-nums">{h.spent > 0 ? formatSen(h.spent) + ' · ' : ''}{en.fmt(h.kcal)}</span>
               </button>
               <ul className="divide-y divide-line [--sep-inset:68px]">
                 {h.meals.map((m) => (
-                  <MealItem key={m.id} m={m} showType onClick={() => setEditing(m)} />
+                  <MealItem key={m.id} m={m} showType {...rowProps(m)} />
                 ))}
               </ul>
             </Card>
@@ -418,12 +436,22 @@ export function FoodHome() {
         />
       )}
       {!voiceMode && <RecordingOverlay voice={voice} />}
-      {editing && <MealSheet meal={editing} onClose={() => setEditing(null)} />}
+      {editing && <MealSheet key={editing.meal.id} meal={editing.meal} photo={editing.photo} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; showType?: boolean }) {
+function MealItem({ m, onClick, showType, price, invitePhoto, onPhotoAdded }: {
+  m: Meal;
+  onClick: () => void;
+  showType?: boolean;
+  /** What the meal cost in sen (its receipt line or linked spend). */
+  price?: number;
+  /** A receipt meal without a photo: the photo slot is tinted to ask for one. */
+  invitePhoto?: boolean;
+  /** Called with the photo just added (e.g. to offer macros from it). */
+  onPhotoAdded?: (file: File) => void;
+}) {
   const en = useEnergy();
   const qty = m.components?.length
     ? `${m.components.length} foods`
@@ -433,6 +461,7 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
   const [asking, setAsking] = useState(false);
   function attach(file: File) {
     void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: m.id, name: m.foodName || 'Meal', file }).catch((e: Error) => toast(`Photo not saved: ${e.message}`));
+    onPhotoAdded?.(file);
   }
   // The photo slot sits beside the row button (never inside it), so adding a photo never opens the meal.
   return (
@@ -444,9 +473,13 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
       ) : (
         <button
           type="button"
-          aria-label={`Add a photo of ${m.foodName}`}
+          aria-label={invitePhoto ? `Add photo of ${m.foodName}` : `Add a photo of ${m.foodName}`}
+          title={invitePhoto ? 'Add photo' : undefined}
           onClick={() => setAsking(true)}
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-ink-3 active:opacity-60"
+          className={cx(
+            'flex size-10 shrink-0 items-center justify-center rounded-lg active:opacity-60',
+            invitePhoto ? 'bg-accent-soft text-accent' : 'bg-muted text-ink-3',
+          )}
         >
           <Camera size={18} strokeWidth={1.75} aria-hidden />
         </button>
@@ -457,7 +490,7 @@ function MealItem({ m, onClick, showType }: { m: Meal; onClick: () => void; show
           <p className="truncate text-[13px] text-ink-3">
             {timeLabel(m.ts, TZ)}
             {showType ? ` · ${m.mealType}` : ''} · {qty}
-            {m.expenseId ? ' · paid' : ''}
+            {price != null ? ` · ${formatSen(price)}` : m.expenseId ? ' · paid' : ''}
           </p>
           {m.needsReview && <p className="truncate text-[13px] font-medium text-warn">{SHORTCUT_REVIEW_LABEL}</p>}
         </div>
