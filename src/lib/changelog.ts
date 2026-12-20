@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.42',
+    date: '2026-12-20',
+    items: [
+      'Inventory cards now use a single tick (Used) and trolley (Buy) button.',
+      'Date fields use a fast numeric DD/MM/YYYY input with automatic slashes and a Today button.',
+      'Money rows align amounts in accounting format (RM left, value right), show Date · Payment · Shop/Location, and use Title Case.',
+      'Item page now uses a Pencil icon for Edit, starts at the top, shows the latest 5 history items with a toggle, and lets you delete or reset history.',
+      'Hold the Money + button to switch default between Scan from camera, Scan from gallery, and Add manually (+).',
+    ],
+  },
+  {
     version: '1.41',
     date: '2026-12-20',
     items: [

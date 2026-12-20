@@ -1,11 +1,11 @@
-import { CheckCheck, ListPlus, Minus, PackageOpen, Plus, ShoppingCart, SkipForward, Undo2 } from 'lucide-react';
+import { Check, ListPlus, Plus, ShoppingCart, SkipForward, Undo2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { appStore, useApp, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { addToShopping, deleteItemOps, finishItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
-import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
+import { stockLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import { daysLeftLabel, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { skipTripOps, unskipOps } from '@/lib/shoppingTrip';
@@ -135,36 +135,15 @@ export function usesShort(f: Forecast): string {
 export function QuickActions({ item, f, compact }: { item: Item; f?: Forecast; compact?: boolean }) {
   const q = useQuickActions();
   const out = item.qty <= 0;
-  const low = out || item.qty <= item.lowThreshold;
+  const low = out || item.qty <= item.lowThreshold || Boolean(f?.needsRestock);
   const size = compact ? 'sm' : 'md';
-  if (f?.mode === 'duration') {
-    return (
-      <div className={cx('grid grid-cols-2 gap-2', compact && 'gap-1.5')} onClick={(e) => e.stopPropagation()}>
-        {item.openedAt || out ? (
-          <Button size={size} onClick={() => q.finishOne(item)} disabled={out}>
-            Finished one <CheckCheck size={15} />
-          </Button>
-        ) : (
-          <Button size={size} onClick={() => q.open(item)}>
-            Open new <PackageOpen size={15} />
-          </Button>
-        )}
-        <Button size={size} variant={low || f.needsRestock ? 'tint' : 'soft'} onClick={() => q.bought(item)}>
-          Bought <ShoppingCart size={15} />
-        </Button>
-      </div>
-    );
-  }
   return (
-    <div className={cx('grid grid-cols-3 gap-2', compact && 'gap-1.5')} onClick={(e) => e.stopPropagation()}>
-      <Button size={size} onClick={() => q.used(item)} disabled={out}>
-        {portionsOf(item) ? `Used ${usedLabel(item, tapAmount(item))}` : 'Used'} <Minus size={15} />
+    <div className={cx('grid grid-cols-2 gap-2', compact && 'gap-1.5')} onClick={(e) => e.stopPropagation()}>
+      <Button size={size} aria-label={`Used ${item.name}`} onClick={() => q.used(item)} disabled={out}>
+        <Check size={16} strokeWidth={2.2} />
       </Button>
-      <Button size={size} onClick={() => q.finished(item)} disabled={out}>
-        Finished <CheckCheck size={15} />
-      </Button>
-      <Button size={size} variant={low ? 'tint' : 'soft'} onClick={() => q.bought(item)}>
-        Bought <ShoppingCart size={15} />
+      <Button size={size} aria-label={`Bought ${item.name}`} variant={low ? 'tint' : 'soft'} onClick={() => q.bought(item)}>
+        <ShoppingCart size={16} strokeWidth={1.9} />
       </Button>
     </div>
   );
@@ -314,9 +293,8 @@ export function TileActions({ item, f, className, noCount }: ItemWithForecast & 
 }
 
 /** Round icon quick actions (Used or Open/Finished one, plus Bought). Used by list, details and grid views. */
-export function RowQuickButtons({ item, f, small, className }: ItemWithForecast & { small?: boolean; className?: string }) {
+export function RowQuickButtons({ item, small, className }: ItemWithForecast & { small?: boolean; className?: string }) {
   const q = useQuickActions();
-  const duration = f.mode === 'duration';
   const btn = small ? 'h-8 w-8' : 'h-9 w-9';
   const icon = small ? 15 : 16;
   return (
@@ -332,43 +310,20 @@ export function RowQuickButtons({ item, f, small, className }: ItemWithForecast 
               <Plus size={icon} strokeWidth={1.75} />
             </button>
           )}
-          {duration ? (
-            item.openedAt || item.qty <= 0 ? (
-              <button
-                type="button"
-                aria-label={`Finished one ${item.name}`}
-                disabled={item.qty <= 0}
-                onClick={() => q.finishOne(item)}
-                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-30')}
-              >
-                <CheckCheck size={icon} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label={`Open a new ${item.name}`}
-                onClick={() => q.open(item)}
-                className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60')}
-              >
-                <PackageOpen size={icon} />
-              </button>
-            )
-          ) : (
-            <button
-              type="button"
-              aria-label={`Used ${item.name}`}
-              disabled={item.qty <= 0}
-              onClick={() => q.used(item)}
-              className={cx(btn, 'flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-30')}
-            >
-              <Minus size={icon} />
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label={`Used ${item.name}`}
+            disabled={item.qty <= 0}
+            onClick={() => q.used(item)}
+            className={cx(btn, 'hit-44 flex items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-30')}
+          >
+            <Check size={icon} strokeWidth={2.2} />
+          </button>
           <button
             type="button"
             aria-label={`Bought ${item.name}`}
             onClick={() => q.bought(item)}
-            className={cx(btn, 'flex items-center justify-center rounded-full bg-accent-soft text-accent active:opacity-60')}
+            className={cx(btn, 'hit-44 flex items-center justify-center rounded-full bg-accent-soft text-accent active:opacity-60')}
           >
             <ShoppingCart size={icon} />
           </button>

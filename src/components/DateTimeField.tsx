@@ -1,19 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Clock, X } from 'lucide-react';
 import { isoDate } from '@/lib/dates';
 import {
-  MONTHS_LONG,
-  MONTHS_SHORT,
   anchorDate,
   buildDayOptions,
   clampValue,
-  dayOfMonthOptions,
-  monthOptions,
-  partsFromIso,
-  wantsPartsWheel,
   wheelFieldLabel,
-  withDatePart,
-  yearOptions,
   type DateWheelStyle,
   type WheelMode,
 } from '@/components/wheelDates';
@@ -86,69 +78,120 @@ export function NativeDaySelect({
   );
 }
 
-/** Day / Month / Year native wheels for far ranges (birth dates, a min many years back). */
-function DatePartsPills({
+function isoToDmy(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.slice(0, 10));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+function dmyDigitsToIso(digits: string): string | null {
+  if (digits.length !== 8) return null;
+  const dd = Number(digits.slice(0, 2));
+  const mm = Number(digits.slice(2, 4));
+  const yyyy = Number(digits.slice(4, 8));
+  if (yyyy < 1900 || yyyy > 2100 || mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  const dt = new Date(yyyy, mm - 1, dd);
+  if (dt.getFullYear() !== yyyy || dt.getMonth() !== mm - 1 || dt.getDate() !== dd) return null;
+  return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+}
+
+function formatDmyDraft(digits: string, growing: boolean): string {
+  if (digits.length <= 2) return growing && digits.length === 2 ? `${digits}/` : digits;
+  if (digits.length <= 4) {
+    const base = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    return growing && digits.length === 4 ? `${base}/` : base;
+  }
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)}`;
+}
+
+/**
+ * Numeric `DD/MM/YYYY` date input with automatic `/` slashes.
+ * Emits `YYYY-MM-DD` (or `''` when cleared).
+ */
+export function NumericDateInput({
   value,
   onChange,
   min,
   max,
+  placeholder = 'DD/MM/YYYY',
   disabled,
-  pill,
-  ariaLabel,
+  clearable,
+  className,
+  'aria-label': ariaLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   min?: string;
   max?: string;
+  placeholder?: string;
   disabled?: boolean;
-  pill: boolean;
-  ariaLabel?: string;
+  clearable?: boolean;
+  className?: string;
+  'aria-label'?: string;
 }) {
-  const today = isoDate();
-  const has = /^\d{4}-\d{2}-\d{2}$/.test(value);
-  const base = anchorDate(value, today, min, max);
-  const { y, m, d } = partsFromIso(base);
-  const years = useMemo(() => yearOptions(value, today, min, max), [value, today, min, max]);
-  const months = useMemo(() => monthOptions(y, min, max), [y, min, max]);
-  const days = useMemo(() => dayOfMonthOptions(y, m, min, max), [y, m, min, max]);
-  const pick = (part: 'y' | 'm' | 'd') => (e: React.ChangeEvent<HTMLSelectElement>) => {
-    if (!e.target.value) return;
-    const next = withDatePart(base, part, Number(e.target.value), min, max);
-    if (next !== value) onChange(next);
+  const [draft, setDraft] = useState(() => isoToDmy(value));
+  const [focused, setFocused] = useState(false);
+  const prevDigits = useRef(value ? value.replace(/\D/g, '') : '');
+
+  useEffect(() => {
+    if (!focused) {
+      const next = isoToDmy(value);
+      setDraft(next);
+      prevDigits.current = next.replace(/\D/g, '');
+    }
+  }, [value, focused]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 8);
+    const growing = digits.length > prevDigits.current.length;
+    prevDigits.current = digits;
+    setDraft(formatDmyDraft(digits, growing));
+    if (!digits && clearable) {
+      onChange('');
+      return;
+    }
+    const iso = dmyDigitsToIso(digits);
+    if (iso) {
+      const clamped = clampValue(iso, min, max);
+      if (clamped !== value) onChange(clamped);
+    }
   };
-  const seg = (label: string, sel: React.ReactNode, grow?: boolean) => (
-    <span className={cx(pill ? pillCls : cx(fieldCls, 'w-auto justify-center'), grow && 'flex-1', !has && 'text-ink-3')}>
-      <span className="truncate tabular-nums">{label}</span>
-      {sel}
-    </span>
-  );
-  const blank = (t: string) => !has && <option value="">{t}</option>;
-  const name = ariaLabel ? `${ariaLabel} ` : '';
+
   return (
-    <span className={cx('flex min-w-0 gap-1.5', pill ? 'inline-flex' : 'w-full')}>
-      {seg(
-        has ? String(d) : 'Day',
-        <select value={has ? String(d) : ''} disabled={disabled} aria-label={`${name}day`} onChange={pick('d')} className={nativeCls}>
-          {blank('Day')}
-          {days.map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>,
-      )}
-      {seg(
-        has ? MONTHS_SHORT[m - 1]! : 'Month',
-        <select value={has ? String(m) : ''} disabled={disabled} aria-label={`${name}month`} onChange={pick('m')} className={nativeCls}>
-          {blank('Month')}
-          {months.map((n) => <option key={n} value={n}>{MONTHS_LONG[n - 1]}</option>)}
-        </select>,
-        !pill,
-      )}
-      {seg(
-        has ? String(y) : 'Year',
-        <select value={has ? String(y) : ''} disabled={disabled} aria-label={`${name}year`} onChange={pick('y')} className={nativeCls}>
-          {blank('Year')}
-          {years.map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>,
-      )}
-    </span>
+    <input
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      spellCheck={false}
+      maxLength={10}
+      value={draft}
+      placeholder={placeholder}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      onFocus={(e) => {
+        setFocused(true);
+        prevDigits.current = draft.replace(/\D/g, '');
+        e.currentTarget.select();
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const digits = draft.replace(/\D/g, '');
+        if (!digits && clearable) {
+          if (value) onChange('');
+          setDraft('');
+          return;
+        }
+        const iso = dmyDigitsToIso(digits);
+        if (iso) {
+          const clamped = clampValue(iso, min, max);
+          if (clamped !== value) onChange(clamped);
+          setDraft(isoToDmy(clamped));
+        } else {
+          setDraft(isoToDmy(value));
+        }
+      }}
+      onChange={handleChange}
+      className={cx('min-w-0 bg-transparent text-base tabular-nums text-ink outline-none placeholder:text-ink-3', className)}
+    />
   );
 }
 
@@ -170,7 +213,7 @@ export function DateTimeField({
   clearable = false,
   disabled,
   variant = 'field',
-  dateWheel = 'auto',
+  dateWheel: _dateWheel = 'auto',
   className,
   'aria-label': ariaLabel,
 }: {
@@ -195,14 +238,19 @@ export function DateTimeField({
   const timePart = mode === 'date' ? '' : mode === 'time' ? value.slice(0, 5) : value.slice(11, 16);
   const minDate = mode === 'time' ? undefined : min?.slice(0, 10);
   const maxDate = mode === 'time' ? undefined : max?.slice(0, 10);
-  const datePlaceholder = placeholder || 'Choose date';
   const timePlaceholder = (mode === 'time' && placeholder) || 'Choose time';
 
   const emit = (next: string) => {
     const v = clampValue(next, min, max);
     if (v !== value) onChange(v);
   };
-  const setDate = (d: string) => emit(mode === 'datetime' ? `${d}T${timePart || nowTime()}` : d);
+  const setDate = (d: string) => {
+    if (!d) {
+      if (clearable) onChange('');
+      return;
+    }
+    emit(mode === 'datetime' ? `${d}T${timePart || nowTime()}` : d);
+  };
   const setTime = (raw: string) => {
     const t = raw.slice(0, 5);
     if (!t) {
@@ -213,27 +261,35 @@ export function DateTimeField({
     emit(mode === 'datetime' ? `${datePart || anchorDate('', today, minDate, maxDate)}T${t}` : t);
   };
 
-  const parts = mode !== 'time' && wantsPartsWheel(dateWheel, datePart, today, minDate, maxDate);
-  const dateLabel = datePart ? wheelFieldLabel('date', datePart, today) : datePlaceholder;
   const timeLabel = timePart ? wheelFieldLabel('time', timePart, today) : timePlaceholder;
   const named = (what: string, shown: string) => (ariaLabel ? `${ariaLabel} ${what}: ${shown}` : shown);
+  const todayAllowed = clampValue(today, minDate, maxDate) === today;
+  const showToday = mode !== 'time' && !disabled && todayAllowed && datePart !== today;
 
   const dateControl =
-    mode === 'time' ? null : parts ? (
-      <DatePartsPills value={datePart} onChange={setDate} min={minDate} max={maxDate} disabled={disabled} pill={pill} ariaLabel={ariaLabel} />
-    ) : (
-      <span className={cx(pill ? pillCls : fieldCls, mode === 'datetime' && !pill && 'flex-1', !datePart && 'text-ink-3')}>
+    mode === 'time' ? null : (
+      <span className={cx(pill ? pillCls : fieldCls, mode === 'datetime' && !pill && 'flex-1', pill && 'gap-1.5')}>
         {!pill && <CalendarDays size={16} aria-hidden="true" className="shrink-0 text-ink-3" />}
-        <span aria-hidden="true" className="truncate tabular-nums">{dateLabel}</span>
-        <NativeDaySelect
+        <NumericDateInput
           value={datePart}
           onChange={setDate}
           min={minDate}
           max={maxDate}
-          placeholder={datePlaceholder}
+          placeholder="DD/MM/YYYY"
           disabled={disabled}
-          aria-label={mode === 'datetime' ? named('date', dateLabel) : ariaLabel ? `${ariaLabel}: ${dateLabel}` : dateLabel}
+          clearable={clearable && mode === 'date'}
+          aria-label={ariaLabel || (mode === 'datetime' ? 'Date (DD/MM/YYYY)' : 'Date')}
+          className={pill ? 'w-[104px]' : 'w-full'}
         />
+        {showToday && (
+          <button
+            type="button"
+            onClick={() => setDate(today)}
+            className="shrink-0 rounded-md bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent active:opacity-60"
+          >
+            Today
+          </button>
+        )}
       </span>
     );
 

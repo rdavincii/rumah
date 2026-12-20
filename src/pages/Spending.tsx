@@ -21,7 +21,7 @@ import { useCatStyle } from './money/catIcons';
 import { entryToSpend, incomeDay, inView, moneyCSV, pct, receiptSpendDeleteOps, receiptSyncOps, shiftMonth, sumSen, totalsBy, type CsvRow, type Entry, type View } from './money/model';
 import { MoneySheets, type MoneySheetsApi } from './money/MoneySheets';
 import { SpendChart } from './money/SpendChart';
-import { EntryRow } from './money/rows';
+import { AccountingRM, EntryRow, titleCaseWords } from './money/rows';
 import { TZ, useAllEntries } from './money/shared';
 import { TransactionsSheet } from './money/TransactionsSheet';
 import { WeekCard } from './money/WeekCard';
@@ -390,7 +390,7 @@ export function SpendingPage() {
                     <div key={c.k} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                       <span className="min-w-0 flex-1 truncate">{c.k}</span>
                       <span className="shrink-0 whitespace-nowrap text-xs text-ink-3 tabular-nums">{formatRM(c.before)} →</span>
-                      <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(c.now)}</span>
+                      <AccountingRM sen={c.now} />
                       <span className={d > 0 ? 'min-w-16 shrink-0 whitespace-nowrap text-right text-xs text-warn tabular-nums' : 'min-w-16 shrink-0 whitespace-nowrap text-right text-xs text-ok tabular-nums'}>
                         {d === 0 ? '–' : `${d > 0 ? '+' : '−'}${formatSen(Math.abs(d), { symbol: false })}`}
                       </span>
@@ -432,9 +432,9 @@ export function SpendingPage() {
                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm active:bg-muted"
                   >
                     <CreditCard size={16} className="shrink-0 text-ink-3" aria-hidden="true" />
-                    <span className={cx('min-w-0 flex-1 truncate', m.key === 'Not set' && 'text-ink-3')}>{m.key}</span>
+                    <span className={cx('min-w-0 flex-1 truncate', m.key === 'Not set' && 'text-ink-3')}>{m.key === 'Not set' ? m.key : titleCaseWords(m.key)}</span>
                     <span className="shrink-0 text-xs text-ink-3 tabular-nums">{m.count}×</span>
-                    <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(m.sen)}</span>
+                    <AccountingRM sen={m.sen} />
                   </button>
                 ))}
               </Card>
@@ -458,8 +458,8 @@ export function SpendingPage() {
               <Card className="divide-y divide-line">
                 {topItems.map((t) => (
                   <div key={t.key} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                    <span className="min-w-0 truncate">{t.key}</span>
-                    <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{formatRM(t.sen)}</span>
+                    <span className="min-w-0 truncate">{titleCaseWords(t.key)}</span>
+                    <AccountingRM sen={t.sen} />
                   </div>
                 ))}
               </Card>
@@ -522,10 +522,10 @@ export function SpendingPage() {
               <div key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <Receipt size={16} className="shrink-0 text-ink-3" />
                 <span className="min-w-0 flex-1 truncate">
-                  {r.store || 'Receipt'} · <span className="tabular-nums">{r.itemCount}</span> {r.itemCount === 1 ? 'item' : 'items'}
+                  {titleCaseWords(r.store || 'Receipt')} · <span className="tabular-nums">{r.itemCount}</span> {r.itemCount === 1 ? 'item' : 'items'}
                 </span>
                 <span className="shrink-0 text-xs text-ink-3">{formatDate(r.date)}</span>
-                <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(rmToSen(r.total))}</span>
+                <AccountingRM sen={rmToSen(r.total)} />
               </div>
             ))}
           </Card>

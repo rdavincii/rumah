@@ -20,8 +20,8 @@ import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import { basisLabel, basisShort, energyLabel, formatEnergy, gramsTo, isLiquid, kcalTo, sizeUnit, toGrams, toKcal, useUnitPrefs } from '@/lib/units';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
 import type { DetailField } from '@/lib/completeness';
-import { Button, Sheet, cx, friendlyDate } from './ui';
-import { NativeDaySelect } from './DateTimeField';
+import { Button, Sheet, cx } from './ui';
+import { NumericDateInput } from './DateTimeField';
 import { useKnownStores } from './BuySheet';
 import { commitWithUndo, toast } from './toast';
 
@@ -1045,7 +1045,7 @@ function DateTile({
   value,
   onChange,
   max,
-  placeholder = 'Not set',
+  placeholder = 'DD/MM/YYYY',
   className,
 }: {
   label: string;
@@ -1055,12 +1055,9 @@ function DateTile({
   placeholder?: string;
   className?: string;
 }) {
-  // Short form so it fits half a row: "22 Dec 2026", or Today / Tomorrow.
-  const shown = value ? friendlyDate(value).replace(/^[A-Za-z]{3}, /, '') : placeholder;
   return (
     <Tile label={label} className={className}>
-      <span className={cx('min-w-0 flex-1 truncate text-base leading-5 tabular-nums', value ? 'text-ink' : 'text-ink-3')}>{shown}</span>
-      <NativeDaySelect value={value} onChange={onChange} max={max} placeholder={placeholder} aria-label={`${label}: ${shown}`} />
+      <NumericDateInput value={value} onChange={onChange} max={max} clearable placeholder={placeholder} aria-label={label} className="w-full text-base leading-5" />
       {value && (
         <button
           type="button"

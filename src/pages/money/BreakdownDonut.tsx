@@ -2,6 +2,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 import { ChevronRight } from 'lucide-react';
 import { Card } from '@/components/ui';
 import { formatRM } from '@/lib/food/money';
+import { AccountingRM, titleCaseWords } from './rows';
 
 export interface Part {
   key: string;
@@ -49,9 +50,9 @@ export function BreakdownDonut({ parts, total, caption, onPick }: { parts: Part[
           <li key={p.key}>
             <button type="button" onClick={() => onPick(p)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm active:bg-muted">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">{p.label}</span>
+              <span className="min-w-0 flex-1 truncate">{titleCaseWords(p.label)}</span>
               <span className="shrink-0 text-ink-3 tabular-nums">{total > 0 ? Math.round((p.sen / total) * 100) : 0}%</span>
-              <span className="min-w-20 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">{formatRM(p.sen)}</span>
+              <AccountingRM sen={p.sen} />
               <ChevronRight size={15} className="shrink-0 text-ink-3" aria-hidden="true" />
             </button>
           </li>

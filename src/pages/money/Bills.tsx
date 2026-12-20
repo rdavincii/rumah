@@ -9,7 +9,7 @@ import { dayKey } from '@/lib/food/time';
 import { BILL_FREQUENCIES, billDueLabel, billStatus, monthlyEquivalentSen, type Bill, type BillFrequency } from '@/lib/money';
 import { newId } from '@/lib/ops';
 import { inView, markBillPaidOps, sortBills, type View } from './model';
-import { CatIcon } from './rows';
+import { AccountingRM, CatIcon, titleCaseWords } from './rows';
 import { TZ, useBudgetCheck, withAlert } from './shared';
 
 const freqLabel = (f: BillFrequency) => BILL_FREQUENCIES.find((x) => x.value === f)?.label ?? 'Monthly';
@@ -57,13 +57,13 @@ export function BillsSection({ view, memberId, onEdit }: { view: View; memberId:
                   <button type="button" onClick={() => onEdit(b)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Edit ${b.name}`}>
                     <CatIcon catKey={b.category || 'Bills & Utilities'} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{b.name}</span>
+                      <span className="block truncate font-medium">{titleCaseWords(b.name)}</span>
                       <span className="mt-0.5 flex items-center gap-1.5">
                         <Badge tone={tone}>{billDueLabel(b, today)}</Badge>
                         <span className="truncate text-xs text-ink-3">{freqLabel(b.frequency)}</span>
                       </span>
                     </span>
-                    <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{formatRM(Number(b.amountSen) || 0)}</span>
+                    <AccountingRM sen={Number(b.amountSen) || 0} />
                   </button>
                   {b.active !== false && (
                     <Button size="sm" variant={st === 'later' ? 'soft' : 'primary'} onClick={() => markPaid(b)} aria-label={`Mark ${b.name} paid`}>

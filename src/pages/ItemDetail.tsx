@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BellOff, ChevronLeft, ListPlus, Plus, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
+import { BellOff, ChevronLeft, ListPlus, Pencil, Plus, RotateCcw, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -57,6 +57,11 @@ export function ItemDetailPage() {
   const [showAll, setShowAll] = useState(false);
   const [zoom, setZoom] = useState(false);
   const missingOf = useMissing();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setShowAll(false);
+  }, [id]);
 
   const events = useMemo(
     () => tables.events.filter((e) => e.itemId === id).sort((a, b) => b.at.localeCompare(a.at)),
@@ -117,9 +122,9 @@ export function ItemDetailPage() {
           type="button"
           aria-label="Edit item"
           onClick={() => openItemForm({ itemId: item.id })}
-          className="-mr-1 h-11 px-1 text-[17px] text-accent active:opacity-60"
+          className="-mr-1 flex h-11 w-11 items-center justify-end text-accent active:opacity-60"
         >
-          Edit
+          <Pencil size={20} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
 
@@ -401,10 +406,28 @@ export function ItemDetailPage() {
         </>
       )}
 
-      <SectionTitle>History</SectionTitle>
+      <div className="flex items-end justify-between">
+        <SectionTitle>History</SectionTitle>
+        {events.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!confirm(`Clear all ${events.length} history entr${events.length === 1 ? 'y' : 'ies'} for ${item.name}? Your stock will stay the same.`)) return;
+              commitWithUndo(
+                events.map((e) => ({ t: 'delete' as const, table: 'events' as const, id: e.id })),
+                `Cleared history for ${item.name}`,
+              );
+            }}
+            className="mb-1.5 inline-flex items-center gap-1 text-xs font-medium text-danger active:opacity-60"
+          >
+            <RotateCcw size={13} aria-hidden />
+            Reset
+          </button>
+        )}
+      </div>
       <Card className="divide-y divide-line">
         {events.length === 0 && <p className="px-4 py-4 text-sm text-ink-3">No activity yet.</p>}
-        {(showAll ? events : events.slice(0, 12)).map((e) => (
+        {(showAll ? events : events.slice(0, 5)).map((e) => (
           <div key={e.id} className="flex items-center gap-3 px-4 py-2.5">
             <Avatar member={members.get(e.memberId ?? '')} size={26} />
             <div className="min-w-0 flex-1">
@@ -420,21 +443,28 @@ export function ItemDetailPage() {
               </p>
             </div>
             <span className="text-xs text-ink-3 tabular-nums">{formatDate(e.at)}</span>
-            {e.type === 'used' && (
-              <IconButton label={mealEvents.has(e.id) ? `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry (also logged as a meal)` : `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry from ${formatDate(e.at)}`} onClick={() => removeUse(e)}>
-                <X size={15} />
-              </IconButton>
-            )}
-            {e.type === 'counted' && (
-              <IconButton label={`Remove use from ${formatDate(e.at)}`} onClick={() => commitWithUndo([{ t: 'delete', table: 'events', id: e.id }], 'Removed a use')}>
-                <X size={15} />
-              </IconButton>
-            )}
+            <IconButton
+              label={
+                e.type === 'used' && mealEvents.has(e.id)
+                  ? `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry (also logged as a meal)`
+                  : `Remove ${EVENT_LABEL[e.type].toLowerCase()} entry from ${formatDate(e.at)}`
+              }
+              onClick={() => {
+                if (e.type === 'used') return removeUse(e);
+                commitWithUndo([{ t: 'delete', table: 'events', id: e.id }], `Removed ${EVENT_LABEL[e.type].toLowerCase()} entry`);
+              }}
+            >
+              <X size={15} />
+            </IconButton>
           </div>
         ))}
-        {events.length > 12 && !showAll && (
-          <button type="button" className="w-full py-3 text-sm font-medium text-accent" onClick={() => setShowAll(true)}>
-            Show all <span className="tabular-nums">{events.length}</span>
+        {events.length > 5 && (
+          <button
+            type="button"
+            className="w-full py-3 text-sm font-medium text-accent active:opacity-60"
+            onClick={() => setShowAll((v) => !v)}
+          >
+            {showAll ? 'Show less' : <>Show all <span className="tabular-nums">{events.length}</span></>}
           </button>
         )}
       </Card>

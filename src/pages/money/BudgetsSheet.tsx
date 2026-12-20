@@ -3,7 +3,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { commit, useApp } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Field, Input, Segmented, Select, Sheet } from '@/components/ui';
-import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
+import { parseToSen, senToInput } from '@/lib/food/money';
+import { AccountingRM } from './rows';
 import { settlePriceText } from '@/lib/price';
 import { decimalInputProps } from '@/lib/decimal';
 import { type Budget, type BudgetPeriod } from '@/lib/food/types';
@@ -39,7 +40,7 @@ export function BudgetsSheet({ memberId, onClose }: { memberId: string; onClose:
             <li key={b.id}>
               <button type="button" onClick={() => setEdit(b)} className="flex w-full items-center gap-3 py-3 text-left text-sm">
                 <span className="min-w-0 flex-1 truncate font-medium">{budgetName(b)}</span>
-                <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums">{formatRM(b.limitSen)}</span>
+                <AccountingRM sen={b.limitSen} className="font-semibold" />
               </button>
             </li>
           ))}
