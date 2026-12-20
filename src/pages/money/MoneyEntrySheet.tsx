@@ -510,8 +510,10 @@ export function MoneyEntrySheet({
         });
         const n = plan.mealIds.length;
         commitWithUndo(plan.ops, withAlert(`Added ${formatRM(sen)} · ${n} meal${n === 1 ? '' : 's'} logged`, alert));
-        // Dish photos go straight onto their meals (mealIds follow the switched-on lines).
-        const withPhoto = eaten.map((r, i) => ({ r, id: plan.mealIds[i] })).filter((x): x is { r: ReceiptMealRow; id: string } => !!x.r.photo && !!x.id);
+        // Dish photos go straight onto their meals (mealIds follow the switched-on lines), unless
+        // "keep meal photos" is off: then the photo was only used to read the macros.
+        const keepPhotos = tables.foodProfiles.find((p) => p.id === memberId)?.keepMealPhotos !== false;
+        const withPhoto = keepPhotos ? eaten.map((r, i) => ({ r, id: plan.mealIds[i] })).filter((x): x is { r: ReceiptMealRow; id: string } => !!x.r.photo && !!x.id) : [];
         for (const { r, id } of withPhoto)
           void attachPhotoTo({ table: 'meals', field: 'photoUrl', id, name: r.name, file: r.photo!, maxSide: 800, quality: 0.7 }).catch((e: Error) =>
             toast(`Photo not saved: ${e.message}`),

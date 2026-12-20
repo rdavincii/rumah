@@ -11,6 +11,11 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.40',
+    date: '2026-12-20',
+    items: ['Meal photos added on a receipt follow your Keep meal photos setting. When it is off, the photo is only used to work out the macros.'],
+  },
+  {
     version: '1.39',
     date: '2026-12-20',
     items: [
