@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Loader2, Receipt as ReceiptIcon, RotateCcw } from 'lucide-react';
+import { Camera, Check, Loader2, Receipt as ReceiptIcon, RotateCcw } from 'lucide-react';
 import { appStore, commit, useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError } from '@/lib/api';
@@ -8,12 +8,12 @@ import { rm } from '@/lib/format';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
 import { newId, round } from '@/lib/ops';
 import { prepareImage } from '@/lib/photos';
-import { classifyReceiptLine, matchItem, planReceiptSave, type LineKind, type ParsedReceipt } from '@/lib/receipt';
+import { classifyReceiptLine, isFeeLine, matchItem, planReceiptSave, type LineKind, type ParsedReceipt } from '@/lib/receipt';
 import { EXPENSE_CATEGORIES, type SpendScope } from '@/lib/food/types';
 import { isEatenFood } from '@/lib/food/fromReceipt';
 import { TZ, toRef } from '@/pages/food/useFood';
 import { Toggle } from '@/pages/food/ReviewSheet';
-import { Button, DateInput, Field, Input, NumberInput, Segmented, Select, Sheet } from './ui';
+import { Badge, Button, DateInput, Field, Input, NumberInput, Segmented, Select, Sheet, cx } from './ui';
 import { StoreInput } from './BuySheet';
 import { PaymentMethodInput } from './PaymentInput';
 import { toast } from './toast';
@@ -34,6 +34,15 @@ interface Line {
   /** Not-stock food: also log a meal. */
   ate: boolean;
   food: boolean;
+  /** Matched an inventory item when the receipt was read. */
+  matched: boolean;
+  /** Category from the receipt reader (used for a new item). */
+  category?: string;
+}
+
+/** Not one of your inventory items: offered as a new item (\"Add to inventory\"). */
+function isNewLine(l: Line): boolean {
+  return l.kind === 'notStock' ? !l.matched : l.target === '__new' || l.target === '__skip';
 }
 
 export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?: ParsedReceipt }) {
@@ -115,12 +124,14 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
         const m = matchItem(l.name, activeItems);
         const qty = l.qty > 0 ? l.qty : 1;
         const c = classifyReceiptLine(l.name, l.category);
+        // Fees, tax and bags stay a groceries spend; other new groceries are added to inventory.
+        const fee = !m && isFeeLine(l.name);
         return {
           key: newId(),
           name: l.name,
           qty,
           unitPrice: l.unitPrice > 0 ? l.unitPrice : round(l.total / qty, 2),
-          target: m ? m.item.id : '__new',
+          target: m ? m.item.id : fee ? '__skip' : '__new',
           // A line that matches something you keep in stock stays stock.
           kind: m ? 'stock' : c.kind,
           scope: 'personal',
@@ -128,6 +139,8 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
           // Food you'd eat yourself (not groceries) is logged as a meal unless switched off.
           ate: !m && c.kind === 'notStock' && isEatenFood(l.name, l.category),
           food: c.food,
+          matched: !!m,
+          category: l.category,
         };
       }),
     );
@@ -258,13 +271,16 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
           <div className="space-y-2.5">
             {lines.map((l) => (
               <div key={l.key} className="rounded-2xl bg-muted p-3">
-                <Input
-                  value={l.name}
-                  onChange={(e) => update(l.key, { name: e.target.value })}
-                  aria-label="Item name"
-                  autoComplete="off"
-                  className="mb-2 h-9 text-sm"
-                />
+                <div className="mb-2 flex items-center gap-2">
+                  <Input
+                    value={l.name}
+                    onChange={(e) => update(l.key, { name: e.target.value })}
+                    aria-label="Item name"
+                    autoComplete="off"
+                    className="h-9 min-w-0 flex-1 text-sm"
+                  />
+                  {isNewLine(l) && <Badge>New</Badge>}
+                </div>
                 <div className="mb-2 grid grid-cols-[1fr_1fr_auto] items-center gap-2">
                   <NumberInput value={l.qty} onChange={(n) => update(l.key, { qty: n ?? 0 })} aria-label={`Quantity of ${l.name}`} className="h-9 text-sm" />
                   <NumberInput value={l.unitPrice} onChange={(n) => update(l.key, { unitPrice: n ?? 0 })} money aria-label={`Unit price of ${l.name} (RM)`} className="h-9 text-sm" />
@@ -281,6 +297,13 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
                     ]}
                   />
                 </div>
+                {isNewLine(l) && (
+                  <AddToInventory
+                    name={l.name}
+                    on={l.kind === 'stock' && l.target === '__new'}
+                    onToggle={(on) => update(l.key, on ? { kind: 'stock', target: '__new' } : { target: '__skip' })}
+                  />
+                )}
                 {l.kind === 'stock' ? (
                   <Select aria-label={`Match for ${l.name}`} value={l.target} onChange={(e) => update(l.key, { target: e.target.value })} className="h-9 text-sm">
                     <option value="__new">+ Add as new item</option>
@@ -333,5 +356,31 @@ export function ReceiptSheet({ onClose, parsed }: { onClose: () => void; parsed?
         </>
       )}
     </Sheet>
+  );
+}
+
+/** Round iOS-style check: "Add to inventory" for a line that isn't one of your items yet. */
+function AddToInventory({ name, on, onToggle }: { name: string; on: boolean; onToggle: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      aria-label={`Add ${name} to inventory`}
+      onClick={() => onToggle(!on)}
+      className="-mx-1 mb-1 flex min-h-11 w-[calc(100%+0.5rem)] items-center gap-2.5 px-1 text-left text-[15px] active:opacity-60"
+    >
+      <span
+        aria-hidden="true"
+        className={cx(
+          'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px]',
+          on ? 'border-accent bg-accent text-white' : 'border-ink-3',
+        )}
+      >
+        {on && <Check size={14} strokeWidth={3} />}
+      </span>
+      <span className="min-w-0 flex-1">Add to inventory</span>
+      {on && <span className="shrink-0 text-[13px] text-ink-3">Fill in details later</span>}
+    </button>
   );
 }

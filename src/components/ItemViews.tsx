@@ -5,7 +5,7 @@ import { categoryInfo } from '@/lib/categories';
 import { fmtQty, stockLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import type { Item, Purchase } from '@/lib/types';
-import { ItemThumb, RowQuickButtons, StatusBadge, TileActions, usesShort } from './ItemCard';
+import { ItemThumb, NeedsDetailsBadge, RowQuickButtons, StatusBadge, TileActions, usesShort } from './ItemCard';
 import { Card, cx } from './ui';
 import { SortableGrid } from './SortableGrid';
 import { itemFacts, lastPurchaseByItem } from './viewMode';
@@ -98,8 +98,9 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
         <div className="px-2.5 pt-2">
           <p className="line-clamp-2 min-h-[2.5em] text-[15px] font-medium leading-[1.25] break-words">{item.name}</p>
           <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{tileSubtitle(item, f)}</p>
-          <div className="mt-1.5 min-h-[20px]">
+          <div className="mt-1.5 flex min-h-[20px] flex-wrap gap-1">
             <StatusBadge f={f} />
+            <NeedsDetailsBadge item={item} />
           </div>
         </div>
       </div>
@@ -207,6 +208,7 @@ function ItemDetailsRow({ item, f, last, location, owner }: ItemWithForecast & {
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <p className="min-w-0 text-[15px] font-medium break-words">{item.name}</p>
           <StatusBadge f={f} />
+          <NeedsDetailsBadge item={item} />
         </div>
         {item.brand && <p className="text-xs text-ink-3 break-words">{item.brand}</p>}
         <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs tabular-nums">

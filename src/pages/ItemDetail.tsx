@@ -4,7 +4,8 @@ import { BellOff, ChevronLeft, ListPlus, Plus, SkipForward, Trash, Undo2, Utensi
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { ItemThumb, QuickActions, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping } from '@/components/ItemCard';
+import { ItemThumb, QuickActions, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping, useMissing } from '@/components/ItemCard';
+import { missingLabel, needsDetails } from '@/lib/completeness';
 import { Avatar, Badge, Button, Card, Empty, IconButton, NumberInput, ProgressBar, SectionTitle } from '@/components/ui';
 import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
@@ -54,6 +55,7 @@ export function ItemDetailPage() {
   const entry = forecasts.find((x) => x.item.id === id);
   const [showAll, setShowAll] = useState(false);
   const [zoom, setZoom] = useState(false);
+  const missingOf = useMissing();
 
   const events = useMemo(
     () => tables.events.filter((e) => e.itemId === id).sort((a, b) => b.at.localeCompare(a.at)),
@@ -84,6 +86,7 @@ export function ItemDetailPage() {
     );
   }
   const { item, f } = entry;
+  const missing = missingOf(item);
   const cat = categoryInfo(item.category);
   const totalSpent = purchases.reduce((s, p) => s + (p.total || 0), 0);
   const avgPrice = purchases.length ? purchases.reduce((s, p) => s + p.unitPrice, 0) / purchases.length : null;
@@ -159,6 +162,18 @@ export function ItemDetailPage() {
             className="aspect-square h-auto w-full max-w-md rounded-2xl bg-muted object-cover"
           />
         </div>
+      )}
+
+      {needsDetails(item, missing) && (
+        <Card className="mt-5 flex items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-medium">Needs details</p>
+            <p className="text-[13px] text-ink-3">{missingLabel(missing) || 'Added from a receipt. Check the details are right.'}</p>
+          </div>
+          <Button size="sm" variant="tinted" className="shrink-0" onClick={() => openItemForm({ itemId: item.id, focus: missing[0] })}>
+            Complete details
+          </Button>
+        </Card>
       )}
 
       <Card className="mt-5 p-4">

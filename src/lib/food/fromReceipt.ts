@@ -225,3 +225,31 @@ export function namesNote(names: string[]): string {
   const n = names.map((x) => x.trim()).filter(Boolean);
   return n.length <= 2 ? n.join(', ') : `${n.slice(0, 2).join(', ')} +${n.length - 2} more`;
 }
+
+// ---- A photo of the dish ----
+
+/** Minimal shape of a meal photo scan (same as ai.ts PhotoScan, kept structural so this stays pure). */
+export interface DishScan {
+  kind: 'meal' | 'receipt' | 'none';
+  items: { kcal: number | null; proteinG: number | null; carbsG: number | null; fatG: number | null }[];
+}
+
+/** Whole-photo totals from a meal photo scan, or null when it isn't a meal / has no calories. */
+export function macrosFromScan(scan: DishScan): Macros | null {
+  if (scan.kind !== 'meal' || !scan.items.length) return null;
+  const sum = (k: keyof Macros) => {
+    const v = scan.items.map((i) => i[k]).filter((x): x is number => x != null && Number.isFinite(x));
+    return v.length ? v.reduce((s, x) => s + x, 0) : null;
+  };
+  const kcal = sum('kcal');
+  if (kcal == null || kcal <= 0) return null;
+  const r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
+  return { kcal: Math.round(kcal), proteinG: r1(sum('proteinG')), carbsG: r1(sum('carbsG')), fatG: r1(sum('fatG')) };
+}
+
+/** The photo's numbers, except the ones the person typed themselves (those stay). */
+export function mergeTyped(current: Macros, fromPhoto: Macros, typed: readonly (keyof Macros)[] = []): Macros {
+  const out = { ...fromPhoto };
+  for (const k of typed) out[k] = current[k];
+  return out;
+}

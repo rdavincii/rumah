@@ -696,8 +696,10 @@ export function normalizePick(mode: PickerMode, raw: string, opts: { min?: strin
 }
 
 /**
- * Date / time field. A tap opens the iPhone-style wheel picker in a bottom sheet (`DateTimeField`).
+ * Date / time field with iPhone's own pickers (`DateTimeField`): the date is a native `<select>`
+ * (the system date wheel), the time a native `<input type="time">` (the system time wheel).
  * `variant="field"` is a full-width form field, `variant="pill"` a compact pill for a settings-style row.
+ * `dateWheel="parts"` gives Day / Month / Year wheels (birth dates); 'auto' picks them for ranges over ~6 years.
  * Values: date YYYY-MM-DD, time HH:mm, datetime YYYY-MM-DDTHH:mm (min / max in the same format).
  */
 export function DateTimeInput({
@@ -710,6 +712,7 @@ export function DateTimeInput({
   clearable = false,
   disabled,
   variant = 'field',
+  dateWheel,
   className,
   'aria-label': ariaLabel,
 }: {
@@ -723,6 +726,7 @@ export function DateTimeInput({
   clearable?: boolean;
   disabled?: boolean;
   variant?: 'field' | 'pill';
+  dateWheel?: 'auto' | 'days' | 'parts';
   className?: string;
   'aria-label'?: string;
 }) {
@@ -737,13 +741,14 @@ export function DateTimeInput({
       clearable={clearable}
       disabled={disabled}
       variant={variant}
+      dateWheel={dateWheel}
       className={className}
       aria-label={ariaLabel}
     />
   );
 }
 
-/** Date field with the phone's own date picker. Value is YYYY-MM-DD or ''. */
+/** Date field with the phone's own date wheel. Value is YYYY-MM-DD or ''. */
 export function DateInput({
   value,
   onChange,
@@ -751,6 +756,7 @@ export function DateInput({
   min,
   placeholder = 'Choose date',
   clearable = true,
+  dateWheel,
   className,
   'aria-label': ariaLabel,
 }: {
@@ -761,10 +767,11 @@ export function DateInput({
   placeholder?: string;
   /** false = a date is required (no × and no "Clear date"). */
   clearable?: boolean;
+  dateWheel?: 'auto' | 'days' | 'parts';
   className?: string;
   'aria-label'?: string;
 }) {
-  return <DateTimeInput mode="date" value={value} onChange={onChange} min={min} max={max} placeholder={placeholder} clearable={clearable} className={className} aria-label={ariaLabel} />;
+  return <DateTimeInput mode="date" value={value} onChange={onChange} min={min} max={max} placeholder={placeholder} clearable={clearable} dateWheel={dateWheel} className={className} aria-label={ariaLabel} />;
 }
 
 /** Time field with the phone's own time picker. Value is HH:mm or ''. */

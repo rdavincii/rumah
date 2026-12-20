@@ -109,6 +109,8 @@ export interface Item {
   countUses?: boolean;
   /** Manual uses per pack, used until a counted pack has been finished. */
   usesPerPack?: number;
+  /** Added quickly (e.g. from a receipt): listed under "Needs details" until the item form is saved. */
+  needsDetails?: boolean;
 }
 
 export type UsageMode = 'count' | 'duration';
@@ -316,7 +318,7 @@ export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
 };
 
 export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
-  items: ['archived', 'countUses'],
+  items: ['archived', 'countUses', 'needsDetails'],
   shopping: ['checked'],
   chores: ['rotate', 'archived'],
   foods: ['drink', 'mine'],

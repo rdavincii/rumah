@@ -19,9 +19,9 @@ import { selectOnFocusProps } from '@/lib/decimal';
 import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
 import { basisLabel, basisShort, energyLabel, formatEnergy, gramsTo, isLiquid, kcalTo, sizeUnit, toGrams, toKcal, useUnitPrefs } from '@/lib/units';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
+import type { DetailField } from '@/lib/completeness';
 import { Button, Sheet, cx, friendlyDate } from './ui';
-import { DateTimeWheelSheet } from './DateTimeWheelSheet';
-import { clampValue } from './wheelDates';
+import { NativeDaySelect } from './DateTimeField';
 import { useKnownStores } from './BuySheet';
 import { commitWithUndo, toast } from './toast';
 
@@ -42,7 +42,10 @@ type SuggestState =
 /** A card of cells split by hairlines (the gap shows the line colour), so the form has few edges. */
 const cells = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-line';
 
-export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; draft?: ItemDraft; onClose: () => void }) {
+/** Which form section holds each detail (category, location and photo are always visible). */
+const FOCUS_SECTION: Partial<Record<DetailField, SectionId>> = { usage: 'tracking', nutrition: 'nutrition', price: 'buying' };
+
+export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: string; draft?: ItemDraft; focus?: DetailField; onClose: () => void }) {
   const { tables } = useApp();
   const me = useMe();
   const navigate = useNavigate();
@@ -97,9 +100,21 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
     suggestRun.current = -1;
     suggestAbort.current?.abort();
   }, []);
-  // Secondary sections start closed so the form fits on one screen.
-  const [open, setOpen] = useState<Partial<Record<SectionId, boolean>>>({});
+  // Secondary sections start closed so the form fits on one screen ("Complete details" opens the one it needs).
+  const [open, setOpen] = useState<Partial<Record<SectionId, boolean>>>(() => {
+    const s = focus ? FOCUS_SECTION[focus] : undefined;
+    return s ? { [s]: true } : {};
+  });
   const toggle = (id: SectionId) => setOpen((o) => ({ ...o, [id]: !o[id] }));
+  // "Complete details": bring the first missing field into view once the sheet has slid up.
+  useEffect(() => {
+    if (!focus) return;
+    const t = setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-detail="${focus}"]`);
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 380);
+    return () => clearTimeout(t);
+  }, [focus]);
   // Skincare-style tracking
   const [usageMode, setUsageMode] = useState<UsageMode>(isDurationItem(base as Item) ? 'duration' : 'count');
   const [modeTouched, setModeTouched] = useState(!!base.usageMode);
@@ -309,6 +324,8 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       servingG: tenth(servingG),
       countUses: countUses ? true : '',
       usesPerPack: countUses && usesPerPack && usesPerPack > 0 ? Math.round(usesPerPack) : '',
+      // Saving the form once counts as reviewing an item added from a receipt.
+      needsDetails: '',
     };
     const ops: Op[] = [];
     const ctx = { memberId: me?.id };
@@ -453,7 +470,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
               e.target.value = '';
             }}
           />
-          <div className="relative shrink-0">
+          <div className="relative shrink-0" data-detail="photo">
             <button
               type="button"
               onClick={() => photoRef.current?.click()}
@@ -499,12 +516,14 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
       <div className={cells}>
         <TextTile label="Brand" value={brand} onChange={setBrand} placeholder="Optional" name="item-brand" />
         <SelectTile
+          detail="category"
           label="Category"
           value={category}
           onChange={(v) => pickCategory(v as Category)}
           options={categories.map((c) => ({ value: c.id, label: c.label }))}
         />
         <SelectTile
+          detail="location"
           label="Location"
           value={locationId}
           onChange={(v) => (v === '__new' ? addLocation() : setLocationId(v))}
@@ -530,7 +549,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           <Hint>{portions ? `“Used” takes 1 ${pName(1)} at a time` : 'Like 14 slices in a loaf. Leave empty to count whole ones'}</Hint>
         </Section>
 
-        <Section title="Tracking" summary={summaries.tracking} open={!!open.tracking} onToggle={() => toggle('tracking')}>
+        <Section detail="usage" title="Tracking" summary={summaries.tracking} open={!!open.tracking} onToggle={() => toggle('tracking')}>
           {showPersonal && (
             <div className="col-span-2 bg-muted px-4 py-2">
               <Seg
@@ -610,7 +629,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
         </Section>
 
         {food && (
-          <Section title="Nutrition" summary={summaries.nutrition} open={!!open.nutrition} onToggle={() => toggle('nutrition')}>
+          <Section detail="nutrition" title="Nutrition" summary={summaries.nutrition} open={!!open.nutrition} onToggle={() => toggle('nutrition')}>
             <SuggestRow
               state={suggest}
               per={basisLabel(basis, unitWord, liquid)}
@@ -690,7 +709,7 @@ export function ItemFormSheet({ itemId, draft, onClose }: { itemId?: string; dra
           </Section>
         )}
 
-        <Section title="Buying" summary={summaries.buying} open={!!open.buying} onToggle={() => toggle('buying')}>
+        <Section detail="price" title="Buying" summary={summaries.buying} open={!!open.buying} onToggle={() => toggle('buying')}>
           <NumTile label="Usual price" value={price} onChange={setPrice} prefix="RM" decimals={2} placeholder="0.00" />
           <NumTile label="Warn me" value={buffer} onChange={setBuffer} integer suffix="days early" placeholder="Auto" />
           <ComboTile label="Usual store" value={store} onChange={setStore} options={stores} placeholder="Any store" emptyLabel="Any store" className="col-span-2" />
@@ -731,9 +750,9 @@ function numOrUndef(v: unknown): number | undefined {
 
 const valueCls = 'w-full min-w-0 bg-transparent text-base leading-5 text-ink caret-accent outline-none placeholder:text-ink-3';
 
-function Tile({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+function Tile({ label, children, className, detail }: { label: string; children: ReactNode; className?: string; detail?: DetailField }) {
   return (
-    <label className={cx('relative flex h-[52px] min-w-0 flex-col justify-center bg-muted px-4', className)}>
+    <label data-detail={detail} className={cx('relative flex h-[52px] min-w-0 flex-col justify-center bg-muted px-4', className)}>
       <span className="truncate text-xs leading-4 text-ink-3">{label}</span>
       <span className="flex min-w-0 items-center gap-1">{children}</span>
     </label>
@@ -900,16 +919,18 @@ function SelectTile({
   onChange,
   options,
   className,
+  detail,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
   className?: string;
+  detail?: DetailField;
 }) {
   const shown = options.find((o) => o.value === value)?.label ?? value;
   return (
-    <Tile label={label} className={className}>
+    <Tile label={label} className={className} detail={detail}>
       <span className="min-w-0 flex-1 truncate text-base leading-5 text-ink">{shown}</span>
       <ChevronDown size={16} strokeWidth={2} className="shrink-0 text-ink-3" aria-hidden="true" />
       <select
@@ -987,7 +1008,7 @@ function ComboTile({
   );
 }
 
-/** Date tile that opens the iPhone-style wheel picker (same sheet as DateTimeField) when tapped. */
+/** Date tile with a transparent native select over it, so a tap opens iPhone's own date wheel. */
 function DateTile({
   label,
   value,
@@ -1005,35 +1026,10 @@ function DateTile({
 }) {
   // Short form so it fits half a row: "22 Dec 2026", or Today / Tomorrow.
   const shown = value ? friendlyDate(value).replace(/^[A-Za-z]{3}, /, '') : placeholder;
-  const [picking, setPicking] = useState(false);
   return (
     <Tile label={label} className={className}>
       <span className={cx('min-w-0 flex-1 truncate text-base leading-5 tabular-nums', value ? 'text-ink' : 'text-ink-3')}>{shown}</span>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={picking}
-        aria-label={`${label}: ${shown}`}
-        onClick={(e) => {
-          e.preventDefault();
-          setPicking(true);
-        }}
-        className="absolute inset-0 h-full w-full cursor-pointer rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-      />
-      {picking && (
-        <DateTimeWheelSheet
-          mode="date"
-          value={value}
-          max={max}
-          title={label}
-          onCancel={() => setPicking(false)}
-          onDone={(v) => {
-            const next = clampValue(v, undefined, max);
-            setPicking(false);
-            if (next !== value) onChange(next);
-          }}
-        />
-      )}
+      <NativeDaySelect value={value} onChange={onChange} max={max} placeholder={placeholder} aria-label={`${label}: ${shown}`} />
       {value && (
         <button
           type="button"
@@ -1052,9 +1048,9 @@ function DateTile({
 }
 
 /** A closed row on the card (title, what's set, chevron); opens in place. */
-function Section({ title, summary, open, onToggle, children }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Section({ title, summary, open, onToggle, children, detail }: { title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode; detail?: DetailField }) {
   return (
-    <div>
+    <div data-detail={detail}>
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex h-11 w-full items-center gap-3 px-4 text-left">
         <span className="shrink-0 text-base text-ink">{title}</span>
         <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-3">{summary}</span>

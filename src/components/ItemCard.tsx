@@ -1,4 +1,5 @@
 import { CheckCheck, ListPlus, Minus, PackageOpen, Plus, ShoppingCart, SkipForward, Undo2 } from 'lucide-react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { appStore, useApp, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
@@ -8,7 +9,8 @@ import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import { daysLeftLabel, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { skipTripOps, unskipOps } from '@/lib/shoppingTrip';
-import type { Item, Member } from '@/lib/types';
+import { itemsWithUsage, missingDetails, needsDetails, type DetailField } from '@/lib/completeness';
+import type { Item, ItemEvent, Member } from '@/lib/types';
 import { countUseOps, packUses } from '@/lib/uses';
 import { Avatar, Badge, Button, Card, ProgressBar, cx } from './ui';
 import { SwipeActions } from './SwipeActions';
@@ -53,6 +55,27 @@ export function StatusBadge({ f }: { f: Forecast }) {
   if (f.status === 'low') return <Badge tone="warn">Low</Badge>;
   if (f.status === 'soon') return <Badge tone="accent">Buy soon</Badge>;
   return null;
+}
+
+// One "has usage history" set per events array, shared by every row on screen.
+const usageCache = new WeakMap<readonly ItemEvent[], Set<string>>();
+
+/** What each item is missing (see lib/completeness), with usage history from the events. */
+export function useMissing(): (item: Item) => DetailField[] {
+  const events = useApp().tables.events;
+  let known = usageCache.get(events);
+  if (!known) {
+    known = itemsWithUsage(events);
+    usageCache.set(events, known);
+  }
+  const k = known;
+  return useMemo(() => (item: Item) => missingDetails(item, { hasHistory: k.has(item.id) }), [k]);
+}
+
+/** Quiet grey "Needs details" pill for items added quickly or missing key details. */
+export function NeedsDetailsBadge({ item }: { item: Item }) {
+  const missing = useMissing();
+  return needsDetails(item, missing(item)) ? <Badge>Needs details</Badge> : null;
 }
 
 function barTone(f: Forecast): 'accent' | 'warn' | 'danger' {
@@ -229,6 +252,7 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
           <div className="flex min-w-0 items-center gap-2">
             <p className="min-w-0 truncate text-[15px] font-medium">{item.name}</p>
             <StatusBadge f={f} />
+            <NeedsDetailsBadge item={item} />
           </div>
           <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-ink-3 tabular-nums">
             {owner && <Avatar member={owner} size={14} />}

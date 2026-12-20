@@ -94,6 +94,14 @@ const NON_GROCERY: [ExpenseCategory, RegExp][] = [
 
 export type LineKind = 'stock' | 'notStock';
 
+/** Tax, rounding, bags, delivery and service charges: never something to keep in stock. */
+const FEE_LINE =
+  /\b(sst|gst|tax|cukai|rounding|round(ing)? adj|pembundaran|service (charge|tax)|caj|charges?|fee|plastic bag|beg plastik|bag charge|delivery|penghantaran|deposit|tip)\b/i;
+
+export function isFeeLine(name: string): boolean {
+  return FEE_LINE.test(name);
+}
+
 export interface LineClass {
   kind: LineKind;
   /** Money category used when the line becomes a spend. */
@@ -133,6 +141,18 @@ export interface ReviewLine {
   scope?: SpendScope;
   expenseCategory?: string;
   ate?: boolean;
+  /** Category from the receipt reader, used for new stock items when it is a stock category. */
+  category?: string;
+}
+
+/** A unit for a new item from its receipt name: "Beras 5kg" -> pack, "Susu 1L" -> bottle. */
+export function guessUnit(name: string): string {
+  const n = name.toLowerCase();
+  if (/\b(tin|can|sardin)\b/.test(n)) return 'can';
+  if (/\b(eggs?|telur)\b/.test(n)) return 'pcs';
+  if (/\d\s?(ml|l|ltr)\b/.test(n) || /\b(bottle|botol|shampoo|sauce|sos|kicap|oil|minyak|juice)\b/.test(n)) return 'bottle';
+  if (/\d\s?(kg|g|gm)\b/.test(n) || /\b(pack|pek|bag|beras|rice|sugar|gula|flour|tepung)\b/.test(n) || /\bx\s?\d+\b|\b\d+\s?x\b/.test(n)) return 'pack';
+  return 'pcs';
 }
 
 export interface ReceiptSaveInput {
@@ -268,15 +288,18 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
     }
     let item: Item | undefined = items.find((i) => i.id === l.target);
     if (!item) {
+      const readerCat = (l.category ?? '').trim().toLowerCase();
       item = {
         id: newId(),
         name: l.name,
-        category: guessCategory(l.name),
-        unit: 'pcs',
+        category: STOCK_CATS.has(readerCat) ? (readerCat as Category) : guessCategory(l.name),
+        unit: guessUnit(l.name),
         qty: 0,
         lowThreshold: 0,
         useStep: 1,
         defaultStore: store || undefined,
+        // Added from a receipt: show under "Needs details" until the form is saved once.
+        needsDetails: true,
         createdAt: new Date(now).toISOString(),
       };
       ops.push({ t: 'upsert', table: 'items', row: strip(item) });

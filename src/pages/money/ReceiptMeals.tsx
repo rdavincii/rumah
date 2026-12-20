@@ -6,6 +6,7 @@ import { NumberInput, Switch, cx } from '@/components/ui';
 import type { Energy } from '@/lib/food/energy';
 import type { Macros, ReceiptMealLine } from '@/lib/food/fromReceipt';
 import { formatRM } from '@/lib/food/money';
+import { PhotoButton } from '@/pages/food/PhotoSourceSheet';
 import { countUp } from './entryHelpers';
 
 export type MealLookup = 'looking' | 'suggested' | 'editing' | 'none';
@@ -13,6 +14,13 @@ export interface ReceiptMealRow extends ReceiptMealLine {
   lookup: MealLookup;
   /** Where the suggestion came from, e.g. "1 plate · AI estimate". */
   basis?: string;
+  /** A photo of the dish: its nutrition is read from it and it is attached to the meal on save. */
+  photo?: File;
+  photoUrl?: string;
+  /** Reading the dish photo, or a short note when that failed. */
+  photoState?: 'reading' | 'failed';
+  /** Numbers the person typed (kept when a photo estimate arrives). */
+  typed?: (keyof Macros)[];
 }
 
 type MacroKey = keyof Macros;
@@ -59,17 +67,21 @@ export function ReceiptMeals({
   rows,
   en,
   onChange,
+  onPhoto,
 }: {
   rows: ReceiptMealRow[];
   en: Energy;
   onChange: (key: string, patch: Partial<ReceiptMealRow>) => void;
+  /** A photo of the dish was taken / chosen (null = removed). */
+  onPhoto: (key: string, file: File | null) => void;
 }) {
   const label = (k: MacroKey) => (k === 'kcal' ? en.unit : k === 'proteinG' ? 'Protein g' : k === 'carbsG' ? 'Carbs g' : 'Fat g');
   return (
     <div className="space-y-2">
       {rows.map((r) => (
         <div key={r.key} className="min-w-0 overflow-hidden rounded-2xl bg-muted">
-          <div className="flex min-h-[52px] items-center gap-3 px-4 py-2">
+          <div className="flex min-h-[52px] items-center gap-3 py-2 pr-4 pl-3">
+            <PhotoButton src={r.photoUrl ?? null} name={r.name} onPick={(f) => onPhoto(r.key, f)} onRemove={() => onPhoto(r.key, null)} className="bg-surface" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[17px] text-ink">{r.name}</p>
               <p className="truncate text-[13px] tabular-nums text-ink-3">
@@ -81,6 +93,16 @@ export function ReceiptMeals({
           </div>
           {r.on && (
             <section aria-label={`Nutrition for ${r.name}`} className="px-4 pb-4">
+              {r.photoState === 'reading' ? (
+                <p role="status" className="mb-1 flex min-h-8 items-center gap-2 text-[13px] text-ink-3">
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                  Reading the photo…
+                </p>
+              ) : r.photoState === 'failed' ? (
+                <p role="status" className="mb-1 flex min-h-8 items-center text-[13px] text-ink-3">
+                  Couldn’t read the photo. Kept the earlier estimate.
+                </p>
+              ) : null}
               {r.lookup === 'looking' ? (
                 <p role="status" className="flex min-h-11 items-center gap-2 text-[15px] text-ink-3">
                   <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -125,6 +147,7 @@ export function ReceiptMeals({
                               onChange(r.key, {
                                 lookup: 'editing',
                                 nutritionSource: 'manual',
+                                typed: r.typed?.includes(k) ? r.typed : [...(r.typed ?? []), k],
                                 [k]: n == null || n < 0 ? null : k === 'kcal' ? en.toKcal(n) : n,
                               })
                             }

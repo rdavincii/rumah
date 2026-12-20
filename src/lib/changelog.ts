@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.39',
+    date: '2026-12-20',
+    items: [
+      'Add a photo of each meal on a scanned receipt, and its macros are worked out from the photo.',
+      'New groceries on a receipt are marked New and can be added to your inventory in one go.',
+      'Items missing details show Needs details, with an Incomplete filter and a button to fill in what is missing.',
+      'Dates now use the iPhone\'s own wheel.',
+    ],
+  },
+  {
     version: '1.38',
     date: '2026-12-20',
     items: [

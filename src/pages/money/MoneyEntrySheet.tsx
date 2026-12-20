@@ -65,7 +65,9 @@ import { TZ, useBudgetCheck, withAlert } from './shared';
 import { ReceiptMeals, type ReceiptMealRow } from './ReceiptMeals';
 import { estimateFood } from '@/lib/food/ai';
 import { useEnergy } from '@/lib/food/energy';
-import { namesNote, planReceiptMeals, receiptMealLines } from '@/lib/food/fromReceipt';
+import { mergeTyped, namesNote, planReceiptMeals, receiptMealLines } from '@/lib/food/fromReceipt';
+import { attachPhotoTo } from '@/lib/photos';
+import { scanDishPhoto } from './dishPhoto';
 import type { ParsedReceipt } from '@/lib/receipt';
 import { toRef } from '@/pages/food/useFood';
 
@@ -184,6 +186,58 @@ export function MoneyEntrySheet({
   const receiptNames = useRef<string[]>([]);
   const autoNote = useRef('');
   const updateMeal = (key: string, patch: Partial<ReceiptMealRow>) => setMealRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  // Dish photos on the meal cards: preview URLs to free, and the latest read per card.
+  const dishUrls = useRef<Set<string>>(new Set());
+  const dishSeq = useRef<Record<string, number>>({});
+  useEffect(
+    () => () => {
+      dishUrls.current.forEach((u) => URL.revokeObjectURL(u));
+      dishUrls.current.clear();
+    },
+    [],
+  );
+
+  /** A photo of one dish: show it, read its nutrition (same AI as a Food meal photo) and keep typed numbers. */
+  async function onDishPhoto(key: string, file: File | null) {
+    const row = mealRows.find((r) => r.key === key);
+    if (!row) return;
+    const seq = (dishSeq.current[key] = (dishSeq.current[key] ?? 0) + 1);
+    if (row.photoUrl) {
+      URL.revokeObjectURL(row.photoUrl);
+      dishUrls.current.delete(row.photoUrl);
+    }
+    if (!file) return updateMeal(key, { photo: undefined, photoUrl: undefined, photoState: undefined });
+    const url = URL.createObjectURL(file);
+    dishUrls.current.add(url);
+    const cfg = config.mode === 'sheets' && config.url ? { url: config.url, passcode: config.passcode } : null;
+    updateMeal(key, { photo: file, photoUrl: url, photoState: cfg ? 'reading' : 'failed' });
+    if (!cfg) return;
+    const stale = () => dishSeq.current[key] !== seq;
+    try {
+      const img = await prepareImage(file, 1024, 0.7);
+      const m = await scanDishPhoto(cfg, img.data, img.mime, row.name, row.qty > 0 ? row.qty : 1);
+      if (stale()) return;
+      if (!m) return updateMeal(key, { photoState: 'failed' });
+      setMealRows((rs) =>
+        rs.map((r) => {
+          if (r.key !== key) return r;
+          const typed = r.lookup === 'editing' ? (r.typed ?? []) : [];
+          return {
+            ...r,
+            ...mergeTyped(r, m, typed),
+            photoState: undefined,
+            lookup: typed.length ? 'editing' : 'suggested',
+            nutritionSource: typed.length ? 'manual' : 'ai',
+            confidence: 'medium',
+            servingLabel: r.qty > 1 ? `${r.qty} servings, from photo` : '1 serving, from photo',
+            basis: 'From your photo · AI estimate',
+          };
+        }),
+      );
+    } catch {
+      if (!stale()) updateMeal(key, { photoState: 'failed' });
+    }
+  }
   useEffect(
     () => () => {
       scanToken.current++;
@@ -456,7 +510,15 @@ export function MoneyEntrySheet({
         });
         const n = plan.mealIds.length;
         commitWithUndo(plan.ops, withAlert(`Added ${formatRM(sen)} · ${n} meal${n === 1 ? '' : 's'} logged`, alert));
-        onMealsSaved?.(plan.mealIds, eaten[0]!.name);
+        // Dish photos go straight onto their meals (mealIds follow the switched-on lines).
+        const withPhoto = eaten.map((r, i) => ({ r, id: plan.mealIds[i] })).filter((x): x is { r: ReceiptMealRow; id: string } => !!x.r.photo && !!x.id);
+        for (const { r, id } of withPhoto)
+          void attachPhotoTo({ table: 'meals', field: 'photoUrl', id, name: r.name, file: r.photo!, maxSide: 800, quality: 0.7 }).catch((e: Error) =>
+            toast(`Photo not saved: ${e.message}`),
+          );
+        const needPhoto = eaten.map((r, i) => (r.photo ? null : plan.mealIds[i])).filter((id): id is string => !!id);
+        const firstNeed = eaten.find((r) => !r.photo);
+        if (needPhoto.length && firstNeed) onMealsSaved?.(needPhoto, firstNeed.name);
       } else {
         commitWithUndo([{ t: 'upsert', table: 'expenses', row: { ...row } }], withAlert(isNew ? `Added ${formatRM(sen)}` : 'Spend updated', alert));
       }
@@ -678,9 +740,9 @@ export function MoneyEntrySheet({
       {kind === 'expense' && isNew && scan?.status === 'done' && mealRows.length > 0 && (
         <>
           <SectionLabel>Food on this receipt</SectionLabel>
-          <ReceiptMeals rows={mealRows} en={en} onChange={updateMeal} />
+          <ReceiptMeals rows={mealRows} en={en} onChange={updateMeal} onPhoto={(k, f) => void onDishPhoto(k, f)} />
           <p className="mt-2 px-1 text-[13px] text-ink-3">
-            {mealRows.some((r) => r.on) ? 'Saved to Food as meals with their prices. Tap the numbers to check them.' : 'Turn on Log as meal to add it to Food.'}
+            {mealRows.some((r) => r.on) ? 'Saved to Food as meals with their prices. Tap the numbers to check them, or add a photo of the dish.' : 'Turn on Log as meal to add it to Food.'}
           </p>
         </>
       )}

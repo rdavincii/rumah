@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { Moon, Package, Search, Sun } from 'lucide-react';
 import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
 import { HomeTabs, PageHeader } from '@/components/Layout';
-import { ItemRow, ItemThumb } from '@/components/ItemCard';
+import { ItemRow, ItemThumb, useMissing } from '@/components/ItemCard';
+import { needsDetails } from '@/lib/completeness';
 import { ItemDetailsList, ItemGrid, ItemSmallGrid } from '@/components/ItemViews';
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
@@ -56,6 +57,9 @@ export function InventoryPage() {
   const hasRoutines = forecasts.some((x) => x.item.routine);
   const hasOwners = forecasts.some((x) => x.item.ownerId);
 
+  const missing = useMissing();
+  const incomplete = useMemo(() => new Set(forecasts.filter(({ item }) => needsDetails(item, missing(item))).map((x) => x.item.id)), [forecasts, missing]);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return forecasts.filter(({ item, f }) => {
@@ -66,10 +70,11 @@ export function InventoryPage() {
       if (routine && routineDays(item).length && !routineDays(item).includes(new Date().getDay())) return false;
       if (filter === 'low') return f.status === 'out' || f.status === 'low';
       if (filter === 'expiring') return !!f.expiry;
+      if (filter === 'incomplete') return incomplete.has(item.id);
       if (filter !== 'all') return item.category === filter;
       return true;
     });
-  }, [forecasts, query, filter, owner, routine]);
+  }, [forecasts, query, filter, owner, routine, incomplete]);
 
   const groups = useMemo(() => {
     const map = new Map<string, ItemWithForecast[]>();
@@ -141,6 +146,11 @@ export function InventoryPage() {
         <Chip active={filter === 'expiring'} onClick={() => setFilter('expiring')}>
           Expiring
         </Chip>
+        {(incomplete.size > 0 || filter === 'incomplete') && (
+          <Chip active={filter === 'incomplete'} onClick={() => setFilter('incomplete')}>
+            Incomplete <span className="tabular-nums opacity-70">{incomplete.size}</span>
+          </Chip>
+        )}
         {usedCategories.map((c) => (
           <Chip key={c.id} active={filter === c.id} onClick={() => setFilter(c.id)}>
             <c.icon size={14} /> {c.label}
