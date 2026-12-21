@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.44',
+    date: '2026-12-21',
+    items: [
+      'Inventory tiles now show a circular percentage donut to the left of the Used (✓) button, and clamp long names to 2 lines with “…” while keeping the weight visible.',
+      'Horizontal filter strips across the app now scroll horizontally only (never vertically).',
+      'Item page places the one-line nutrition summary on the same line as the item weight in the title header, and the Weight field automatically adds “g” when you type a number.',
+      'Skincare routine steps and Habits now use a searchable inventory picker (type to search your inventory or tap the box icon to browse, matching recipe editing).',
+      'Money week card centers the week label between the left/right arrows and places the % change on the same row as the weekly RM total.',
+    ],
+  },
+  {
     version: '1.43',
     date: '2026-12-21',
     items: [

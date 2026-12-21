@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Moon, Plus, Sun, Trash2 } from 'lucide-react';
+import { InventoryItemSelect } from '@/components/InventoryItemSelect';
 import { SORT_ITEM, SortableList } from '@/components/Sortable';
 import { Button } from '@/features/me/ui/Button';
 import { Chip, Field, Segmented, Select, TextInput } from '@/features/me/ui/Field';
@@ -10,7 +11,6 @@ import {
   KINDS, STEP_ACTIVES, STEP_ACTIVE_NAME, daysOf, defaultRoutines, guessKind, newStepId, niacinamideMorning, stepActive,
   type CustomStep, type Period, type Routines, type StepActive, type StepKind,
 } from '@/lib/me/skincareRoutine';
-import { useMyProducts } from './MyProducts';
 import { RoutineTips } from './RoutineCheck';
 
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -40,8 +40,6 @@ export function stepSummary(s: CustomStep): string {
 function StepForm({ step, onChange, onRemove, onDone }: {
   step: CustomStep; onChange: (s: CustomStep) => void; onRemove: () => void; onDone: () => void;
 }) {
-  const items = useMyProducts();
-  const listId = useId();
   const days = daysOf(step);
   const toggleDay = (w: number) => {
     // From "Every day", tapping a day starts a schedule with just that day.
@@ -49,10 +47,6 @@ function StepForm({ step, onChange, onRemove, onDone }: {
     const next = days.includes(w) ? days.filter(d => d !== w) : [...days, w];
     if (next.length === 0) return;   // keep at least one day; "Every day" resets
     onChange({ ...step, days: next.length >= 7 ? [] : next.sort() });
-  };
-  const setProduct = (v: string) => {
-    const item = items.find(i => i.name.toLowerCase() === v.trim().toLowerCase());
-    onChange({ ...step, product: v || null, itemId: item?.id ?? null });
   };
   const activeValue = step.active === null ? 'none' : step.active ?? '';
   const guessed = step.active === undefined ? stepActive(step) : null;
@@ -63,13 +57,16 @@ function StepForm({ step, onChange, onRemove, onDone }: {
         <ChevronLeft size={20} aria-hidden /> All steps
       </button>
       <TextInput label="Step name" value={step.title} maxLength={60} autoComplete="off" placeholder="For example Niacinamide serum" onChange={e => onChange({ ...step, title: e.target.value })} />
-      <Field label="Product" hint={items.length ? 'Pick one of your skincare products or type any name.' : 'Type the product you use. Skincare items in Inventory show up here too.'} htmlFor={`${listId}-p`}>
-        <input
-          id={`${listId}-p`} list={listId} value={step.product ?? ''} maxLength={80} autoComplete="off" placeholder="Optional"
-          onChange={e => setProduct(e.target.value)}
-          className="w-full min-w-0 bg-muted text-ink text-[17px] border-0 rounded-xl px-3 min-h-11 placeholder:text-ink-3 outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      <Field label="Product" hint="Type to search your inventory, or tap the box icon to browse.">
+        <InventoryItemSelect
+          valueId={step.itemId}
+          valueText={step.product ?? ''}
+          categories={['skincare', 'bath', 'toiletries']}
+          placeholder="Search your inventory or type product…"
+          ariaLabel="Product"
+          onSelect={(item) => onChange({ ...step, product: item ? item.name : null, itemId: item ? item.id : null })}
+          onTextChange={(text, matched) => onChange({ ...step, product: text || null, itemId: matched?.id ?? null })}
         />
-        <datalist id={listId}>{items.map(i => <option key={i.id} value={i.name}>{i.brand ?? ''}</option>)}</datalist>
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Select label="Type" value={step.kind} onChange={e => onChange({ ...step, kind: e.target.value as StepKind })}>

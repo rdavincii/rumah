@@ -142,11 +142,20 @@ export function ItemDetailPage() {
         <div className="min-w-0">
           {(() => {
             const { title, sizeLabel } = itemDisplayParts(item);
+            const m = macrosPerPortion(item);
+            const perLabel = portionsOf(item) ? portionWord(item, 1) : item.unit || 'unit';
+            const nutritionText = m ? `Per ${perLabel}: ${macrosLine(m)}` : '';
             return (
-              <h1 className="flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold leading-tight tracking-tight break-words">
-                <span>{title}</span>
-                {sizeLabel && <span className="text-base font-medium text-ink-3">{sizeLabel}</span>}
-              </h1>
+              <>
+                <h1 className="text-2xl font-semibold leading-tight tracking-tight break-words">{title}</h1>
+                {(sizeLabel || nutritionText) && (
+                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-2 tabular-nums">
+                    {sizeLabel && <span className="font-semibold text-ink">{sizeLabel}</span>}
+                    {sizeLabel && nutritionText && <span className="text-ink-3">·</span>}
+                    {nutritionText && <span>{nutritionText}</span>}
+                  </p>
+                )}
+              </>
             );
           })()}
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-3">
@@ -229,16 +238,6 @@ export function ItemDetailPage() {
         <QuickActions item={item} f={f} />
         {item.countUses && <UsesPanel item={item} f={f} memberId={me?.id} />}
         {!duration && <EatLogToggle item={item} />}
-        {(() => {
-          const m = macrosPerPortion(item);
-          if (!m) return null;
-          const perLabel = portionsOf(item) ? portionWord(item, 1) : item.unit || 'unit';
-          return (
-            <p className="mt-2.5 truncate rounded-xl bg-muted px-3 py-2 text-xs text-ink-2 tabular-nums">
-              <span className="font-medium text-ink">Per {perLabel}:</span> {macrosLine(m)}
-            </p>
-          );
-        })()}
         {f.skipped && (
           <p className="mt-3 text-sm text-ink-2">Skipped this trip. It comes back on the list after the next shop.</p>
         )}

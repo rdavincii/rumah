@@ -302,9 +302,10 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const save = () => {
     if (!name.trim()) return;
     const openedAt = duration && openedOn ? openedIso(openedOn, base.openedAt) : '';
+    const normSize = /^\d+(?:\.\d+)?$/.test(sizeText.trim()) ? `${sizeText.trim()}g` : sizeText.trim();
     const fields = {
       name: name.trim(),
-      size: sizeText.trim(),
+      size: normSize,
       brand: brand.trim(),
       category,
       locationId,
@@ -524,9 +525,13 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             autoComplete="off"
             value={sizeText}
             onChange={(e) => setSizeText(e.target.value)}
-            placeholder="Weight"
+            onBlur={() => {
+              const t = sizeText.trim();
+              if (/^\d+(?:\.\d+)?$/.test(t)) setSizeText(`${t}g`);
+            }}
+            placeholder="e.g. 340g"
             aria-label="Weight or size"
-            className="h-9 w-20 shrink-0 rounded-xl bg-muted px-2.5 text-center text-sm font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
+            className="h-9 w-22 shrink-0 rounded-xl bg-muted px-2.5 text-center text-sm font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
           />
           <button type="button" onClick={onClose} className="-mr-1 h-11 shrink-0 px-1 text-[17px] text-accent active:opacity-60">
             Cancel

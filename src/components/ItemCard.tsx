@@ -7,7 +7,7 @@ import { addToShopping, deleteItemOps, finishItem, finishUnit, openItem, tapAmou
 import { categoryInfo } from '@/lib/categories';
 import { itemDisplayParts, stockLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
-import { daysLeftLabel, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
+import { daysLeftLabel, openPackPercent, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { skipTripOps, unskipOps } from '@/lib/shoppingTrip';
 import { itemsWithUsage, missingDetails, needsDetails, type DetailField } from '@/lib/completeness';
 import type { Item, ItemEvent, Member } from '@/lib/types';
@@ -259,16 +259,56 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
 }
 
 /**
- * Floating icon buttons on top of the bottom of a grid tile image:
- * Tick (Used) and Trolley (Bought), matching the item detail page.
+ * Circular SVG donut badge (32x32) showing open-pack percentage in the center:
+ * Red = low (<=25% or low/out), Orange = medium (26–60%), Yellow = max (>60%).
  */
-export function TileActions({ item, className, noCount }: ItemWithForecast & { className?: string; noCount?: boolean }) {
+export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
+  const pct = openPackPercent(item, f);
+  const level = pct <= 25 || f.status === 'out' || f.status === 'low' ? 'low' : pct <= 60 ? 'mid' : 'high';
+  const strokeCls = level === 'low' ? 'text-red-500' : level === 'mid' ? 'text-orange-500' : 'text-yellow-400';
+  const textCls = level === 'low' ? 'text-red-500 dark:text-red-400' : level === 'mid' ? 'text-orange-500 dark:text-orange-400' : 'text-yellow-600 dark:text-yellow-300';
+  const r = 13;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
+  return (
+    <span
+      aria-label={`${pct}% left`}
+      className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface/90 shadow-sm backdrop-blur-md"
+    >
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="absolute inset-0 -rotate-90">
+        <circle cx="16" cy="16" r={r} fill="none" stroke="currentColor" strokeWidth="2.75" className="text-ink/15" />
+        {pct > 0 && (
+          <circle
+            cx="16"
+            cy="16"
+            r={r}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.75"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={offset}
+            className={strokeCls}
+          />
+        )}
+      </svg>
+      <span className={cx('relative text-[9px] font-bold leading-none tracking-tighter tabular-nums', textCls)}>{pct}%</span>
+    </span>
+  );
+}
+
+/**
+ * Floating icon buttons on top of the bottom of a grid tile image:
+ * Circular percentage donut on the left of Tick (Used) and Trolley (Bought).
+ */
+export function TileActions({ item, f, className, noCount }: ItemWithForecast & { className?: string; noCount?: boolean }) {
   const q = useQuickActions();
   const out = item.qty <= 0;
   const count = item.countUses && !noCount;
-  const btn = 'hit-44 flex h-8 w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-md active:opacity-60 disabled:opacity-35';
+  const btn = 'hit-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-sm backdrop-blur-md active:opacity-60 disabled:opacity-35';
   return (
-    <div className={cx('flex items-center justify-end gap-1.5', className)} onClick={(e) => e.stopPropagation()}>
+    <div className={cx('flex items-center justify-end gap-1', className)} onClick={(e) => e.stopPropagation()}>
+      <PackPercentDonut item={item} f={f} />
       {count && (
         <button
           type="button"

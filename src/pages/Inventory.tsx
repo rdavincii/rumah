@@ -167,7 +167,7 @@ export function InventoryPage() {
           className="pl-10"
         />
       </div>
-      <div className="mb-2 flex gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="mb-2 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden touch-pan-x whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
           All
         </Chip>
@@ -184,7 +184,7 @@ export function InventoryPage() {
         )}
       </div>
       {usedCategories.length > 0 && (
-        <div className="mb-2 flex gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mb-2 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden touch-pan-x whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {usedCategories.map((c) => (
             <Chip key={c.id} active={filter === c.id} onClick={() => setFilter(filter === c.id ? 'all' : c.id)}>
               <c.icon size={14} /> {c.label}
@@ -193,7 +193,7 @@ export function InventoryPage() {
         </div>
       )}
       {(hasOwners || showAmPm) && (
-        <div className="mb-3 flex gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mb-3 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden touch-pan-x whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {hasOwners &&
             tables.members.map((m) => (
               <Chip key={m.id} active={owner === m.id} onClick={() => setOwner(owner === m.id ? '' : m.id)}>
@@ -231,7 +231,7 @@ export function InventoryPage() {
 
       {sorting && groups.length > 0 && (
         <div className="mt-3 space-y-2">
-          <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto overflow-y-hidden touch-pan-x whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <span className="text-xs font-medium text-ink-3">Order by:</span>
             {([
               { id: 'custom', label: 'Drag order' },

@@ -3,10 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useApp, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
 import { categoryInfo } from '@/lib/categories';
 import { itemDisplayParts, stockLabel } from '@/lib/format';
-import { openPackPercent, type Forecast } from '@/lib/predict';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import type { Item, Purchase } from '@/lib/types';
-import { ItemThumb, NeedsDetailsBadge, RowQuickButtons, StatusBadge, TileActions, usesShort } from './ItemCard';
+import { ItemThumb, NeedsDetailsBadge, PackPercentDonut, RowQuickButtons, StatusBadge, TileActions, usesShort } from './ItemCard';
 import { Card, cx } from './ui';
 import { SortableGrid } from './SortableGrid';
 import { itemFacts, lastPurchaseByItem } from './viewMode';
@@ -69,31 +68,6 @@ function TilePhoto({ item, iconSize = 40 }: { item: Item; iconSize?: number }) {
   );
 }
 
-/**
- * Percentage bar + number badge on top of a tile image:
- * Red = low (<=25% or low/out), Orange = medium (26–60%), Yellow = max (>60%).
- */
-function PackPercentBadge({ item, f, compact }: { item: Item; f: Forecast; compact?: boolean }) {
-  const pct = openPackPercent(item, f);
-  const level = pct <= 25 || f.status === 'out' || f.status === 'low' ? 'low' : pct <= 60 ? 'mid' : 'high';
-  const fillCls = level === 'low' ? 'bg-red-500' : level === 'mid' ? 'bg-orange-500' : 'bg-yellow-400';
-  const textCls = level === 'low' ? 'text-red-500 dark:text-red-400' : level === 'mid' ? 'text-orange-500 dark:text-orange-400' : 'text-yellow-600 dark:text-yellow-300';
-  return (
-    <span
-      aria-label={`${pct}% left`}
-      className={cx(
-        'inline-flex items-center gap-1 rounded-full bg-surface/90 font-semibold tabular-nums shadow-sm backdrop-blur-md',
-        compact ? 'px-1.5 py-0.5 text-[10px] leading-3.5' : 'px-2 py-0.5 text-[11px] leading-4',
-      )}
-    >
-      <span className={cx('overflow-hidden rounded-full bg-ink/15', compact ? 'h-1.5 w-5' : 'h-1.5 w-7')}>
-        <span className={cx('block h-full rounded-full transition-[width]', fillCls)} style={{ width: `${pct}%` }} />
-      </span>
-      <span className={textCls}>{pct}%</span>
-    </span>
-  );
-}
-
 function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
   const open = useOpenItem();
   const { title, sizeLabel } = itemDisplayParts(item);
@@ -102,15 +76,17 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
       <div className="pointer-events-none relative overflow-hidden rounded-2xl bg-surface">
         <div className="relative">
           <TilePhoto item={item} />
-          <span className="absolute right-1.5 top-1.5 z-10">
-            <PackPercentBadge item={item} f={f} />
+          <span className="absolute bottom-1.5 right-1.5 z-10">
+            <PackPercentDonut item={item} f={f} />
           </span>
         </div>
         <div className="px-2.5 pb-2.5 pt-2">
-          <p className="line-clamp-2 min-h-[2.5em] text-[15px] font-medium leading-[1.25] break-words">
-            {title}
-            {sizeLabel && <span className="ml-1 text-xs font-normal text-ink-3">{sizeLabel}</span>}
-          </p>
+          <div className="flex min-h-[2.5em] items-start justify-between gap-1.5">
+            <p className="line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[15px] font-medium leading-[1.25] break-words">
+              {title}
+            </p>
+            {sizeLabel && <span className="shrink-0 pt-0.5 text-xs font-normal text-ink-3 tabular-nums">{sizeLabel}</span>}
+          </div>
           <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{stockLabel(item)}</p>
           <div className="mt-1.5 min-h-[20px]">
             <StatusBadge f={f} />
@@ -132,9 +108,6 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
         >
           <TilePhoto item={item} />
         </div>
-        <span className="pointer-events-none absolute right-1.5 top-1.5 z-10">
-          <PackPercentBadge item={item} f={f} />
-        </span>
         <TileActions item={item} f={f} className="absolute inset-x-1.5 bottom-1.5 z-10" />
       </div>
       <div
@@ -143,10 +116,12 @@ function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }
         className="cursor-pointer px-2.5 pb-2.5 pt-2 active:opacity-60"
         onClick={() => open(item.id)}
       >
-        <p className="line-clamp-2 min-h-[2.5em] text-[15px] font-medium leading-[1.25] break-words">
-          {title}
-          {sizeLabel && <span className="ml-1 text-xs font-normal text-ink-3">{sizeLabel}</span>}
-        </p>
+        <div className="flex min-h-[2.5em] items-start justify-between gap-1.5">
+          <p className="line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[15px] font-medium leading-[1.25] break-words">
+            {title}
+          </p>
+          {sizeLabel && <span className="shrink-0 pt-0.5 text-xs font-normal text-ink-3 tabular-nums">{sizeLabel}</span>}
+        </div>
         <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{tileSubtitle(item, f)}</p>
         <div className="mt-1.5 flex min-h-[20px] flex-wrap gap-1">
           <StatusBadge f={f} />
@@ -186,7 +161,7 @@ export function ItemGrid({ items, className, onReorder }: { items: ItemWithForec
   );
 }
 
-/** Small tile: square photo with percentage bar at top, Used/Buy icons at bottom of photo, and name below. */
+/** Small tile: square photo with donut percentage + Used/Buy icons at bottom of photo, and 2-line name + weight below. */
 function SmallTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
   const open = useOpenItem();
   const { title, sizeLabel } = itemDisplayParts(item);
@@ -203,18 +178,23 @@ function SmallTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean 
         >
           <TilePhoto item={item} iconSize={28} />
         </div>
-        <span className="pointer-events-none absolute right-1 top-1 z-10">
-          <PackPercentBadge item={item} f={f} compact />
-        </span>
-        {!sorting && <TileActions item={item} f={f} noCount className="absolute inset-x-1 bottom-1 z-10" />}
+        {sorting ? (
+          <span className="pointer-events-none absolute bottom-1 right-1 z-10">
+            <PackPercentDonut item={item} f={f} />
+          </span>
+        ) : (
+          <TileActions item={item} f={f} noCount className="absolute inset-x-1 bottom-1 z-10" />
+        )}
       </div>
-      <p
+      <div
         onClick={sorting ? undefined : () => open(item.id)}
-        className={cx('line-clamp-2 min-h-[2.5em] px-2 pb-2 pt-1.5 text-[13px] font-medium leading-[1.25] break-words', !sorting && 'cursor-pointer active:opacity-60')}
+        className={cx('flex min-h-[2.75em] items-start justify-between gap-1 px-2 pb-2 pt-1.5', !sorting && 'cursor-pointer active:opacity-60')}
       >
-        {title}
-        {sizeLabel && <span className="ml-1 text-[11px] font-normal text-ink-3">{sizeLabel}</span>}
-      </p>
+        <p className="line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[13px] font-medium leading-[1.25] break-words">
+          {title}
+        </p>
+        {sizeLabel && <span className="shrink-0 pt-0.5 text-[11px] font-normal text-ink-3 tabular-nums">{sizeLabel}</span>}
+      </div>
     </div>
   );
 }

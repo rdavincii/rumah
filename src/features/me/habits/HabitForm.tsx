@@ -8,7 +8,7 @@ import { cn } from '@/features/me/ui/cn';
 import { selectOnFocusProps } from '@/lib/decimal';
 import { createHabit, updateHabit, validateHabit, type HabitInput } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
-import { useApp } from '@/app/state';
+import { InventoryItemSelect } from '@/components/InventoryItemSelect';
 import { toast } from '@/lib/me/toast';
 import { weekdayLabelsLong } from '@/lib/me/calendar';
 import type { FrequencyType, Habit, HabitCategory } from '@/lib/me/db';
@@ -44,8 +44,6 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
   const [reminder, setReminder] = useState(habit?.reminder_time?.slice(0, 5) ?? '');
   const [itemId, setItemId] = useState<string>(habit?.item_id ?? initial?.item_id ?? '');
   const [error, setError] = useState<string | null>(null);
-  const { tables } = useApp();
-  const invItems = tables.items.filter(i => !i.archived).sort((a, b) => a.name.localeCompare(b.name));
 
   function save() {
     const input: HabitInput = {
@@ -132,19 +130,12 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
         </div>
 
         <Field label="Link inventory item (optional)" hint="Ticking this habit automatically deducts 1 use from stock (and logs to Food if enabled).">
-          <select
-            aria-label="Link inventory item"
-            value={itemId}
-            onChange={e => setItemId(e.target.value)}
-            className="h-11 w-full rounded-xl bg-muted px-3 text-base text-ink outline-none"
-          >
-            <option value="">None</option>
-            {invItems.map(i => (
-              <option key={i.id} value={i.id}>
-                {i.name}{i.brand ? ` (${i.brand})` : ''}
-              </option>
-            ))}
-          </select>
+          <InventoryItemSelect
+            valueId={itemId || null}
+            onSelect={(item) => setItemId(item?.id ?? '')}
+            placeholder="Search your inventory…"
+            ariaLabel="Link inventory item"
+          />
         </Field>
 
         <TimeField label="Reminder time (optional)" value={reminder} onChange={setReminder} clearable placeholder="No reminder"
