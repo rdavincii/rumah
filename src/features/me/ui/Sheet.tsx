@@ -70,8 +70,8 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
       onCancel={e => { e.preventDefault(); onClose(); }}
     >
       {mounted && (
-        <div ref={rootRef} className={cn('fixed inset-0 z-50 flex items-end justify-center sm:items-center', !open && 'pointer-events-none')}>
-          <div data-state={state} className="sheet-backdrop absolute inset-0 bg-black/40" onClick={onClose} />
+        <div ref={rootRef} className={cn('fixed inset-0 z-50 flex items-end justify-center overscroll-contain sm:items-center', !open && 'pointer-events-none')}>
+          <div data-state={state} className="sheet-backdrop touch-none absolute inset-0 bg-black/40" onClick={onClose} />
           <div ref={panelRef} tabIndex={-1} style={{ outline: 'none' }} data-state={state} className={cn(
             'sheet-panel relative bg-bg text-ink w-full min-w-0 flex flex-col overflow-hidden shadow-lg',
             'rounded-t-3xl sm:rounded-3xl max-h-[92dvh] sm:max-h-[85dvh]', wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',

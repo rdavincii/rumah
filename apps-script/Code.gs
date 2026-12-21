@@ -50,7 +50,7 @@ var HEADERS = {
     'bufferDays', 'expiryDate', 'barcode', 'imageUrl', 'defaultStore', 'defaultPrice', 'notes', 'snoozeUntil',
     'archived', 'createdAt', 'ownerId', 'usageMode', 'openedAt', 'paoMonths', 'routine', 'usesPerUnit', 'portionName', 'routineDays',
     'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'nutritionBasis', 'packG', 'servingG',
-    'skipTripAt', 'countUses', 'usesPerPack', 'needsDetails', 'receiptNames'],
+    'skipTripAt', 'countUses', 'usesPerPack', 'needsDetails', 'receiptNames', 'size'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod', 'account'],
   receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
@@ -74,7 +74,7 @@ var HEADERS = {
   profiles: ['id', 'display_name', 'tz_mode', 'timezone', 'week_start', 'theme', 'date_format', 'time_format',
     'gamification_enabled', 'weekly_goal_days', 'reminders', 'prompts', 'onboarding', 'journal_lock', 'created_at', 'updated_at', 'deleted_at', 'version'],
   habits: ['id', 'user_id', 'name', 'description', 'category', 'icon', 'color', 'frequency_type', 'weekdays', 'weekly_target',
-    'target_value', 'target_unit', 'reminder_time', 'start_date', 'archived_at', 'sort_order', 'created_at', 'updated_at', 'deleted_at', 'version'],
+    'target_value', 'target_unit', 'reminder_time', 'start_date', 'archived_at', 'sort_order', 'created_at', 'updated_at', 'deleted_at', 'version', 'item_id'],
   habit_completions: ['id', 'user_id', 'habit_id', 'local_date', 'status', 'value', 'note', 'created_at', 'updated_at', 'deleted_at', 'version'],
   plans: ['id', 'user_id', 'title', 'notes', 'kind', 'plan_date', 'all_day', 'start_time', 'end_time', 'priority', 'category',
     'status', 'completed_at', 'recurrence', 'recurrence_until', 'series_id', 'created_at', 'updated_at', 'deleted_at', 'version'],
@@ -164,6 +164,8 @@ function doPost(e) {
         return json_(Object.assign({ ok: true }, transcribe_(body.audio, body.mimeType, body.prompt)));
       case 'uploadPhoto':
         return json_(Object.assign({ ok: true }, uploadPhoto_(body.image, body.mimeType, body.name)));
+      case 'searchProductPhotos':
+        return json_({ ok: true, photos: searchProductPhotos_(String(body.query || '')) });
       case 'getNotify':
         return json_({ ok: true, notify: notifySettings_() });
       case 'setNotify':
@@ -2543,6 +2545,59 @@ function authorize() {
   UrlFetchApp.getRequest('https://web.push.apple.com');
   vapidKeys_();
   Logger.log('Permissions OK. Now Deploy > Manage deployments > Edit > Version: New version > Deploy.');
+}
+
+/**
+ * Search Lotus's Malaysia and Open Food/Beauty/Products Facts for clean product pack photos.
+ */
+function searchProductPhotos_(query) {
+  var q = String(query || '').trim();
+  if (!q) return [];
+  var out = [];
+  var seen = {};
+  function add(url, title, source) {
+    if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
+    if (seen[url]) return;
+    seen[url] = true;
+    out.push({ url: url, title: String(title || q).trim(), source: source });
+  }
+  // 1. Lotus's Malaysia product search API / page
+  try {
+    var lotusUrl = 'https://www.lotuss.com.my/en/search/' + encodeURIComponent(q);
+    var res = UrlFetchApp.fetch(lotusUrl, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (res.getResponseCode() === 200) {
+      var html = res.getContentText();
+      var re = /https:\/\/[^"'\s>]+lotuss[^"'\s>]+\.(?:jpg|jpeg|png|webp)/gi;
+      var m;
+      while ((m = re.exec(html)) && out.length < 8) {
+        if (!/logo|icon|banner|placeholder/i.test(m[0])) add(m[0], q, "Lotus's");
+      }
+    }
+  } catch (e) {}
+  // 2. Open Food / Beauty / Products Facts
+  var hosts = [
+    { host: 'world.openfoodfacts.org', label: 'Open Food Facts' },
+    { host: 'world.openbeautyfacts.org', label: 'Open Beauty Facts' },
+    { host: 'world.openproductsfacts.org', label: 'Open Products Facts' }
+  ];
+  for (var i = 0; i < hosts.length && out.length < 12; i++) {
+    try {
+      var u = 'https://' + hosts[i].host + '/cgi/search.pl?search_terms=' + encodeURIComponent(q) +
+        '&search_simple=1&action=process&json=1&page_size=6&fields=product_name,product_name_en,brands,image_front_url,image_url';
+      var r = UrlFetchApp.fetch(u, { muteHttpExceptions: true });
+      if (r.getResponseCode() !== 200) continue;
+      var data = JSON.parse(r.getContentText());
+      var prods = (data && data.products) || [];
+      for (var j = 0; j < prods.length && out.length < 12; j++) {
+        var p = prods[j];
+        var img = p.image_front_url || p.image_url;
+        var name = p.product_name_en || p.product_name || q;
+        var brand = p.brands ? String(p.brands).split(',')[0].trim() : '';
+        add(img, brand ? brand + ' ' + name : name, hosts[i].label);
+      }
+    } catch (e2) {}
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- Setup & self-test

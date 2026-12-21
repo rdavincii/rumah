@@ -8,6 +8,7 @@ import { cn } from '@/features/me/ui/cn';
 import { selectOnFocusProps } from '@/lib/decimal';
 import { createHabit, updateHabit, validateHabit, type HabitInput } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
+import { useApp } from '@/app/state';
 import { toast } from '@/lib/me/toast';
 import { weekdayLabelsLong } from '@/lib/me/calendar';
 import type { FrequencyType, Habit, HabitCategory } from '@/lib/me/db';
@@ -41,7 +42,10 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
   const [target, setTarget] = useState<string>(String(habit?.target_value ?? initial?.target_value ?? ''));
   const [unit, setUnit] = useState(habit?.target_unit ?? initial?.target_unit ?? '');
   const [reminder, setReminder] = useState(habit?.reminder_time?.slice(0, 5) ?? '');
+  const [itemId, setItemId] = useState<string>(habit?.item_id ?? initial?.item_id ?? '');
   const [error, setError] = useState<string | null>(null);
+  const { tables } = useApp();
+  const invItems = tables.items.filter(i => !i.archived).sort((a, b) => a.name.localeCompare(b.name));
 
   function save() {
     const input: HabitInput = {
@@ -49,6 +53,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
       weekdays: freq === 'weekdays' ? weekdays : [], weekly_target: freq === 'weekly_target' ? weekly : null,
       target_value: hasTarget && target.trim() ? Number(target.replace(',', '.')) : null,
       target_unit: hasTarget ? unit : null, reminder_time: reminder || null,
+      item_id: itemId || null,
     };
     if (hasTarget && target.trim() && !Number.isFinite(input.target_value)) { setError('The target must be a number.'); return; }
     const problem = validateHabit(input);
@@ -125,6 +130,22 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
             </div>
           )}
         </div>
+
+        <Field label="Link inventory item (optional)" hint="Ticking this habit automatically deducts 1 use from stock (and logs to Food if enabled).">
+          <select
+            aria-label="Link inventory item"
+            value={itemId}
+            onChange={e => setItemId(e.target.value)}
+            className="h-11 w-full rounded-xl bg-muted px-3 text-base text-ink outline-none"
+          >
+            <option value="">None</option>
+            {invItems.map(i => (
+              <option key={i.id} value={i.id}>
+                {i.name}{i.brand ? ` (${i.brand})` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
 
         <TimeField label="Reminder time (optional)" value={reminder} onChange={setReminder} clearable placeholder="No reminder"
           hint="Used for in-app reminders while Rumah is open. Turn reminders on in Me settings." />

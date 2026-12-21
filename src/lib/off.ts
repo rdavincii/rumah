@@ -61,3 +61,97 @@ export async function lookupBarcode(barcode: string, signal?: AbortSignal): Prom
   }
   return null;
 }
+
+export interface ProductPhotoResult {
+  url: string;
+  title: string;
+  source: string;
+}
+
+/**
+ * Search Lotus's Malaysia (via Apps Script when connected) and Open Food / Beauty / Products Facts
+ * for clean product pack photos.
+ */
+export async function searchProductPhotos(
+  query: string,
+  opts: { endpoint?: string; passcode?: string; signal?: AbortSignal } = {},
+): Promise<ProductPhotoResult[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const out: ProductPhotoResult[] = [];
+  const seen = new Set<string>();
+  const add = (url: string | undefined, title: string, source: string) => {
+    if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) return;
+    seen.add(url);
+    out.push({ url, title: title.trim() || q, source });
+  };
+
+  const remoteTask = (async () => {
+    if (!opts.endpoint || !opts.passcode) return;
+    try {
+      const res = await fetch(opts.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ passcode: opts.passcode, action: 'searchProductPhotos', query: q }),
+        signal: opts.signal,
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; photos?: ProductPhotoResult[] };
+      for (const p of data.photos ?? []) add(p.url, p.title, p.source || "Lotus's");
+    } catch {
+      // ignore if backend not updated yet
+    }
+  })();
+
+  const offTasks = SOURCES.map(async (src) => {
+    try {
+      const u = `https://${src.host}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=6&fields=product_name,product_name_en,brands,image_front_url,image_url`;
+      const res = await fetch(u, { signal: opts.signal });
+      if (!res.ok) return;
+      const data = (await res.json()) as { products?: (OffProduct & { image_front_url?: string })[] };
+      for (const p of data.products ?? []) {
+        const img = p.image_front_url || p.image_url || p.image_front_small_url;
+        const name = (p.product_name_en || p.product_name || '').trim();
+        const brand = p.brands?.split(',')[0]?.trim();
+        add(img, [brand, name].filter(Boolean).join(' ') || q, src.label);
+      }
+    } catch {
+      // ignore individual source timeout
+    }
+  });
+
+  await Promise.all([remoteTask, ...offTasks]);
+  return out.slice(0, 16);
+}
+
+/**
+ * Downloads an online product photo and composites it onto a square clean white background (600x600)
+ * so pack shots look uniform like a supermarket catalogue. Returns null if CORS prevents canvas readback.
+ */
+export async function fetchPhotoOnWhiteCanvas(url: string): Promise<Blob | null> {
+  try {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('Image load failed'));
+      img.src = url;
+    });
+    const side = 600;
+    const pad = 36;
+    const canvas = document.createElement('canvas');
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, side, side);
+    const scale = Math.min((side - pad * 2) / img.naturalWidth, (side - pad * 2) / img.naturalHeight);
+    const w = Math.round(img.naturalWidth * scale);
+    const h = Math.round(img.naturalHeight * scale);
+    ctx.drawImage(img, Math.round((side - w) / 2), Math.round((side - h) / 2), w, h);
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.88));
+  } catch {
+    return null;
+  }
+}

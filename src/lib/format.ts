@@ -87,3 +87,30 @@ export function greeting(now: Date = new Date()): string {
   if (h < 18) return 'Good afternoon';
   return 'Good evening';
 }
+
+const TRAILING_SIZE_RE = /^(.*?)\s+(\d+(?:\.\d+)?\s*(?:x\s*\d+(?:\.\d+)?)?\s*(?:kg|g|mg|ml|l|oz|lb))\s*$/i;
+
+/**
+ * Splits an item's display name and weight/size so "Milo 1kg" or an item with `size` / `packG`
+ * renders the weight cleanly beside the name instead of as one run-on string.
+ */
+export function itemDisplayParts(item: { name: string; size?: string; packG?: number; category?: string }): { title: string; sizeLabel: string } {
+  const raw = (item.name ?? '').trim();
+  const explicit = (item.size ?? '').trim();
+  const m = TRAILING_SIZE_RE.exec(raw);
+  if (explicit) {
+    const title = m && m[2]!.replace(/\s+/g, '').toLowerCase() === explicit.replace(/\s+/g, '').toLowerCase() ? m[1]!.trim() : raw;
+    return { title: title || raw, sizeLabel: explicit };
+  }
+  if (m && m[1]?.trim()) {
+    return { title: m[1].trim(), sizeLabel: m[2]!.replace(/\s+/g, '') };
+  }
+  if (item.packG && item.packG > 0) {
+    const liquid = item.category === 'beverages' || item.category === 'skincare' || item.category === 'bath' || item.category === 'cleaning';
+    const uBig = liquid ? 'L' : 'kg';
+    const uSmall = liquid ? 'ml' : 'g';
+    const sizeLabel = item.packG >= 1000 && item.packG % 100 === 0 ? `${item.packG / 1000}${uBig}` : `${Math.round(item.packG)}${uSmall}`;
+    return { title: raw, sizeLabel };
+  }
+  return { title: raw, sizeLabel: '' };
+}

@@ -1,9 +1,10 @@
-import { Check, Moon, Sun } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Check, ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { cn } from '@/features/me/ui/cn';
 import { Card } from '@/features/me/ui/Card';
 import { logSkincare } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
+import { formatDate } from '@/lib/dates';
 import { addDays, startOfWeek, weekdayName, type LocalDate } from '@/lib/me/dates';
 import { weekRotation, type SkincareConfig } from '@/lib/me/skincare';
 import { STEP_ACTIVE_NAME, customWeekRotation, type Routines, type StepActive } from '@/lib/me/skincareRoutine';
@@ -38,9 +39,12 @@ export function WeekStrip({ cfg, on, compact, header, routines, paused = false }
   paused?: boolean;
 }) {
   const { ctx, today } = useSettings();
-  const monday = startOfWeek(today, 1);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const monday = addDays(startOfWeek(today, 1), weekOffset * 7);
+  const sunday = addDays(monday, 6);
   const week: { weekday: number; am: StepActive | null; pm: StepActive | null }[] = routines ? customWeekRotation(routines, paused) : weekRotation(cfg, false);
   const used = (['vitamin_c', 'niacinamide', 'retinol', 'aha_bha'] as StepActive[]).filter(a => routines ? week.some(d => d.am === a || d.pm === a) : a !== 'aha_bha');
+  const weekLabel = weekOffset === 0 ? 'This week' : weekOffset === -1 ? `Last week (${formatDate(monday)} – ${formatDate(sunday)})` : `${formatDate(monday)} – ${formatDate(sunday)}`;
 
   const cell = (period: 'am' | 'pm', active: StepActive | null, date: LocalDate, dayLabel: string) => {
     const future = date > today;
@@ -71,6 +75,32 @@ export function WeekStrip({ cfg, on, compact, header, routines, paused = false }
   return (
     <Card className="p-3 space-y-3">
       {header}
+      <div className="flex items-center justify-between gap-2 text-xs text-ink-2">
+        <button
+          type="button"
+          aria-label="Previous week"
+          onClick={() => setWeekOffset(w => w - 1)}
+          className="press flex h-7 w-7 items-center justify-center rounded-full bg-muted text-ink"
+        >
+          <ChevronLeft size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={() => weekOffset !== 0 && setWeekOffset(0)}
+          className={cn('font-medium tabular-nums', weekOffset !== 0 && 'text-accent')}
+        >
+          {weekLabel}
+        </button>
+        <button
+          type="button"
+          aria-label="Next week"
+          disabled={weekOffset >= 0}
+          onClick={() => setWeekOffset(w => Math.min(0, w + 1))}
+          className="press flex h-7 w-7 items-center justify-center rounded-full bg-muted text-ink disabled:opacity-35"
+        >
+          <ChevronRight size={15} />
+        </button>
+      </div>
       <div className="grid grid-cols-7 gap-1 text-center" role="list" aria-label="This week's rotation">
         {week.map((d, i) => {
           const date = addDays(monday, i);

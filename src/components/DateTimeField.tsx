@@ -83,11 +83,17 @@ function isoToDmy(iso: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
-function dmyDigitsToIso(digits: string): string | null {
-  if (digits.length !== 8) return null;
-  const dd = Number(digits.slice(0, 2));
-  const mm = Number(digits.slice(2, 4));
-  const yyyy = Number(digits.slice(4, 8));
+function dmyDigitsToIso(digits: string, allowTwoDigitYear = false): string | null {
+  let d = digits;
+  if (allowTwoDigitYear && d.length === 6) {
+    const yy = Number(d.slice(4, 6));
+    const fullYear = yy <= 69 ? 2000 + yy : 1900 + yy;
+    d = `${d.slice(0, 4)}${fullYear}`;
+  }
+  if (d.length !== 8) return null;
+  const dd = Number(d.slice(0, 2));
+  const mm = Number(d.slice(2, 4));
+  const yyyy = Number(d.slice(4, 8));
   if (yyyy < 1900 || yyyy > 2100 || mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
   const dt = new Date(yyyy, mm - 1, dd);
   if (dt.getFullYear() !== yyyy || dt.getMonth() !== mm - 1 || dt.getDate() !== dd) return null;
@@ -172,6 +178,18 @@ export function NumericDateInput({
         prevDigits.current = draft.replace(/\D/g, '');
         e.currentTarget.select();
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          const digits = draft.replace(/\D/g, '');
+          const iso = dmyDigitsToIso(digits, true);
+          if (iso) {
+            const clamped = clampValue(iso, min, max);
+            if (clamped !== value) onChange(clamped);
+            setDraft(isoToDmy(clamped));
+            prevDigits.current = isoToDmy(clamped).replace(/\D/g, '');
+          }
+        }
+      }}
       onBlur={() => {
         setFocused(false);
         const digits = draft.replace(/\D/g, '');
@@ -180,7 +198,7 @@ export function NumericDateInput({
           setDraft('');
           return;
         }
-        const iso = dmyDigitsToIso(digits);
+        const iso = dmyDigitsToIso(digits, true);
         if (iso) {
           const clamped = clampValue(iso, min, max);
           if (clamped !== value) onChange(clamped);

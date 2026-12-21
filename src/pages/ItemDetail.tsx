@@ -11,7 +11,8 @@ import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
-import { fmtQty, formatPriceInput, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
+import { fmtQty, formatPriceInput, itemDisplayParts, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
+import { macrosLine, macrosPerPortion } from '@/lib/itemNutrition';
 import { daysLeftLabel, routineLabel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { photoUrl } from '@/lib/photos';
 import { cheapestLabel, priceChangeLabel, priceHistory } from '@/lib/priceHistory';
@@ -139,7 +140,15 @@ export function ItemDetailPage() {
           <ItemThumb item={item} size={72} />
         </button>
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight break-words">{item.name}</h1>
+          {(() => {
+            const { title, sizeLabel } = itemDisplayParts(item);
+            return (
+              <h1 className="flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold leading-tight tracking-tight break-words">
+                <span>{title}</span>
+                {sizeLabel && <span className="text-base font-medium text-ink-3">{sizeLabel}</span>}
+              </h1>
+            );
+          })()}
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-3">
             {[item.brand, cat.label, locations.get(item.locationId ?? '')].filter(Boolean).join(' · ')}
             {owner && (
@@ -220,46 +229,58 @@ export function ItemDetailPage() {
         <QuickActions item={item} f={f} />
         {item.countUses && <UsesPanel item={item} f={f} memberId={me?.id} />}
         {!duration && <EatLogToggle item={item} />}
+        {(() => {
+          const m = macrosPerPortion(item);
+          if (!m) return null;
+          const perLabel = portionsOf(item) ? portionWord(item, 1) : item.unit || 'unit';
+          return (
+            <p className="mt-2.5 truncate rounded-xl bg-muted px-3 py-2 text-xs text-ink-2 tabular-nums">
+              <span className="font-medium text-ink">Per {perLabel}:</span> {macrosLine(m)}
+            </p>
+          );
+        })()}
         {f.skipped && (
           <p className="mt-3 text-sm text-ink-2">Skipped this trip. It comes back on the list after the next shop.</p>
         )}
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {!onList && (
             <Button
               size="sm"
               variant="outline"
+              className="shrink-0 px-2.5 text-xs"
               onClick={() => {
                 commit(addToShopping({ itemId: item.id, qty: suggestedBuyQty(item, f), store: item.defaultStore }, { memberId: me?.id }));
                 toast(`Added ${item.name} to shopping list`);
               }}
             >
-              <ListPlus size={15} /> Add to list
+              <ListPlus size={14} /> Add to list
             </Button>
           )}
           {f.skipped ? (
-            <Button size="sm" variant="outline" onClick={() => unskipShopping(item)}>
-              <Undo2 size={15} /> Unskip
+            <Button size="sm" variant="outline" className="shrink-0 px-2.5 text-xs" onClick={() => unskipShopping(item)}>
+              <Undo2 size={14} /> Unskip
             </Button>
           ) : (
-            <Button size="sm" variant="outline" onClick={() => skipNextShopping(item)}>
-              <SkipForward size={15} /> Skip next shopping
+            <Button size="sm" variant="outline" className="shrink-0 px-2.5 text-xs" onClick={() => skipNextShopping(item)}>
+              <SkipForward size={14} /> Skip next shopping
             </Button>
           )}
           {f.needsRestock && (
-            <Button size="sm" variant="outline" onClick={() => commitWithUndo(snoozeItem(item, 3), `Snoozed ${item.name} for 3 days`)}>
-              <BellOff size={15} /> Snooze 3 days
+            <Button size="sm" variant="outline" className="shrink-0 px-2.5 text-xs" onClick={() => commitWithUndo(snoozeItem(item, 3), `Snoozed ${item.name} for 3 days`)}>
+              <BellOff size={14} /> Snooze 3 days
             </Button>
           )}
           {item.qty > 0 && (
             <Button
               size="sm"
               variant="outline"
+              className="shrink-0 px-2.5 text-xs"
               onClick={() => {
                 if (confirm(`Throw away the remaining ${stockLabel(item)}? It will be counted as waste.`))
                   commitWithUndo(expireItem(item, { memberId: me?.id }), `${item.name} thrown away`);
               }}
             >
-              <Trash size={15} /> Thrown away
+              <Trash size={14} /> Thrown away
             </Button>
           )}
         </div>

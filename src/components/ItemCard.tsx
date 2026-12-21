@@ -5,7 +5,7 @@ import { appStore, useApp, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { addToShopping, deleteItemOps, finishItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
-import { stockLabel } from '@/lib/format';
+import { itemDisplayParts, stockLabel } from '@/lib/format';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import { daysLeftLabel, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { skipTripOps, unskipOps } from '@/lib/shoppingTrip';
@@ -229,7 +229,15 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
         <ItemThumb item={item} size={42} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <p className="min-w-0 truncate text-[15px] font-medium">{item.name}</p>
+            {(() => {
+              const { title, sizeLabel } = itemDisplayParts(item);
+              return (
+                <p className="min-w-0 truncate text-[15px] font-medium">
+                  {title}
+                  {sizeLabel && <span className="ml-1.5 text-xs font-normal text-ink-3">{sizeLabel}</span>}
+                </p>
+              );
+            })()}
             <StatusBadge f={f} />
             <NeedsDetailsBadge item={item} />
           </div>
@@ -251,42 +259,43 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
 }
 
 /**
- * Two small labelled buttons under a grid tile: "Used" (or Open / Finished for days-in-use items)
- * and "Buy" (adds to the shopping list; reads "On list" when it is already there).
- * Drawn 32px tall with a 44pt hit area.
+ * Floating icon buttons on top of the bottom of a grid tile image:
+ * Tick (Used) and Trolley (Bought), matching the item detail page.
  */
-export function TileActions({ item, f, className, noCount }: ItemWithForecast & { className?: string; noCount?: boolean }) {
+export function TileActions({ item, className, noCount }: ItemWithForecast & { className?: string; noCount?: boolean }) {
   const q = useQuickActions();
-  const me = useMe();
-  const { tables } = useApp();
-  const onList = tables.shopping.some((s) => s.itemId === item.id && !s.checked);
   const out = item.qty <= 0;
   const count = item.countUses && !noCount;
-  const base = 'hit-44 flex h-8 min-w-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold leading-none whitespace-nowrap active:opacity-60 disabled:opacity-35';
-  const duration = f.mode === 'duration';
-  const useBtn = duration
-    ? item.openedAt || out
-      ? { label: 'Finished', aria: `Finished one ${item.name}`, run: () => q.finishOne(item), disabled: out }
-      : { label: 'Open', aria: `Open a new ${item.name}`, run: () => q.open(item), disabled: false }
-    : { label: 'Used', aria: `Used ${item.name}`, run: () => q.used(item), disabled: out };
+  const btn = 'hit-44 flex h-8 w-8 items-center justify-center rounded-full shadow-sm backdrop-blur-md active:opacity-60 disabled:opacity-35';
   return (
-    <div className={cx('grid gap-1.5', count ? 'grid-cols-[auto_1fr_1fr]' : 'grid-cols-2', className)} onClick={(e) => e.stopPropagation()}>
+    <div className={cx('flex items-center justify-end gap-1.5', className)} onClick={(e) => e.stopPropagation()}>
       {count && (
-        <button type="button" aria-label={`Add 1 use of ${item.name}`} disabled={out} onClick={() => q.countUse(item)} className={cx(base, 'bg-muted px-2.5 text-accent')}>
+        <button
+          type="button"
+          aria-label={`Add 1 use of ${item.name}`}
+          disabled={out}
+          onClick={() => q.countUse(item)}
+          className={cx(btn, 'bg-surface/90 text-xs font-semibold text-ink')}
+        >
           +1
         </button>
       )}
-      <button type="button" aria-label={useBtn.aria} disabled={useBtn.disabled} onClick={useBtn.run} className={cx(base, 'bg-muted text-accent')}>
-        {useBtn.label}
+      <button
+        type="button"
+        aria-label={`Used ${item.name}`}
+        disabled={out}
+        onClick={() => q.used(item)}
+        className={cx(btn, 'bg-surface/90 text-ink')}
+      >
+        <Check size={15} strokeWidth={2.2} />
       </button>
       <button
         type="button"
-        aria-label={onList ? `${item.name} is on the shopping list` : `Add ${item.name} to the shopping list`}
-        aria-pressed={onList}
-        onClick={() => addItemToList(item, f, me?.id)}
-        className={cx(base, onList ? 'bg-muted text-ink-3' : 'bg-accent-soft text-accent')}
+        aria-label={`Bought ${item.name}`}
+        onClick={() => q.bought(item)}
+        className={cx(btn, 'bg-accent text-accent-ink')}
       >
-        {onList ? 'On list' : 'Buy'}
+        <ShoppingCart size={15} strokeWidth={2} />
       </button>
     </div>
   );

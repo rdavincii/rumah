@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Pencil, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
@@ -180,11 +180,22 @@ const FAB_CLS =
 
 /** The round button above the tab bar. What it does depends on the tab. */
 function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
-  const { openScan } = useSheets();
+  const { openScan, openItemForm } = useSheets();
   const navigate = useNavigate();
   const [pickOpen, setPickOpen] = useState(false);
   const [meTarget, setMeTarget] = useState(readMeFab);
   const press = useRef<{ timer: number; long: boolean } | null>(null);
+
+  if (pathname.startsWith('/item/')) {
+    const itemId = pathname.slice('/item/'.length).split('/')[0];
+    if (itemId) {
+      return (
+        <button type="button" onClick={() => openItemForm({ itemId })} aria-label="Edit item" className={FAB_CLS}>
+          <Pencil size={22} />
+        </button>
+      );
+    }
+  }
 
   if (tab === 'today' || tab === 'home')
     return (

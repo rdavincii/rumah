@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Archive, Camera, ChevronDown, LoaderCircle, Trash2, X } from 'lucide-react';
+import { Archive, Camera, ChevronDown, LoaderCircle, Search, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { commit, remoteConfig, useApp, useMe } from '@/app/state';
 import type { ItemDraft } from '@/app/sheets';
@@ -11,7 +11,8 @@ import { basisFactor, basisNeeds, fromBasis, initialBasis, macrosLine, macrosPer
 import { suggestItemNutrition, type SuggestResult } from '@/lib/itemNutritionAi';
 import { isCancelled } from '@/lib/api';
 import { newId, round } from '@/lib/ops';
-import { plural, portionWord, singular } from '@/lib/format';
+import { itemDisplayParts, plural, portionWord, singular } from '@/lib/format';
+import { fetchPhotoOnWhiteCanvas, searchProductPhotos, type ProductPhotoResult } from '@/lib/off';
 import { defaultPortion, isAutoPortion, portionForUnit } from '@/lib/portionDefaults';
 import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
 import { formatPrice, formatPriceInput } from '@/lib/price';
@@ -53,7 +54,14 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const { photo: draftPhoto, ...draftFields } = draft ?? {};
   const base: Partial<Item> = existing ?? { category: 'pantry', unit: 'pcs', qty: 1, lowThreshold: 0, useStep: 1, ...draftFields };
 
-  const [name, setName] = useState(base.name ?? '');
+  const initialParts = itemDisplayParts({
+    name: base.name ?? '',
+    size: base.size,
+    packG: numOrUndef(base.packG),
+    category: base.category,
+  });
+  const [name, setName] = useState(base.size || (base.name && initialParts.sizeLabel && base.name.trim() !== initialParts.title) ? initialParts.title : base.name ?? '');
+  const [sizeText, setSizeText] = useState(base.size ?? (base.name && initialParts.sizeLabel && base.name.trim() !== initialParts.title ? initialParts.sizeLabel : ''));
   const categories = useInventoryCategories().list;
   const stores = useKnownStores();
   const [brand, setBrand] = useState(base.brand ?? '');
@@ -168,6 +176,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   // Photo: a new one waiting to be saved, or the current URL (cleared = removed).
   const [photo, setPhoto] = useState<Blob | null>(draftPhoto ?? null);
   const [imageUrl, setImageUrl] = useState(base.imageUrl ?? '');
+  const [photoSheet, setPhotoSheet] = useState(false);
   const pendingUpload = usePendingPhoto(existing?.id);
   const photoRef = useRef<HTMLInputElement>(null);
   const photoPreview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
@@ -295,6 +304,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
     const openedAt = duration && openedOn ? openedIso(openedOn, base.openedAt) : '';
     const fields = {
       name: name.trim(),
+      size: sizeText.trim(),
       brand: brand.trim(),
       category,
       locationId,
@@ -401,12 +411,12 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
 
   // Summaries shown on the closed rows, so you can see what's set without opening them.
   const summaries: Record<SectionId, string> = {
-    portions: portions ? `${portions} ${pName(2)}` : 'Whole only',
+    portions: countUses ? 'Count uses' : portions ? `${portions} ${pName(2)}` : 'Whole only',
     tracking: [
+      countUses ? (usesPerPack ? `Count uses · ${usesPerPack} per ${unitWord}` : 'Count uses') : portions ? `${portions} ${pName(2)}` : 'Whole only',
       duration
         ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(' · ')
         : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
-      countUses ? 'Counting uses' : '',
     ].filter(Boolean).join(' · '),
     nutrition:
       suggest.status === 'loading'
@@ -480,11 +490,11 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
           <div className="relative shrink-0" data-detail="photo">
             <button
               type="button"
-              onClick={() => photoRef.current?.click()}
+              onClick={() => setPhotoSheet(true)}
               className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-muted text-ink-3 active:opacity-70"
               aria-label={shownImage ? 'Change photo' : 'Add photo'}
             >
-              {shownImage ? <img src={shownImage} alt="" width={56} height={56} className="h-full w-full object-cover" /> : <Camera size={20} strokeWidth={1.75} />}
+              {shownImage ? <img src={shownImage} alt="" width={56} height={56} className="h-full w-full bg-white object-contain" /> : <Camera size={20} strokeWidth={1.75} />}
             </button>
             {shownImage && (
               <button
@@ -507,7 +517,16 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             onChange={(e) => setName(e.target.value)}
             placeholder="Item name"
             aria-label="Name"
-            className="h-11 min-w-0 flex-1 bg-transparent text-[22px] font-semibold leading-7 text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
+            className="h-11 min-w-0 flex-1 bg-transparent text-[20px] font-semibold leading-7 text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
+          />
+          <input
+            name="item-size"
+            autoComplete="off"
+            value={sizeText}
+            onChange={(e) => setSizeText(e.target.value)}
+            placeholder="Weight"
+            aria-label="Weight or size"
+            className="h-9 w-20 shrink-0 rounded-xl bg-muted px-2.5 text-center text-sm font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
           />
           <button type="button" onClick={onClose} className="-mr-1 h-11 shrink-0 px-1 text-[17px] text-accent active:opacity-60">
             Cancel
@@ -550,13 +569,9 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
       </div>
 
       <div className="mt-3 divide-y divide-line overflow-hidden rounded-2xl bg-muted">
-        <Section title="Portions" summary={summaries.portions} open={!!open.portions} onToggle={() => toggle('portions')}>
-          <NumTile label={`1 ${unitWord} has`} value={per} onChange={setPer} integer placeholder="14" />
+        <Section detail="usage" title="Tracking & portions" summary={summaries.tracking} open={!!open.tracking || !!open.portions} onToggle={() => toggle('tracking')}>
+          <NumTile label={`1 ${unitWord} has`} value={per} onChange={setPer} integer placeholder="Whole" />
           <ComboTile label="Portion name" value={portionName} onChange={pickPortion} options={portionOptions} placeholder="slices" emptyLabel="portions" />
-          <Hint>{portions ? `“Used” takes 1 ${pName(1)} at a time` : 'Like 14 slices in a loaf. Leave empty to count whole ones'}</Hint>
-        </Section>
-
-        <Section detail="usage" title="Tracking" summary={summaries.tracking} open={!!open.tracking} onToggle={() => toggle('tracking')}>
           {showPersonal && (
             <div className="col-span-2 bg-muted px-4 py-2">
               <Seg
@@ -619,7 +634,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             </>
           ) : (
             <>
-              <NumTile label="Each “Used” takes" value={step} onChange={setStep} suffix={portions ? pName(2) : unitWord} />
+              <NumTile label="Each “Used” takes" value={step} onChange={setStep} suffix={portions || portionName.trim() ? pName(2) : unitWord} />
               {lastsAbout}
             </>
           )}
@@ -763,6 +778,26 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             Delete
           </button>
         </div>
+      )}
+      {photoSheet && (
+        <ProductPhotoPickerSheet
+          initialQuery={[brand, name, sizeText].filter(Boolean).join(' ')}
+          onTakeOrUpload={() => {
+            setPhotoSheet(false);
+            photoRef.current?.click();
+          }}
+          onPickUrl={async (url) => {
+            setPhotoSheet(false);
+            const cleanBlob = await fetchPhotoOnWhiteCanvas(url);
+            if (cleanBlob) {
+              setPhoto(cleanBlob);
+            } else {
+              setPhoto(null);
+              setImageUrl(url);
+            }
+          }}
+          onClose={() => setPhotoSheet(false)}
+        />
       )}
     </Sheet>
   );
@@ -1257,4 +1292,108 @@ function openedEventOps(itemId: string, at: string, previous: string | undefined
     .sort((a, b) => b.at.localeCompare(a.at))[0];
   if (last && previous) return [{ t: 'upsert', table: 'events', row: { id: last.id, at } }];
   return [{ t: 'upsert', table: 'events', row: { id: newId(), itemId, type: 'opened', qty: 0, memberId, at } }];
+}
+
+function ProductPhotoPickerSheet({
+  initialQuery,
+  onTakeOrUpload,
+  onPickUrl,
+  onClose,
+}: {
+  initialQuery: string;
+  onTakeOrUpload: () => void;
+  onPickUrl: (url: string) => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState(initialQuery);
+  const [results, setResults] = useState<ProductPhotoResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const runSearch = async (q: string) => {
+    const trimmed = q.trim();
+    if (!trimmed) {
+      setResults([]);
+      return;
+    }
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setLoading(true);
+    try {
+      const cfg = remoteConfig();
+      const found = await searchProductPhotos(trimmed, {
+        endpoint: cfg?.url,
+        passcode: cfg?.passcode,
+        signal: ctrl.signal,
+      });
+      if (!ctrl.signal.aborted) setResults(found);
+    } finally {
+      if (!ctrl.signal.aborted) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (initialQuery.trim()) void runSearch(initialQuery);
+    return () => abortRef.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <Sheet open onClose={onClose} title="Item photo">
+      <div className="space-y-3">
+        <Button variant="soft" className="w-full" onClick={onTakeOrUpload}>
+          <Camera size={17} /> Take photo or choose from gallery
+        </Button>
+
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void runSearch(query);
+          }}
+        >
+          <div className="relative min-w-0 flex-1">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search Lotus's / product database…"
+              aria-label="Search product photo"
+              className="h-11 w-full rounded-xl bg-muted pl-9 pr-3 text-base text-ink outline-none placeholder:text-ink-3"
+            />
+          </div>
+          <Button type="submit" variant="primary" disabled={loading || !query.trim()}>
+            {loading ? <LoaderCircle size={16} className="animate-spin" /> : 'Search'}
+          </Button>
+        </form>
+
+        {loading && results.length === 0 ? (
+          <p className="py-6 text-center text-sm text-ink-3">Searching Lotus’s & product database…</p>
+        ) : results.length === 0 ? (
+          <p className="py-4 text-center text-xs text-ink-3">
+            Search a product name or brand (e.g. “Milo 1kg”, “Habhal Kicap Manis”) to find a clean white-background photo.
+          </p>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            {results.map((r) => (
+              <button
+                key={r.url}
+                type="button"
+                onClick={() => onPickUrl(r.url)}
+                className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface p-1.5 text-left active:opacity-70"
+              >
+                <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-white p-1.5">
+                  <img src={r.url} alt={r.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
+                </div>
+                <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-tight text-ink">{r.title}</p>
+                <p className="mt-0.5 truncate text-[10px] text-ink-3">{r.source}</p>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
 }

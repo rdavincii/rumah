@@ -4,6 +4,7 @@ import { CompactRow, CompactRows } from './CompactRow';
 import { Card } from '@/features/me/ui/Card';
 import { cn } from '@/features/me/ui/cn';
 import { useSettings } from '@/lib/me/data';
+import { quoteFor } from '@/lib/me/quotes';
 import { useTodayStats } from './useTodayStats';
 
 /**
@@ -11,8 +12,9 @@ import { useTodayStats } from './useTodayStats';
  * so it works while the journal is locked; the buttons open the private journal.
  */
 export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Label it as the journal ("Journal", Morning / Night) for Today. */ journal?: boolean } = {}) {
-  const { minutesNow } = useSettings();
+  const { today, minutesNow } = useSettings();
   const { checkin } = useTodayStats();
+  const quote = quoteFor(today);
   const morning = !!checkin?.morning_completed_at;
   const evening = !!checkin?.evening_completed_at;
   const isEvening = minutesNow >= 17 * 60;
@@ -45,11 +47,14 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
       );
     };
     return (
-      <Card className="flex h-full flex-col justify-between gap-1 px-3 pt-3 pb-1">
+      <Card className="flex h-full flex-col justify-between gap-1.5 px-3 pt-3 pb-1">
         <Link to="/me/journal" className="press flex min-w-0 items-center gap-2 text-[15px] font-semibold">
           <NotebookPen size={16} className="shrink-0 text-accent" aria-hidden /> {journal ? 'Journal' : 'Check-in'}
           <ChevronRight size={16} className="ml-auto shrink-0 text-ink-2" aria-hidden />
         </Link>
+        <p className="my-auto py-1 text-center text-xs italic leading-snug text-ink-2">
+          “{quote}”
+        </p>
         <CompactRows>
           {row('morning', morning, !morning && !isEvening)}
           {row('evening', evening, !evening && isEvening)}
@@ -66,6 +71,9 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
           {morning && evening ? 'All done today' : isEvening ? 'How did today go?' : 'Set your focus for today'}
         </p>
       </div>
+      <p className="py-1 text-center text-xs italic leading-snug text-ink-2">
+        “{quote}”
+      </p>
       <div className="flex gap-2">
         {btn('morning', morning, !morning && !isEvening)}
         {btn('evening', evening, !evening && isEvening)}

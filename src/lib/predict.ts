@@ -328,3 +328,24 @@ export function stockLevel(item: Item, f: Forecast): number {
   const ref = Math.max(item.lowThreshold * 3, 1);
   return Math.max(0.03, Math.min(1, item.qty / ref));
 }
+
+/**
+ * 0..100 integer percentage of the current open pack (from usesPerPack, duration progress,
+ * fractional portions, or stockLevel). 100% when full, 0% when out of stock.
+ */
+export function openPackPercent(item: Item, f: Forecast): number {
+  if (item.qty <= 0) return 0;
+  if (f.uses?.perPack && f.uses.perPack > 0) {
+    const rem = Math.max(0, Math.min(1, 1 - f.uses.current / f.uses.perPack));
+    return Math.max(1, Math.round(rem * 100));
+  }
+  if (f.mode === 'duration' && f.unit?.progress != null) {
+    const rem = Math.max(0, Math.min(1, 1 - f.unit.progress));
+    return Math.max(1, Math.round(rem * 100));
+  }
+  const frac = item.qty - Math.floor(item.qty);
+  if (frac > 1e-4 && frac < 0.9999) {
+    return Math.max(1, Math.min(99, Math.round(frac * 100)));
+  }
+  return Math.max(1, Math.min(100, Math.round(stockLevel(item, f) * 100)));
+}

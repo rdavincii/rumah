@@ -66,6 +66,8 @@ export interface UsageInput {
   done: boolean;
   today: LocalDate;
   now?: Date;
+  /** Items linked directly from the user's custom skincare routine steps for this day. */
+  linkedItemIds?: readonly string[];
 }
 
 /** Ops that make the products' usage match the routine tick. Pure. */
@@ -74,10 +76,12 @@ export function skincareUsageOps(input: UsageInput): Op[] {
   const now = input.now ?? new Date();
   const byId = new Map(events.map(e => [e.id, e]));
   const ops: Op[] = [];
+  const linkedSet = new Set(input.linkedItemIds ?? []);
 
   if (!done) {
     // Undo whatever this slot logged, for every product (even one taken off the routine since).
-    for (const item of memberSkincare(items, memberId)) {
+    for (const item of items) {
+      if (item.archived) continue;
       const used = byId.get(skincareUsageId(memberId, item.id, date, period));
       if (used) {
         ops.push({ t: 'delete', table: 'events', id: used.id });
@@ -92,11 +96,25 @@ export function skincareUsageOps(input: UsageInput): Op[] {
     return ops;
   }
 
+  const scheduled = routineItems(items, memberId, period, date);
+  const seen = new Set(scheduled.map(i => i.id));
+  const activeItems = [...scheduled];
+  for (const item of items) {
+    if (!seen.has(item.id) && linkedSet.has(item.id) && !item.archived && (!item.ownerId || item.ownerId === memberId)) {
+      seen.add(item.id);
+      activeItems.push(item);
+    }
+  }
+
   const when = usageTime(date, period, today, now);
-  for (const item of routineItems(items, memberId, period, date)) {
+  for (const item of activeItems) {
     const id = skincareUsageId(memberId, item.id, date, period);
     if (byId.has(id)) continue; // already counted
-    if (isDurationItem(item)) {
+    // If usesPerPack is set, or the item is linked in a custom routine step with portions/uses, deduct 1 use from stock.
+    const stepFromPack = item.usesPerPack && item.usesPerPack > 0 ? Math.round((1 / item.usesPerPack) * 1000) / 1000 : 0;
+    const linkedPortions = linkedSet.has(item.id) && item.usesPerUnit && item.usesPerUnit > 1 ? Math.round((1 / item.usesPerUnit) * 1000) / 1000 : 0;
+    const deductAmount = stepFromPack || linkedPortions;
+    if (isDurationItem(item) && !deductAmount) {
       ops.push({ t: 'upsert', table: 'events', row: { id, itemId: item.id, type: 'used', qty: 0, memberId, at: when.toISOString() } });
       if (!item.openedAt && item.qty > 0) {
         const at = when.toISOString();
@@ -105,7 +123,7 @@ export function skincareUsageOps(input: UsageInput): Op[] {
       }
       continue;
     }
-    const consumed = consumeItem(item, { memberId, now: when });
+    const consumed = consumeItem(item, { memberId, now: when }, deductAmount || undefined);
     for (const op of consumed) {
       if (op.t === 'upsert' && op.table === 'events') ops.push({ ...op, row: { ...op.row, id } });
       else ops.push(op);

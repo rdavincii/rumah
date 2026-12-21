@@ -322,17 +322,37 @@ export function Sheet({
   useEffect(() => {
     if (!open) return;
     const token = {};
+    const wasEmpty = sheetStack.length === 0;
+    const savedY = wasEmpty ? window.scrollY : 0;
     sheetStack.push(token);
     // Only the top-most sheet closes on Escape (sheets can open inside sheets).
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && sheetStack[sheetStack.length - 1] === token && closeRef.current();
     window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const body = document.body;
+    const docEl = document.documentElement;
+    if (wasEmpty) {
+      docEl.style.overflow = 'hidden';
+      body.style.overflow = 'hidden';
+      body.style.position = 'fixed';
+      body.style.top = `-${savedY}px`;
+      body.style.left = '0';
+      body.style.right = '0';
+      body.style.width = '100%';
+    }
     return () => {
       window.removeEventListener('keydown', onKey);
       const i = sheetStack.indexOf(token);
       if (i >= 0) sheetStack.splice(i, 1);
-      document.body.style.overflow = prev;
+      if (sheetStack.length === 0) {
+        docEl.style.overflow = '';
+        body.style.overflow = '';
+        body.style.position = '';
+        body.style.top = '';
+        body.style.left = '';
+        body.style.right = '';
+        body.style.width = '';
+        window.scrollTo(0, savedY);
+      }
     };
   }, [open]);
 
@@ -344,12 +364,12 @@ export function Sheet({
   return (
     <div
       ref={rootRef}
-      className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center', !open && 'pointer-events-none')}
+      className={cx('fixed inset-0 z-50 flex items-end justify-center overscroll-contain sm:items-center', !open && 'pointer-events-none')}
       role="dialog"
       aria-modal="true"
       aria-label={c.title}
     >
-      <div data-state={state} className="sheet-backdrop absolute inset-0 bg-black/40" onClick={onClose} />
+      <div data-state={state} className="sheet-backdrop touch-none absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         ref={panelRef}
         data-state={state}

@@ -151,4 +151,27 @@ describe('ticking the skincare habit logs usage', () => {
     A.logSkincare(ctx(), 'am', TODAY, 'done');
     expect(server.tables.events).toHaveLength(0);
   });
+  it('a habit linked to an inventory item deducts 1 use and logs a meal when eatLog is on, and undoes cleanly', () => {
+    const shake = item({
+      id: 'shake',
+      name: 'Protein Shake',
+      category: 'beverages',
+      unit: 'tub',
+      qty: 1,
+      usesPerUnit: 20,
+      portionName: 'scoop',
+      unitKcal: 2400,
+      unitProteinG: 480,
+      routine: undefined,
+    });
+    server.commit([{ t: 'upsert', table: 'items', row: { ...shake } }]);
+    const h = A.createHabit(ctx(), { name: 'Drink protein', category: 'health', icon: 'sparkles', frequency_type: 'daily', item_id: 'shake' });
+    expect(A.toggleHabit(ctx(), h, TODAY)).toBe('done');
+    expect(server.tables.items.find(i => i.id === 'shake')!.qty).toBeCloseTo(0.95);
+    expect(server.tables.meals).toHaveLength(1);
+    expect(server.tables.meals[0]!.kcal).toBe(120);
+    expect(A.toggleHabit(ctx(), h, TODAY)).toBe('cleared');
+    expect(server.tables.items.find(i => i.id === 'shake')!.qty).toBeCloseTo(1);
+    expect(server.tables.meals).toHaveLength(0);
+  });
 });

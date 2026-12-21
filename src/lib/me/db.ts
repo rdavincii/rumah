@@ -83,6 +83,8 @@ export interface Habit extends OwnedRow {
   start_date: LocalDate;
   archived_at: string | null;
   sort_order: number;
+  /** Optional inventory item ID linked to this habit (ticking the habit uses 1 of the item). */
+  item_id?: string | null;
 }
 
 export type CompletionStatus = 'done' | 'skipped' | 'progress';

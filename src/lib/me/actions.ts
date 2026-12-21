@@ -8,6 +8,9 @@ import { uuid, stableId } from './uuid';
 import { IRRITATED_NOTE, parseSkincare } from './skincare';
 import { parseRoutines, stepsOn, type Routines } from './skincareRoutine';
 import { countUsageOn, skincareCountOps, skincareUsageOps } from './skincareUsage';
+import { consumeItem } from '@/lib/actions';
+import { eatLogPref, itemFood, mealFromUse } from '@/lib/food/stockMeals';
+import type { ItemEvent, Op } from '@/lib/types';
 import {
   addDays, addMonths, endOfWeek, startOfWeek, weekdayOf, type LocalDate, type Weekday,
 } from './dates';
@@ -75,6 +78,7 @@ export interface HabitInput {
   target_value?: number | null;
   target_unit?: string | null;
   reminder_time?: string | null;
+  item_id?: string | null;
 }
 
 function habitFields(i: HabitInput) {
@@ -93,6 +97,7 @@ function habitFields(i: HabitInput) {
     target_value: target,
     target_unit: target ? clean(i.target_unit) : null,
     reminder_time: i.reminder_time || null,
+    item_id: clean(i.item_id),
   };
 }
 
@@ -156,6 +161,7 @@ export function setCompletion(ctx: Ctx, habit: Habit, date: LocalDate, input: { 
     awardXp(ctx, { event_key: xpKey.habit(habit.id, date), kind: 'habit', xp: XP_VALUES.habit, local_date: date });
   }
   syncSkincareUsage(ctx, habit.id, date, input.status === 'done');
+  syncHabitItemUsage(ctx, habit.id, date, input.status === 'done');
   refreshAchievements(ctx);
 }
 
@@ -163,6 +169,7 @@ export function clearCompletion(ctx: Ctx, habitId: string, date: LocalDate): voi
   const id = completionId(ctx, habitId, date);
   if (ctx.engine.get('habit_completions', id)) ctx.engine.remove('habit_completions', id);
   syncSkincareUsage(ctx, habitId, date, false);
+  syncHabitItemUsage(ctx, habitId, date, false);
 }
 
 /**
@@ -174,12 +181,81 @@ function syncSkincareUsage(ctx: Ctx, habitId: string, date: LocalDate, done: boo
   const period = raw?.am_habit === habitId ? 'am' : raw?.pm_habit === habitId ? 'pm' : null;
   if (!period || typeof ctx.engine.householdTables !== 'function') return;
   const t = ctx.engine.householdTables();
-  const input = { items: t.items ?? [], events: t.events ?? [], memberId: ctx.userId, period, date, done, today: ctx.today } as const;
-  const ops = countUsageOn(raw) ? skincareUsageOps(input) : [];
-  // Steps linked to an inventory product that run that day: each "Count uses" product gets one use.
   const steps = parseRoutines(raw?.routines)?.[period] ?? [];
   const linkedItemIds = stepsOn(steps, weekdayOf(date)).map(s => s.itemId).filter((id): id is string => !!id);
-  ops.push(...skincareCountOps({ ...input, linkedItemIds }));
+  const input = { items: t.items ?? [], events: t.events ?? [], memberId: ctx.userId, period, date, done, today: ctx.today, linkedItemIds } as const;
+  const ops = countUsageOn(raw) ? skincareUsageOps(input) : [];
+  ops.push(...skincareCountOps(input));
+  if (ops.length) ctx.engine.commitRaw(ops);
+}
+
+/**
+ * If a habit is linked to an inventory item (`habit.item_id`), ticking the habit Done automatically
+ * deducts 1 use/portion from stock, logs +1 use count if `countUses` is on, and logs a meal to Food
+ * if `eatLogPref(item)` is on. Un-ticking reverses it cleanly.
+ */
+function syncHabitItemUsage(ctx: Ctx, habitId: string, date: LocalDate, done: boolean): void {
+  if (typeof ctx.engine.householdTables !== 'function') return;
+  const habit = ctx.engine.get('habits', habitId);
+  const itemId = habit?.item_id;
+  if (!itemId) return;
+  const t = ctx.engine.householdTables();
+  const items = t.items ?? [];
+  const events = t.events ?? [];
+  const meals = t.meals ?? [];
+  const foods = t.foods ?? [];
+  const useId = stableId(ctx.userId, 'habit-use', habitId, itemId, date);
+  const countId = stableId(ctx.userId, 'habit-count', habitId, itemId, date);
+  const mealId = stableId(ctx.userId, 'habit-meal', habitId, itemId, date);
+  const byId = new Map(events.map(e => [e.id, e]));
+  const ops: Op[] = [];
+
+  if (!done) {
+    const used = byId.get(useId);
+    if (used) {
+      ops.push({ t: 'delete', table: 'events', id: useId });
+      if (used.qty > 0) ops.push({ t: 'inc', table: 'items', id: itemId, field: 'qty', delta: used.qty });
+    }
+    if (byId.has(countId)) ops.push({ t: 'delete', table: 'events', id: countId });
+    if (meals.some(m => m.id === mealId || m.eventId === useId)) {
+      for (const m of meals) {
+        if (m.id === mealId || m.eventId === useId) ops.push({ t: 'delete', table: 'meals', id: m.id });
+      }
+    }
+    if (ops.length) ctx.engine.commitRaw(ops);
+    return;
+  }
+
+  const item = items.find(i => i.id === itemId && !i.archived);
+  if (!item) return;
+  const when = date === ctx.today ? new Date() : new Date(`${date}T09:00:00`);
+  if (!byId.has(useId) && item.qty > 0) {
+    const packStep = item.usesPerPack && item.usesPerPack > 0 && (!item.usesPerUnit || item.usesPerUnit <= 1)
+      ? Math.round((1 / item.usesPerPack) * 1000) / 1000
+      : undefined;
+    const consumed = consumeItem(item, { memberId: ctx.userId, now: when }, packStep);
+    let eventRow: ItemEvent | null = null;
+    for (const op of consumed) {
+      if (op.t === 'upsert' && op.table === 'events') {
+        eventRow = { ...(op.row as unknown as ItemEvent), id: useId };
+        ops.push({ ...op, row: { ...op.row, id: useId } });
+      } else {
+        ops.push(op);
+      }
+    }
+    if (eventRow && eatLogPref(item)) {
+      const tz = ctx.engine.get('profiles', ctx.userId)?.timezone || 'Asia/Kuala_Lumpur';
+      const meal = mealFromUse({ item, event: eventRow, memberId: ctx.userId, food: itemFood(item, foods), tz });
+      const cleanMeal: { id: string } & Record<string, unknown> = { id: mealId };
+      for (const [k, v] of Object.entries({ ...meal, id: mealId, eventId: useId })) {
+        if (v !== undefined) cleanMeal[k] = v;
+      }
+      ops.push({ t: 'upsert', table: 'meals', row: cleanMeal });
+    }
+  }
+  if (item.countUses && !byId.has(countId)) {
+    ops.push({ t: 'upsert', table: 'events', row: { id: countId, itemId: item.id, type: 'counted', qty: 1, memberId: ctx.userId, at: when.toISOString() } });
+  }
   if (ops.length) ctx.engine.commitRaw(ops);
 }
 

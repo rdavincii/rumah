@@ -113,6 +113,8 @@ export interface Item {
   needsDetails?: boolean;
   /** Receipt line names confirmed as this item (normalised, e.g. "munchys oatkrunch 208g"), matched exactly on later scans. */
   receiptNames?: string[];
+  /** Optional pack weight / size text shown next to the item name (e.g. "1kg", "500ml"). */
+  size?: string;
 }
 
 export type UsageMode = 'count' | 'duration';

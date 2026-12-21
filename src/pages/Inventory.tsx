@@ -15,10 +15,11 @@ import { applyOrder, useListOrder } from '@/lib/order';
 import { ArrangeButton, ArrangeSheet, SortToggle } from '@/components/Arrange';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 
-import { routineDays } from '@/lib/predict';
+import { openPackPercent, routineDays } from '@/lib/predict';
 
 type Filter = 'all' | 'low' | 'expiring' | string;
 type Group = 'category' | 'location' | 'owner';
+type SortBy = 'custom' | 'percent' | 'name' | 'expiry';
 
 const STATUS_RANK = { out: 0, low: 1, soon: 2, ok: 3 } as const;
 
@@ -37,6 +38,23 @@ export function InventoryPage() {
   const ownerOrder = useListOrder('inventoryOwners');
   const [sortGroups, setSortGroups] = useState(false);
   const [sorting, setSorting] = useState(false);
+  const [sortBy, setSortBy] = useState<SortBy>(() => {
+    try {
+      const v = localStorage.getItem('rumah.inventorySortBy');
+      if (v === 'percent' || v === 'name' || v === 'expiry' || v === 'custom') return v;
+    } catch {
+      // ignore
+    }
+    return 'custom';
+  });
+  const pickSortBy = (next: SortBy) => {
+    setSortBy(next);
+    try {
+      localStorage.setItem('rumah.inventorySortBy', next);
+    } catch {
+      // ignore
+    }
+  };
   // Your own item order inside each section, one saved order per way of grouping (on this device only).
   const itemOrder = useListOrder(`inventoryItems.${group}`);
 
@@ -56,6 +74,7 @@ export function InventoryPage() {
   const [routine, setRoutine] = useState<'' | 'am' | 'pm'>('');
   const hasRoutines = forecasts.some((x) => x.item.routine);
   const hasOwners = forecasts.some((x) => x.item.ownerId);
+  const showAmPm = hasRoutines && (filter === 'all' || filter === 'skincare');
 
   const missing = useMissing();
   const incomplete = useMemo(() => new Set(forecasts.filter(({ item }) => needsDetails(item, missing(item))).map((x) => x.item.id)), [forecasts, missing]);
@@ -66,15 +85,15 @@ export function InventoryPage() {
       if (q && !`${item.name} ${item.brand ?? ''}`.toLowerCase().includes(q)) return false;
       // A person's view: their own things plus shared ones.
       if (owner && item.ownerId && item.ownerId !== owner) return false;
-      if (routine && !(item.routine === routine || item.routine === 'both')) return false;
-      if (routine && routineDays(item).length && !routineDays(item).includes(new Date().getDay())) return false;
+      if (showAmPm && routine && !(item.routine === routine || item.routine === 'both')) return false;
+      if (showAmPm && routine && routineDays(item).length && !routineDays(item).includes(new Date().getDay())) return false;
       if (filter === 'low') return f.status === 'out' || f.status === 'low';
       if (filter === 'expiring') return !!f.expiry;
       if (filter === 'incomplete') return incomplete.has(item.id);
       if (filter !== 'all') return item.category === filter;
       return true;
     });
-  }, [forecasts, query, filter, owner, routine, incomplete]);
+  }, [forecasts, query, filter, owner, routine, showAmPm, incomplete]);
 
   const groups = useMemo(() => {
     const map = new Map<string, ItemWithForecast[]>();
@@ -84,10 +103,22 @@ export function InventoryPage() {
       if (list) list.push(x);
       else map.set(key, [x]);
     }
-    for (const list of map.values()) {
-      list.sort((a, b) => STATUS_RANK[a.f.status] - STATUS_RANK[b.f.status] || a.item.name.localeCompare(b.item.name));
+    for (const [k, list] of map) {
+      if (sortBy === 'percent') {
+        list.sort((a, b) => openPackPercent(a.item, a.f) - openPackPercent(b.item, b.f) || a.item.name.localeCompare(b.item.name));
+      } else if (sortBy === 'name') {
+        list.sort((a, b) => a.item.name.localeCompare(b.item.name));
+      } else if (sortBy === 'expiry') {
+        list.sort((a, b) => {
+          const ea = a.item.expiryDate || '9999-99-99';
+          const eb = b.item.expiryDate || '9999-99-99';
+          return ea.localeCompare(eb) || a.item.name.localeCompare(b.item.name);
+        });
+      } else {
+        list.sort((a, b) => STATUS_RANK[a.f.status] - STATUS_RANK[b.f.status] || a.item.name.localeCompare(b.item.name));
+        map.set(k, applyOrder(list, itemOrder.order, (x) => x.item.id));
+      }
     }
-    for (const [k, list] of map) map.set(k, applyOrder(list, itemOrder.order, (x) => x.item.id));
     const label = (k: string) =>
       group === 'category'
         ? categoryInfo(k).label
@@ -100,7 +131,7 @@ export function InventoryPage() {
       .sort((a, b) => order(a.key) - order(b.key) || a.label.localeCompare(b.label));
     // Locations / people follow the order set in "Sort groups" (categories already did above).
     return group === 'category' ? sorted : applyOrder(sorted, group === 'owner' ? ownerOrder.order : locOrder.order, (g) => g.key);
-  }, [visible, group, locations, members, catOrder.list, locOrder.order, ownerOrder.order, itemOrder.order]);
+  }, [visible, group, sortBy, locations, members, catOrder.list, locOrder.order, ownerOrder.order, itemOrder.order]);
 
   return (
     <>
@@ -136,7 +167,7 @@ export function InventoryPage() {
           className="pl-10"
         />
       </div>
-      <div className="mb-3 flex flex-wrap gap-2">
+      <div className="mb-2 flex gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
           All
         </Chip>
@@ -151,21 +182,25 @@ export function InventoryPage() {
             Incomplete <span className="tabular-nums opacity-70">{incomplete.size}</span>
           </Chip>
         )}
-        {usedCategories.map((c) => (
-          <Chip key={c.id} active={filter === c.id} onClick={() => setFilter(c.id)}>
-            <c.icon size={14} /> {c.label}
-          </Chip>
-        ))}
       </div>
-      {(hasOwners || hasRoutines) && (
-        <div className="mb-3 flex flex-wrap gap-2">
+      {usedCategories.length > 0 && (
+        <div className="mb-2 flex gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {usedCategories.map((c) => (
+            <Chip key={c.id} active={filter === c.id} onClick={() => setFilter(filter === c.id ? 'all' : c.id)}>
+              <c.icon size={14} /> {c.label}
+            </Chip>
+          ))}
+        </div>
+      )}
+      {(hasOwners || showAmPm) && (
+        <div className="mb-3 flex gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {hasOwners &&
             tables.members.map((m) => (
               <Chip key={m.id} active={owner === m.id} onClick={() => setOwner(owner === m.id ? '' : m.id)}>
                 <Avatar member={m} size={16} /> {m.name}
               </Chip>
             ))}
-          {hasRoutines && (
+          {showAmPm && (
             <>
               <Chip active={routine === 'am'} onClick={() => setRoutine(routine === 'am' ? '' : 'am')}>
                 <Sun size={14} /> AM today
@@ -195,9 +230,28 @@ export function InventoryPage() {
       <SwipeHint show={forecasts.length > 0 && view === 'list' && !sorting} />
 
       {sorting && groups.length > 0 && (
-        <div className="mt-3 flex items-center gap-2">
-          <p className="min-w-0 flex-1 text-sm text-ink-3">{view === 'small' || view === 'grid' ? 'Drag the tiles' : 'Drag the handles'} to order items in each group. Saved on this device and used in every view.</p>
-          <ArrangeButton label={group === 'category' ? 'Sort categories' : group === 'owner' ? 'Sort people' : 'Sort locations'} onClick={() => setSortGroups(true)} />
+        <div className="mt-3 space-y-2">
+          <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <span className="text-xs font-medium text-ink-3">Order by:</span>
+            {([
+              { id: 'custom', label: 'Drag order' },
+              { id: 'percent', label: 'Percentage' },
+              { id: 'name', label: 'Name' },
+              { id: 'expiry', label: 'Expiring date' },
+            ] as const).map((opt) => (
+              <Chip key={opt.id} active={sortBy === opt.id} onClick={() => pickSortBy(opt.id)}>
+                {opt.label}
+              </Chip>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-sm text-ink-3">
+              {sortBy === 'custom'
+                ? `${view === 'small' || view === 'grid' ? 'Drag the tiles' : 'Drag the handles'} to order items in each group.`
+                : `Items in each ${group} are sorted by ${sortBy === 'percent' ? 'current percentage' : sortBy === 'name' ? 'name' : 'expiring date'}.`}
+            </p>
+            <ArrangeButton label={group === 'category' ? 'Sort categories' : group === 'owner' ? 'Sort people' : 'Sort locations'} onClick={() => setSortGroups(true)} />
+          </div>
         </div>
       )}
 

@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.43',
+    date: '2026-12-21',
+    items: [
+      'Skincare and Habits now connect directly to Inventory and Food: ticking a routine or linked habit deducts 1 use from stock (and logs to Food when enabled).',
+      'Inventory tiles place the Used (✓) and Buy (🛒) icon buttons at the bottom of the product photo, and show a Red / Orange / Yellow percentage bar at the top.',
+      'Inventory filters sit on three horizontal scrollable rows (with AM/PM shown only for All and Skincare), and items can be sorted by Percentage, Name, Expiring date or Drag order inside each category.',
+      'Item page shows a single-line nutrition summary, keeps action buttons on one row, places item weight/size beside the name, and turns the floating scan button into a Pencil edit button.',
+      'Item editor merges Tracking & portions, shows “Count uses” in the summary, searches Lotus’s & product databases for clean white-background photos, expands DD/MM/YY dates to DD/MM/YYYY, and locks background scrolling.',
+      'Me Check-in shows a daily motivational quote, and both the Skincare week card and Money “This week” card have left/right arrows to view past weeks.',
+    ],
+  },
+  {
     version: '1.42',
     date: '2026-12-20',
     items: [
