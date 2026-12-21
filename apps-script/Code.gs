@@ -2561,16 +2561,23 @@ function searchProductPhotos_(query) {
     seen[url] = true;
     out.push({ url: url, title: String(title || q).trim(), source: source });
   }
-  // 1. Lotus's Malaysia product search API / page
+  // 1. Lotus's Malaysia & Malaysian supermarket white-background product packshots
   try {
-    var lotusUrl = 'https://www.lotuss.com.my/en/search/' + encodeURIComponent(q);
-    var res = UrlFetchApp.fetch(lotusUrl, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (res.getResponseCode() === 200) {
-      var html = res.getContentText();
-      var re = /https:\/\/[^"'\s>]+lotuss[^"'\s>]+\.(?:jpg|jpeg|png|webp)/gi;
-      var m;
-      while ((m = re.exec(html)) && out.length < 8) {
-        if (!/logo|icon|banner|placeholder/i.test(m[0])) add(m[0], q, "Lotus's");
+    var bingQ = q + ' (site:lotuss.com.my OR site:jayagrocer.com OR site:mydin.my OR product white background)';
+    var bingUrl = 'https://www.bing.com/images/search?q=' + encodeURIComponent(bingQ) + '&qft=+filterui:photo-photo&form=IRFLTR';
+    var bRes = UrlFetchApp.fetch(bingUrl, {
+      muteHttpExceptions: true,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36' }
+    });
+    if (bRes.getResponseCode() === 200) {
+      var bHtml = bRes.getContentText();
+      var mRe = /murl&quot;:&quot;(https?:\/\/[^&"]+)&quot;.*?t&quot;:&quot;([^&"]*)/g;
+      var bm;
+      while ((bm = mRe.exec(bHtml)) && out.length < 10) {
+        var imgUrl = bm[1];
+        var rawTitle = bm[2].replace(/&#\d+;|&amp;|&quot;|\uE000|\uE001/g, '').trim();
+        var srcName = /lotuss/i.test(imgUrl) ? "Lotus's" : /jayagrocer/i.test(imgUrl) ? 'Jaya Grocer' : 'Product DB';
+        add(imgUrl, rawTitle || q, srcName);
       }
     }
   } catch (e) {}

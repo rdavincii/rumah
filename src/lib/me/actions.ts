@@ -178,7 +178,7 @@ export function clearCompletion(ctx: Ctx, habitId: string, date: LocalDate): voi
  */
 function syncSkincareUsage(ctx: Ctx, habitId: string, date: LocalDate, done: boolean): void {
   const raw = ctx.engine.get('profiles', ctx.userId)?.onboarding?.skincare;
-  const period = raw?.am_habit === habitId ? 'am' : raw?.pm_habit === habitId ? 'pm' : null;
+  const period = raw?.am_habit === habitId ? 'am' : raw?.pm_habit === habitId ? 'pm' : raw?.bath_habit === habitId ? 'bath' : null;
   if (!period || typeof ctx.engine.householdTables !== 'function') return;
   const t = ctx.engine.householdTables();
   const steps = parseRoutines(raw?.routines)?.[period] ?? [];
@@ -687,15 +687,27 @@ export function refreshAchievements(ctx: Ctx): void {
 // ===========================================================================
 export const skincarePrefs = (ctx: Pick<Ctx, 'engine' | 'userId'>) => {
   const raw = ctx.engine.get('profiles', ctx.userId)?.onboarding?.skincare;
-  return { ...parseSkincare(raw), amHabit: raw?.am_habit ?? null, pmHabit: raw?.pm_habit ?? null, countUsage: countUsageOn(raw), routines: parseRoutines(raw?.routines) };
+  return {
+    ...parseSkincare(raw),
+    amHabit: raw?.am_habit ?? null,
+    pmHabit: raw?.pm_habit ?? null,
+    bathHabit: raw?.bath_habit ?? null,
+    countUsage: countUsageOn(raw),
+    routines: parseRoutines(raw?.routines),
+  };
 };
 
-/** Save the person's own morning and night steps (null goes back to the suggested routine). */
+/** Save the person's own morning, night and bath & body steps (null goes back to the suggested routine). */
 export function setSkincareRoutines(ctx: Ctx, routines: Routines | null): void {
   const p = ctx.engine.get('profiles', ctx.userId);
   if (!p) return;
   const { routines: _old, ...rest } = p.onboarding.skincare ?? {};
-  ctx.engine.upsert('profiles', ctx.userId, { onboarding: { ...p.onboarding, skincare: routines ? { ...rest, routines: { am: routines.am, pm: routines.pm } } : rest } });
+  ctx.engine.upsert('profiles', ctx.userId, {
+    onboarding: {
+      ...p.onboarding,
+      skincare: routines ? { ...rest, routines: { am: routines.am, pm: routines.pm, ...(routines.bath ? { bath: routines.bath } : {}) } } : rest,
+    },
+  });
 }
 
 export function setSkincare(ctx: Ctx, patch: NonNullable<OnboardingState['skincare']>): void {
@@ -714,9 +726,16 @@ export function ensureSkincareHabits(ctx: Ctx): { am: Habit; pm: Habit } {
   return { am, pm };
 }
 
+export function ensureBathHabit(ctx: Ctx): Habit {
+  const prefs = skincarePrefs(ctx);
+  const bath = (prefs.bathHabit && liveHabit(ctx, prefs.bathHabit)) || createHabit(ctx, { name: 'Bath & body routine', category: 'health', icon: 'sparkles', frequency_type: 'daily' });
+  if (bath.id !== prefs.bathHabit) setSkincare(ctx, { bath_habit: bath.id });
+  return bath;
+}
+
 /** Mark a routine done (optionally noting irritated skin) or clear it. */
-export function logSkincare(ctx: Ctx, period: 'am' | 'pm', date: LocalDate, state: 'done' | 'irritated' | 'none'): void {
-  const h = ensureSkincareHabits(ctx)[period];
+export function logSkincare(ctx: Ctx, period: 'am' | 'pm' | 'bath', date: LocalDate, state: 'done' | 'irritated' | 'none'): void {
+  const h = period === 'bath' ? ensureBathHabit(ctx) : ensureSkincareHabits(ctx)[period];
   if (state === 'none') { clearCompletion(ctx, h.id, date); return; }
   if (date < h.start_date) ctx.engine.upsert('habits', h.id, { start_date: date });
   setCompletion(ctx, h, date, { status: 'done', note: state === 'irritated' ? IRRITATED_NOTE : null });

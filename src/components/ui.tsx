@@ -272,6 +272,7 @@ export function Sheet({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const panelRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   /** Set while the sheet is fully open, so an unmount knows to play the exit. */
   const live = useRef(false);
@@ -299,6 +300,7 @@ export function Sheet({
       if (!mounted) return;
       // Commit the closed position first, then move to open so the transition runs.
       if (panelRef.current) panelRef.current.style.transform = '';
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
       panelRef.current?.getBoundingClientRect();
       // The timer covers tabs where animation frames are paused.
       const go = () => setShown(true);
@@ -401,7 +403,7 @@ export function Sheet({
             </div>
           )}
         </div>
-        <div className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4', tall && 'flex-1')}>
+        <div ref={bodyRef} className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4', tall && 'flex-1')}>
           {c.children}
         </div>
         {c.footer && <div className="pb-safe hairline-t px-4 py-3">{c.footer}</div>}

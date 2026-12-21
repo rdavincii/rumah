@@ -4,10 +4,12 @@
 // logs the meals with their prices and ticks the shopping list, all in one commitWithUndo.
 // Pure planning lives in src/lib/receiptSave.ts; matching / discounts / duplicates in src/lib/receipt.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Camera, Check, ChevronRight, Images, Link2, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Camera, Check, ChevronRight, Images, LayoutGrid, Link2, List, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { useKnownStores } from '@/components/BuySheet';
+import { InventoryPickerTile } from '@/components/InventoryItemSelect';
+import { LiveCamera } from '@/components/LiveCamera';
 import { PaymentMethodInput } from '@/components/PaymentInput';
 import { PhotoScanStage, useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
@@ -21,6 +23,7 @@ import { mergeTyped } from '@/lib/food/fromReceipt';
 import { formatRM } from '@/lib/food/money';
 import { dayKey, toFormFields } from '@/lib/food/time';
 import type { SpendScope } from '@/lib/food/types';
+import type { Item } from '@/lib/types';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
 import { newId } from '@/lib/ops';
 import { attachPhotoTo, prepareImage } from '@/lib/photos';
@@ -485,21 +488,14 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         />
 
         {phase === 'pick' && (
-          <div className="rr-in pt-6 text-center">
-            <p className="text-[17px] font-semibold">Scan a receipt</p>
-            <p className="mx-auto mt-1 max-w-xs text-[15px] text-ink-3">One save adds the spend to Money, restocks your groceries and logs your meals.</p>
-            <div className="mt-5 overflow-hidden rounded-2xl bg-muted text-left">
-              <button type="button" onClick={() => takeRef.current?.click()} className="flex h-14 w-full items-center gap-3 px-4 text-[17px] text-accent active:opacity-60">
-                <Camera size={20} aria-hidden="true" />
-                Take photo
-              </button>
-              <div className="ml-12 h-px bg-line" />
-              <button type="button" onClick={() => chooseRef.current?.click()} className="flex h-14 w-full items-center gap-3 px-4 text-[17px] text-accent active:opacity-60">
-                <Images size={20} aria-hidden="true" />
-                Choose photo
-              </button>
-            </div>
-            {!cfg && <p className="mt-3 text-[13px] text-ink-3">Receipt reading needs a connected Google Sheet. {AI_SETUP_HINT}</p>}
+          <div className="rr-in pt-2">
+            <LiveCamera
+              onCapture={(f) => void onFile(f)}
+              onGallery={() => chooseRef.current?.click()}
+              onNativeCamera={() => takeRef.current?.click()}
+              hint="One save adds the spend to Money, restocks your groceries and logs your meals."
+            />
+            {!cfg && <p className="mt-3 text-center text-[13px] text-ink-3">Receipt reading needs a connected Google Sheet. {AI_SETUP_HINT}</p>}
           </div>
         )}
 
@@ -905,12 +901,13 @@ function ItemPicker({
   onClose,
 }: {
   title: string;
-  items: { id: string; name: string; brand?: string }[];
+  items: Item[];
   value?: string;
   onPick: (id: string | null) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'details'>('grid');
   const list = useMemo(() => {
     const ranked = [...items].map((i) => ({ i, s: q.trim() ? similarity(q, i) : 0 }));
     const out = q.trim() ? ranked.filter((x) => x.s > 0 || x.i.name.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => b.s - a.s) : ranked.sort((a, b) => a.i.name.localeCompare(b.i.name));
@@ -918,30 +915,54 @@ function ItemPicker({
   }, [items, q]);
   return (
     <Sheet open onClose={onClose} title={`Which item is ${title}?`} tall>
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Search your items"
-        aria-label="Search your items"
-        autoComplete="off"
-        className="h-11 w-full rounded-[10px] bg-muted px-3 text-base text-ink outline-none placeholder:text-ink-3"
-      />
-      <div className="mt-3 overflow-hidden rounded-2xl bg-muted">
-        <button type="button" onClick={() => onPick(null)} className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-[17px] text-accent active:opacity-60">
-          New item
+      <div className="flex items-center gap-2">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search your items"
+          aria-label="Search your items"
+          autoComplete="off"
+          className="h-11 min-w-0 flex-1 rounded-xl bg-muted px-3 text-base text-ink outline-none placeholder:text-ink-3"
+        />
+        <button
+          type="button"
+          aria-label={viewMode === 'grid' ? 'Switch to details view' : 'Switch to 3x grid view'}
+          onClick={() => setViewMode((m) => (m === 'grid' ? 'details' : 'grid'))}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted text-ink-2 active:opacity-60"
+        >
+          {viewMode === 'grid' ? <List size={18} strokeWidth={1.75} /> : <LayoutGrid size={18} strokeWidth={1.75} />}
         </button>
-        {list.map((i) => (
-          <div key={i.id}>
-            <div className="ml-4 h-px bg-line" />
-            <button type="button" onClick={() => onPick(i.id)} className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left active:opacity-60">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[17px] text-ink">{i.name}</span>
-                {i.brand && <span className="block truncate text-[13px] text-ink-3">{i.brand}</span>}
-              </span>
-              {i.id === value && <Check size={18} className="shrink-0 text-accent" aria-hidden="true" />}
-            </button>
+      </div>
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={() => onPick(null)}
+          className="mb-3 flex h-11 w-full items-center justify-center rounded-xl bg-accent-soft px-4 text-[15px] font-semibold text-accent active:opacity-60"
+        >
+          + Add as new item
+        </button>
+        {viewMode === 'grid' ? (
+          <div className="grid grid-cols-3 gap-2">
+            {list.map((i) => (
+              <InventoryPickerTile key={i.id} item={i} active={i.id === value} onPick={() => onPick(i.id)} />
+            ))}
           </div>
-        ))}
+        ) : (
+          <div className="overflow-hidden rounded-2xl bg-muted">
+            {list.map((i, idx) => (
+              <div key={i.id}>
+                {idx > 0 && <div className="ml-4 h-px bg-line" />}
+                <button type="button" onClick={() => onPick(i.id)} className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left active:opacity-60">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[17px] text-ink">{i.name}</span>
+                    {i.brand && <span className="block truncate text-[13px] text-ink-3">{i.brand}</span>}
+                  </span>
+                  {i.id === value && <Check size={18} className="shrink-0 text-accent" aria-hidden="true" />}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </Sheet>
   );

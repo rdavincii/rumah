@@ -16,6 +16,7 @@ import { macrosFromPhoto, type PhotoMacros } from '@/lib/food/photoMacros';
 import { fromFormFields, toFormFields } from '@/lib/food/time';
 import type { Meal, SpendScope } from '@/lib/food/types';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
+import { inventoryPhotoForMeal } from '@/lib/food/stockMeals';
 import { friendlyAiError } from '@/lib/api';
 import { blankItem, mealAsItem } from '@/lib/food/items';
 import { stockUseOps } from '@/lib/food/inventoryParts';
@@ -59,7 +60,8 @@ export function MealSheet({ meal, onClose, photo }: { meal: Meal; onClose: () =>
   const [photoAi, setPhotoAi] = useState<PhotoAi | null>(photo && canAi && !meal.components?.length ? { s: 'offer', file: photo } : null);
   const local = usePendingPhoto(meal.id);
   const live = tables.meals.find((x) => x.id === meal.id);
-  const img = local ?? photoUrl(live?.photoUrl, 400);
+  const rawPhoto = inventoryPhotoForMeal(live ?? meal, tables.items);
+  const img = local ?? photoUrl(rawPhoto, 400);
   const keepPhotos = tables.foodProfiles.find((p) => p.id === meal.memberId)?.keepMealPhotos !== false;
   // A receipt meal without a photo: the photo button is tinted to invite one.
   const askPhoto = !img && keepPhotos && cameFromReceipt(live ?? meal);

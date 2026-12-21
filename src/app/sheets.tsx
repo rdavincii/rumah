@@ -5,6 +5,7 @@ import { BuySheet } from '@/components/BuySheet';
 import { ItemFormSheet } from '@/components/ItemFormSheet';
 import { ScanSheet } from '@/components/ScanSheet';
 import { ReceiptReview, type ReceiptOpenOpts } from '@/components/receipt/ReceiptReview';
+import { StatementReview } from '@/components/statement/StatementReview';
 
 export type ItemDraft = Partial<Item> & {
   /** A photo to attach when the item is saved (e.g. the one used to identify it). */
@@ -24,6 +25,7 @@ export interface SheetsApi {
    * `linkMealId` links a meal that's already logged to its receipt line.
    */
   openReceipt: (opts?: ReceiptOpenOpts) => void;
+  openStatement: () => void;
 }
 
 const Ctx = createContext<SheetsApi | null>(null);
@@ -43,6 +45,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
   const [form, setForm] = useState<{ itemId?: string; draft?: ItemDraft; focus?: DetailField; key: number } | null>(null);
   const [scan, setScan] = useState(false);
   const [receipt, setReceipt] = useState<{ opts: ReceiptOpenOpts; key: number } | null>(null);
+  const [statement, setStatement] = useState<{ key: number } | null>(null);
 
   const openItemForm = useCallback(
     (opts?: { itemId?: string; draft?: ItemDraft; focus?: DetailField }) => setForm({ ...(opts ?? {}), key: Date.now() }),
@@ -54,6 +57,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
       openItemForm,
       openScan: () => setScan(true),
       openReceipt: (opts) => setReceipt({ opts: opts ?? {}, key: Date.now() }),
+      openStatement: () => setStatement({ key: Date.now() }),
     }),
     [openItemForm],
   );
@@ -74,6 +78,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
         />
       )}
       {receipt && <ReceiptReview key={receipt.key} {...receipt.opts} onClose={() => setReceipt(null)} />}
+      {statement && <StatementReview key={statement.key} onClose={() => setStatement(null)} />}
     </Ctx.Provider>
   );
 }

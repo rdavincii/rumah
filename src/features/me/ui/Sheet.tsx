@@ -14,6 +14,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
   const ref = useRef<HTMLDialogElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -45,6 +46,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
         panelRef.current?.focus({ preventScroll: true });
       }
       if (panelRef.current) panelRef.current.style.transform = '';
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
       panelRef.current?.getBoundingClientRect();
       // The timer covers tabs where animation frames are paused.
       const go = () => setShown(true);
@@ -89,7 +91,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
                 </div>
               </div>
             </div>
-            <div className="min-w-0 px-4 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1">{c.children}</div>
+            <div ref={bodyRef} className="min-w-0 px-4 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1">{c.children}</div>
             {c.footer && <div className="hairline-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 bg-bg sm:rounded-b-3xl">{c.footer}</div>}
             {!c.footer && <div className="pb-[env(safe-area-inset-bottom)]" />}
           </div>

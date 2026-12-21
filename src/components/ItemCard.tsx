@@ -260,10 +260,22 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
 
 /**
  * Circular SVG donut badge (32x32) showing open-pack percentage in the center:
- * Red = low (<=25% or low/out), Orange = medium (26–60%), Yellow = max (>60%).
+ * 100% = solid green circle with high-contrast text (white in light mode, black in dark mode);
+ * <100% = donut ring: Yellow (>60%), Orange (26–60%), Red (<=25% or low/out).
  */
 export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
   const pct = openPackPercent(item, f);
+  const full = pct >= 100 && f.status !== 'out' && f.status !== 'low';
+  if (full) {
+    return (
+      <span
+        aria-label="100% left"
+        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm dark:bg-emerald-400 dark:text-zinc-950"
+      >
+        <span className="text-[9px] font-bold leading-none tracking-tighter tabular-nums">100%</span>
+      </span>
+    );
+  }
   const level = pct <= 25 || f.status === 'out' || f.status === 'low' ? 'low' : pct <= 60 ? 'mid' : 'high';
   const strokeCls = level === 'low' ? 'text-red-500' : level === 'mid' ? 'text-orange-500' : 'text-yellow-400';
   const textCls = level === 'low' ? 'text-red-500 dark:text-red-400' : level === 'mid' ? 'text-orange-500 dark:text-orange-400' : 'text-yellow-600 dark:text-yellow-300';

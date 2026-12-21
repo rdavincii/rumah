@@ -12,9 +12,21 @@ export interface Part {
 }
 
 /** Donut with the month total in the middle and a tappable legend below. */
-export function BreakdownDonut({ parts, total, caption, onPick }: { parts: Part[]; total: number; caption: string; onPick: (p: Part) => void }) {
-  return (
-    <Card className="p-4">
+export function BreakdownDonut({
+  parts,
+  total,
+  caption,
+  onPick,
+  embedded,
+}: {
+  parts: Part[];
+  total: number;
+  caption: string;
+  onPick: (p: Part) => void;
+  embedded?: boolean;
+}) {
+  const inner = (
+    <>
       <div className="relative mx-auto h-48 w-full max-w-[240px]">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -58,6 +70,8 @@ export function BreakdownDonut({ parts, total, caption, onPick }: { parts: Part[
           </li>
         ))}
       </ul>
-    </Card>
+    </>
   );
+  if (embedded) return <div className="mt-3">{inner}</div>;
+  return <Card className="p-4">{inner}</Card>;
 }

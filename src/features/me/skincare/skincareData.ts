@@ -14,7 +14,7 @@ export function useSkincare() {
   const comps = useRows('habit_completions');
   const prefs = useMemo(() => skincarePrefs(ctx), [ctx, profile]);   // profile changes when settings are saved
   return useMemo(() => {
-    const mine = comps.filter(c => c.status === 'done' && (c.habit_id === prefs.amHabit || c.habit_id === prefs.pmHabit));
+    const mine = comps.filter(c => c.status === 'done' && (c.habit_id === prefs.amHabit || c.habit_id === prefs.pmHabit || c.habit_id === prefs.bathHabit));
     const state = (id: string | null, date: LocalDate): RoutineState => {
       const c = mine.find(x => x.habit_id === id && x.local_date === date);
       return { done: !!c, irritated: !!c?.note?.includes(IRRITATED_NOTE) };
@@ -28,9 +28,10 @@ export function useSkincare() {
       routines: prefs.routines ?? defaultRoutines(prefs),
       /** True once the person has edited their steps. */
       custom: !!prefs.routines,
-      am: state(prefs.amHabit, today), pm: state(prefs.pmHabit, today),
-      /** Morning or night routine state on any date (the week strip marks past days too). */
-      on: (period: 'am' | 'pm', date: LocalDate) => state(period === 'am' ? prefs.amHabit : prefs.pmHabit, date),
+      am: state(prefs.amHabit, today), pm: state(prefs.pmHabit, today), bath: state(prefs.bathHabit, today),
+      /** Morning, night or bath routine state on any date (the week strip marks past days too). */
+      on: (period: 'am' | 'pm' | 'bath', date: LocalDate) =>
+        state(period === 'am' ? prefs.amHabit : period === 'pm' ? prefs.pmHabit : prefs.bathHabit, date),
       paused: pausedNow(irritated, today),
       suggestions: suggestions(prefs, { today, irritated, pmDone28 }),
     };

@@ -9,7 +9,7 @@ import { retinolNights, retinolWeekdays, vitaminCWeekdays, type Active, type Exp
 export type StepKind = 'cleanser' | 'toner' | 'serum' | 'treatment' | 'eye' | 'moisturiser' | 'sunscreen' | 'other';
 /** The actives the checker knows about. 'aha_bha' covers exfoliating acids (glycolic, lactic, salicylic). */
 export type StepActive = Active | 'aha_bha';
-export type Period = 'am' | 'pm';
+export type Period = 'am' | 'pm' | 'bath';
 
 export interface CustomStep {
   id: string;
@@ -25,7 +25,7 @@ export interface CustomStep {
   /** Short how-to shown under the step. */
   note?: string | null;
 }
-export interface Routines { am: CustomStep[]; pm: CustomStep[] }
+export interface Routines { am: CustomStep[]; pm: CustomStep[]; bath?: CustomStep[] }
 
 export const KINDS: { value: StepKind; label: string }[] = [
   { value: 'cleanser', label: 'Cleanser' }, { value: 'toner', label: 'Toner or essence' }, { value: 'serum', label: 'Serum' },
@@ -82,6 +82,13 @@ export const newStepId = () => `st_${Date.now().toString(36)}_${(seq++).toString
 
 const step = (id: string, title: string, kind: StepKind, extra: Partial<CustomStep> = {}): CustomStep => ({ id, title, kind, ...extra });
 
+export const defaultBathSteps = (): CustomStep[] => [
+  step('bath_teeth', 'Brush teeth & mouthwash', 'other', { note: 'Morning and night oral care.' }),
+  step('bath_shampoo', 'Shampoo & conditioner', 'cleanser', { note: 'Massage into scalp and rinse well.' }),
+  step('bath_wash', 'Body wash', 'cleanser'),
+  step('bath_scrub', 'Body scrub', 'treatment', { days: [0, 3], note: 'Twice a week (Wed & Sun) for smooth skin.' }),
+];
+
 /** The suggested routine, built from skin type and retinol experience (the old fixed routine). */
 export function defaultRoutines(c: SkincareConfig): Routines {
   const vitC = vitaminCWeekdays(c);
@@ -103,7 +110,7 @@ export function defaultRoutines(c: SkincareConfig): Routines {
     step('pm_niac', 'Niacinamide serum', 'serum', { active: 'niacinamide', days: complement(retinol), note: 'Recovery night. Retinol rests so skin can rebuild.' }),
     step('pm_moist', 'Moisturise', 'moisturiser'),
   ];
-  return { am, pm };
+  return { am, pm, bath: defaultBathSteps() };
 }
 
 /** Cleanser, toner and niacinamide in the morning, finished with moisturiser and sunscreen. */
@@ -147,7 +154,7 @@ export function parseRoutines(raw: unknown): Routines | null {
       return s;
     });
   };
-  return { am: list(r.am), pm: list(r.pm) };
+  return { am: list(r.am), pm: list(r.pm), bath: Array.isArray(r.bath) ? list(r.bath) : defaultBathSteps() };
 }
 
 /** Steps for one weekday. When `paused` (skin recently irritated) retinol and acids are skipped and niacinamide steps fill in. */

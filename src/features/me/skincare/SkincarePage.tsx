@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Moon, Pencil, Sun } from 'lucide-react';
+import { Check, Droplets, Moon, Pencil, Sun } from 'lucide-react';
 import { Button } from '@/features/me/ui/Button';
 import { Card, Section } from '@/features/me/ui/Card';
 import { Chip, Segmented } from '@/features/me/ui/Field';
@@ -9,7 +9,7 @@ import { toast } from '@/lib/me/toast';
 import { ensureSkincareHabits, logSkincare, setSkincare, setSkincareRoutines } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { EXPERIENCES, SKINS, nextExperience, retinolNights, type Experience, type Skin } from '@/lib/me/skincare';
-import { mainActive, stepsOn, type Routines } from '@/lib/me/skincareRoutine';
+import { defaultBathSteps, mainActive, stepsOn, type Period, type Routines } from '@/lib/me/skincareRoutine';
 import { useSkincare } from './skincareData';
 import { MyProducts } from './MyProducts';
 import { MeHeader } from '@/features/me/ui/MeHeader';
@@ -50,7 +50,7 @@ function Setup({ onSave, initial }: { onSave: (skin: Skin, exp: Experience) => v
 export default function SkincarePage() {
   const { ctx, today, minutesNow } = useSettings();
   const s = useSkincare();
-  const [period, setPeriod] = useState<'am' | 'pm'>(minutesNow < 15 * 60 ? 'am' : 'pm');
+  const [period, setPeriod] = useState<Period>(minutesNow < 15 * 60 ? 'am' : 'pm');
   const [editing, setEditing] = useState(false);
   const [editRoutine, setEditRoutine] = useState(false);
   const weekday = weekdayOf(today);
@@ -76,15 +76,27 @@ export default function SkincarePage() {
       <div className="space-y-5">
         <MeHeader title="Skincare" subtitle="A day and a night routine, with vitamin C, niacinamide and retinol rotated for you." />
         <Setup onSave={save} />
-        <MyProducts period={period} weekday={weekday} />
+        <MyProducts period={period === 'bath' ? 'am' : period} weekday={weekday} />
       </div>
     );
   }
 
-  const state = period === 'am' ? s.am : s.pm;
-  const steps = stepsOn(s.routines[period], weekday, s.paused);
+  const state = period === 'am' ? s.am : period === 'pm' ? s.pm : s.bath;
+  const rawSteps = period === 'bath' ? (s.routines.bath ?? defaultBathSteps()) : s.routines[period];
+  const steps = stepsOn(rawSteps, weekday, period === 'bath' ? false : s.paused);
   const night = mainActive(s.routines.pm, weekday, s.paused);
-  const heading = period === 'am' ? 'Morning routine' : night === 'retinol' ? 'Night routine: retinol night' : s.paused ? 'Night routine: recovery (retinol paused)' : night === 'aha_bha' ? 'Night routine: exfoliating night' : 'Night routine: recovery night';
+  const heading =
+    period === 'am'
+      ? 'Morning routine'
+      : period === 'bath'
+        ? 'Bath & body routine'
+        : night === 'retinol'
+          ? 'Night routine: retinol night'
+          : s.paused
+            ? 'Night routine: recovery (retinol paused)'
+            : night === 'aha_bha'
+              ? 'Night routine: exfoliating night'
+              : 'Night routine: recovery night';
   const step = nextExperience(s.cfg);
   const general = s.suggestions.filter(x => x.level !== 'info' || x.id === 'wait');
   const moreTips = s.suggestions.filter(x => !general.includes(x));
@@ -97,7 +109,16 @@ export default function SkincarePage() {
         <WeekStrip cfg={s.cfg} on={s.on} routines={s.routines} paused={s.paused} />
       </Section>
 
-      <Segmented label="Routine" value={period} onChange={setPeriod} options={[{ value: 'am', label: <span className="inline-flex items-center gap-1.5"><Sun size={16} aria-hidden /> Day</span> }, { value: 'pm', label: <span className="inline-flex items-center gap-1.5"><Moon size={16} aria-hidden /> Night</span> }]} />
+      <Segmented
+        label="Routine"
+        value={period}
+        onChange={setPeriod}
+        options={[
+          { value: 'am', label: <span className="inline-flex items-center gap-1.5"><Sun size={16} aria-hidden /> Day</span> },
+          { value: 'pm', label: <span className="inline-flex items-center gap-1.5"><Moon size={16} aria-hidden /> Night</span> },
+          { value: 'bath', label: <span className="inline-flex items-center gap-1.5"><Droplets size={16} aria-hidden /> Bath & body</span> },
+        ]}
+      />
 
       <Card className="p-4 space-y-4">
         <div className="flex items-center gap-2">
@@ -125,9 +146,9 @@ export default function SkincarePage() {
         )}
         <div className="flex flex-wrap gap-2">
           <Button icon={<Check size={18} />} variant={state.done ? 'secondary' : 'primary'} onClick={() => logSkincare(ctx, period, today, state.done ? 'none' : 'done')}>
-            {state.done ? 'Done. Tap to undo' : `Mark ${period === 'am' ? 'morning' : 'night'} done`}
+            {state.done ? 'Done. Tap to undo' : `Mark ${period === 'am' ? 'morning' : period === 'pm' ? 'night' : 'bath & body'} done`}
           </Button>
-          {state.done && <Chip selected={state.irritated} onClick={() => logSkincare(ctx, period, today, state.irritated ? 'done' : 'irritated')}>Skin felt irritated</Chip>}
+          {period !== 'bath' && state.done && <Chip selected={state.irritated} onClick={() => logSkincare(ctx, period, today, state.irritated ? 'done' : 'irritated')}>Skin felt irritated</Chip>}
         </div>
       </Card>
 
@@ -136,7 +157,7 @@ export default function SkincarePage() {
         onSave={r => { saveRoutines(r); setEditRoutine(false); }}
       />
 
-      <MyProducts period={period} weekday={weekday} />
+      {period !== 'bath' && <MyProducts period={period} weekday={weekday} />}
 
       <Section title="Suggestions">
         <div className="space-y-2">

@@ -19,7 +19,7 @@ import { burnedKcalFrom } from '@/lib/me/burned';
 import { useHoldToTalk } from './useHoldToTalk';
 import { RecordingOverlay, VoiceSheet } from './VoiceLog';
 import { takeFabPhoto } from './fabPhoto';
-import { remoteConfig } from '@/app/state';
+import { remoteConfig, useApp } from '@/app/state';
 import { whisperHint } from '@/lib/voice';
 import { setPendingReview, usePendingReview } from './pendingReview';
 import { builderToDraft } from '@/lib/food/mealBuilder';
@@ -31,6 +31,7 @@ import { MealBuilder } from './MealBuilder';
 import { useMealBuilder } from './useMealBuilder';
 import { mealTypeAt } from './ReviewSheet';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
+import { inventoryPhotoForMeal } from '@/lib/food/stockMeals';
 import { SHORTCUT_REVIEW_LABEL } from '@/lib/shareShortcut';
 import { PhotoSourceSheet } from './PhotoSourceSheet';
 import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
@@ -453,11 +454,13 @@ function MealItem({ m, onClick, showType, price, invitePhoto, onPhotoAdded }: {
   onPhotoAdded?: (file: File) => void;
 }) {
   const en = useEnergy();
+  const { tables } = useApp();
   const qty = m.components?.length
     ? `${m.components.length} foods`
     : m.unit && m.unit !== 'serving' ? `${m.quantity} ${m.unit}` : m.quantity !== 1 ? `${m.quantity} × ${m.servingLabel}` : m.servingLabel;
   const local = usePendingPhoto(m.id);
-  const img = local ?? photoUrl(m.photoUrl, 96);
+  const rawPhoto = inventoryPhotoForMeal(m, tables.items);
+  const img = local ?? photoUrl(rawPhoto, 96);
   const [asking, setAsking] = useState(false);
   function attach(file: File) {
     void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: m.id, name: m.foodName || 'Meal', file }).catch((e: Error) => toast(`Photo not saved: ${e.message}`));

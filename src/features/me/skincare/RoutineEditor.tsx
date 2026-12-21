@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Moon, Plus, Sun, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Droplets, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import { InventoryItemSelect } from '@/components/InventoryItemSelect';
 import { SORT_ITEM, SortableList } from '@/components/Sortable';
 import { Button } from '@/features/me/ui/Button';
@@ -8,7 +8,7 @@ import { Sheet } from '@/features/me/ui/Sheet';
 import { weekdayName } from '@/lib/me/dates';
 import type { SkincareConfig } from '@/lib/me/skincare';
 import {
-  KINDS, STEP_ACTIVES, STEP_ACTIVE_NAME, daysOf, defaultRoutines, guessKind, newStepId, niacinamideMorning, stepActive,
+  KINDS, STEP_ACTIVES, STEP_ACTIVE_NAME, daysOf, defaultBathSteps, defaultRoutines, guessKind, newStepId, niacinamideMorning, stepActive,
   type CustomStep, type Period, type Routines, type StepActive, type StepKind,
 } from '@/lib/me/skincareRoutine';
 import { RoutineTips } from './RoutineCheck';
@@ -20,7 +20,7 @@ const tidy = (r: Routines): Routines => {
   const fix = (list: CustomStep[]) => list.filter(s => s.title.trim()).map(s => ({
     ...s, title: s.title.trim(), kind: s.kind === 'other' ? guessKind(`${s.title} ${s.product ?? ''}`) : s.kind,
   }));
-  return { am: fix(r.am), pm: fix(r.pm) };
+  return { am: fix(r.am), pm: fix(r.pm), bath: fix(r.bath ?? defaultBathSteps()) };
 };
 
 /** "Mon, Wed, Fri" or "Every day". */
@@ -110,12 +110,18 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onS
   const [draft, setDraft] = useState<Routines>(routines);
   const [period, setPeriod] = useState<Period>(initialPeriod);
   const [editId, setEditId] = useState<string | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) { setDraft(routines); setPeriod(initialPeriod); setEditId(null); }
   }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps -- reset only when the sheet opens
 
-  const steps = draft[period];
+  useEffect(() => {
+    const scroller = topRef.current?.closest('.overflow-y-auto');
+    if (scroller) scroller.scrollTop = 0;
+  }, [editId, period, open]);
+
+  const steps = (period === 'bath' ? (draft.bath ?? defaultBathSteps()) : draft[period]);
   const setSteps = (next: CustomStep[]) => setDraft(d => ({ ...d, [period]: next }));
   const editing = editId ? steps.find(s => s.id === editId) : undefined;
 
@@ -131,7 +137,7 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onS
       open={open} onClose={onClose} title="Edit routine"
       footer={<Button block onClick={() => onSave(tidy(draft))}>Save routine</Button>}
     >
-      <div className="space-y-4">
+      <div ref={topRef} className="space-y-4">
         {editing ? (
           <StepForm
             step={editing}
@@ -150,6 +156,7 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onS
               options={[
                 { value: 'am', label: <span className="inline-flex items-center gap-1.5"><Sun size={16} aria-hidden /> Morning</span> },
                 { value: 'pm', label: <span className="inline-flex items-center gap-1.5"><Moon size={16} aria-hidden /> Night</span> },
+                { value: 'bath', label: <span className="inline-flex items-center gap-1.5"><Droplets size={16} aria-hidden /> Bath & body</span> },
               ]}
             />
             {steps.length === 0 ? (
@@ -185,10 +192,10 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onS
             <div className="space-y-2">
               <p className="text-sm font-medium">Start from a suggestion</p>
               <div className="flex flex-wrap gap-2">
-                <Chip onClick={() => setSteps(defaultRoutines(cfg)[period].map(s => ({ ...s, id: newStepId() })))}>Suggested {period === 'am' ? 'morning' : 'night'}</Chip>
+                <Chip onClick={() => setSteps((defaultRoutines(cfg)[period] ?? defaultBathSteps()).map(s => ({ ...s, id: newStepId() })))}>Suggested {period === 'am' ? 'morning' : period === 'pm' ? 'night' : 'bath & body'}</Chip>
                 {period === 'am' && <Chip onClick={() => setSteps(niacinamideMorning())}>Cleanser, toner, niacinamide</Chip>}
               </div>
-              <p className="text-xs text-ink-2">Replaces the {period === 'am' ? 'morning' : 'night'} steps above. Nothing is saved until you tap Save routine.</p>
+              <p className="text-xs text-ink-2">Replaces the {period === 'am' ? 'morning' : period === 'pm' ? 'night' : 'bath & body'} steps above. Nothing is saved until you tap Save routine.</p>
             </div>
           </>
         )}

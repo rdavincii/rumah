@@ -85,7 +85,7 @@ export function mealTypeAtHour(h: number): MealType {
 
 export interface MealFromUseInput {
   item: Pick<Item, 'id' | 'name' | 'unit' | 'usesPerUnit' | 'portionName' | 'barcode'> &
-    Partial<Pick<Item, 'unitKcal' | 'unitProteinG' | 'unitCarbsG' | 'unitFatG'>>;
+    Partial<Pick<Item, 'unitKcal' | 'unitProteinG' | 'unitCarbsG' | 'unitFatG' | 'imageUrl'>>;
   event: Pick<ItemEvent, 'id' | 'qty' | 'at'>;
   memberId: string;
   food: FoodRef | null;
@@ -138,7 +138,32 @@ export function mealFromUse({ item, event, memberId, food, tz }: MealFromUseInpu
     itemId: item.id,
     eventId: event.id,
     source: 'inventory',
+    ...(item.imageUrl ? { photoUrl: item.imageUrl } : {}),
   };
+}
+
+/**
+ * Finds the inventory item's imageUrl for a meal (by `meal.itemId`, component `itemId`,
+ * or exact item name match) so meals logged from inventory automatically show their Home photo.
+ */
+export function inventoryPhotoForMeal(
+  meal: Pick<Meal, 'photoUrl' | 'itemId' | 'foodName' | 'components'>,
+  items: readonly Pick<Item, 'id' | 'name' | 'imageUrl'>[],
+): string | undefined {
+  if (meal.photoUrl) return meal.photoUrl;
+  if (meal.itemId) {
+    const byId = items.find((i) => i.id === meal.itemId && i.imageUrl);
+    if (byId?.imageUrl) return byId.imageUrl;
+  }
+  const compId = meal.components?.find((c) => c.itemId)?.itemId;
+  if (compId) {
+    const byComp = items.find((i) => i.id === compId && i.imageUrl);
+    if (byComp?.imageUrl) return byComp.imageUrl;
+  }
+  const norm = (meal.foodName ?? '').trim().toLowerCase();
+  if (!norm) return undefined;
+  const byName = items.find((i) => i.imageUrl && (i.name.trim().toLowerCase() === norm || norm.includes(i.name.trim().toLowerCase())));
+  return byName?.imageUrl;
 }
 
 function clean<T extends object>(row: T): { id: string } & Record<string, unknown> {

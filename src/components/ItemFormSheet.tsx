@@ -523,15 +523,16 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
           <input
             name="item-size"
             autoComplete="off"
+            size={Math.max(4, (sizeText || '340g').length)}
             value={sizeText}
             onChange={(e) => setSizeText(e.target.value)}
             onBlur={() => {
               const t = sizeText.trim();
               if (/^\d+(?:\.\d+)?$/.test(t)) setSizeText(`${t}g`);
             }}
-            placeholder="e.g. 340g"
+            placeholder="340g"
             aria-label="Weight or size"
-            className="h-9 w-22 shrink-0 rounded-xl bg-muted px-2.5 text-center text-sm font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
+            className="h-8 w-auto max-w-[5.25rem] shrink-0 rounded-lg bg-muted px-2 text-center text-xs font-medium tabular-nums text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
           />
           <button type="button" onClick={onClose} className="-mr-1 h-11 shrink-0 px-1 text-[17px] text-accent active:opacity-60">
             Cancel

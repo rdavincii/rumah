@@ -103,9 +103,13 @@ export async function searchProductPhotos(
     }
   })();
 
-  const offTasks = SOURCES.map(async (src) => {
+  const offHosts = [
+    { host: 'my.openfoodfacts.org', label: 'Open Food Facts MY' },
+    ...SOURCES,
+  ];
+  const offTasks = offHosts.map(async (src) => {
     try {
-      const u = `https://${src.host}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=6&fields=product_name,product_name_en,brands,image_front_url,image_url`;
+      const u = `https://${src.host}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=8&fields=product_name,product_name_en,brands,image_front_url,image_url,image_front_small_url`;
       const res = await fetch(u, { signal: opts.signal });
       if (!res.ok) return;
       const data = (await res.json()) as { products?: (OffProduct & { image_front_url?: string })[] };

@@ -29,7 +29,7 @@ import { MONEY_SECTIONS, MoneyArrangeSheet, type MoneySection } from './money/Mo
 import { ArrangeButton, Slot } from '@/components/Arrange';
 import { useSectionLayout } from '@/lib/order';
 
-type Breakdown = 'category' | 'store';
+type Breakdown = 'months' | 'category' | 'store';
 
 const PALETTE = ['#14b8a6', '#3f8f88', '#7fb8b1', '#b26a00', '#7c3aed', '#be185d', '#2563eb', '#848c8a', '#15803d', '#c2410c', '#0891b2', '#a16207', '#6b7280'];
 
@@ -45,7 +45,7 @@ export function SpendingPage() {
   const months = useMemo(() => [5, 4, 3, 2, 1, 0].map((i) => shiftMonth(thisMonth, -i)), [thisMonth]);
   const [view, setView] = useState<View>('both');
   const [selected, setSelected] = useState(thisMonth);
-  const [breakdown, setBreakdown] = useState<Breakdown>('category');
+  const [breakdown, setBreakdown] = useState<Breakdown>('months');
   const [tx, setTx] = useState<{ month: string; filter?: TxFilter; key: number } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [arrange, setArrange] = useState(false);
@@ -122,10 +122,11 @@ export function SpendingPage() {
 
   // ---- Breakdown ----
   const parts = useMemo<Part[]>(() => {
+    const mode = breakdown === 'store' ? 'store' : 'category';
     const map = new Map<string, { label: string; sen: number; color?: string }>();
     for (const e of inMonth) {
-      const k = breakdown === 'category' ? e.catKey : e.store || (e.kind === 'purchase' ? 'Unknown shop' : 'No shop');
-      const cur = map.get(k) ?? { label: breakdown === 'category' ? e.catLabel : k, sen: 0, color: breakdown === 'category' ? styleOf(k).color : undefined };
+      const k = mode === 'category' ? e.catKey : e.store || (e.kind === 'purchase' ? 'Unknown shop' : 'No shop');
+      const cur = map.get(k) ?? { label: mode === 'category' ? e.catLabel : k, sen: 0, color: mode === 'category' ? styleOf(k).color : undefined };
       cur.sen += e.sen;
       map.set(k, cur);
     }
@@ -309,25 +310,61 @@ export function SpendingPage() {
             {avgSen > 0 && <p className="mt-0.5 tabular-nums">Avg {formatRM(avgSen)} / month</p>}
           </div>
         </div>
-        <div className="mt-4 h-40">
-          <SpendChart stack={stack} selected={selected} onSelect={setSelected} />
+        <div className="mt-3">
+          <Segmented
+            aria-label="Chart view"
+            value={breakdown}
+            onChange={setBreakdown}
+            options={[
+              { value: 'months', label: 'Months' },
+              { value: 'category', label: 'By category' },
+              { value: 'store', label: 'By shop' },
+            ]}
+          />
         </div>
-        {stack.cats.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-            {stack.cats.map((c) => (
-              <span key={c.key} className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
-                <span className="size-2 rounded-full" style={{ background: c.color }} aria-hidden="true" />
-                {c.label}
-              </span>
-            ))}
-          </div>
+        {breakdown === 'months' ? (
+          <>
+            <div className="mt-4 h-40">
+              <SpendChart stack={stack} selected={selected} onSelect={setSelected} />
+            </div>
+            {stack.cats.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                {stack.cats.map((c) => (
+                  <span key={c.key} className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
+                    <span className="size-2 rounded-full" style={{ background: c.color }} aria-hidden="true" />
+                    {c.label}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="min-w-0 text-[11px] text-ink-3">Tap a month to view it</p>
+              <Button size="sm" variant="soft" onClick={() => openTx(selected)}>
+                <List size={15} /> Transactions
+              </Button>
+            </div>
+          </>
+        ) : parts.length === 0 ? (
+          <p className="py-8 text-center text-sm text-ink-3">No spending recorded in {monthLabel(selected)}.</p>
+        ) : (
+          <>
+            <BreakdownDonut
+              embedded
+              parts={parts}
+              total={total}
+              caption={monthLabel(selected)}
+              onPick={(p) => {
+                if (breakdown === 'category') openTx(selected, { categories: [p.label] });
+                else openTx(selected, p.key === 'Unknown shop' || p.key === 'No shop' ? undefined : { stores: [p.key] });
+              }}
+            />
+            <div className="mt-2 flex justify-end">
+              <Button size="sm" variant="soft" onClick={() => openTx(selected)}>
+                <List size={15} /> Transactions
+              </Button>
+            </div>
+          </>
         )}
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <p className="min-w-0 text-[11px] text-ink-3">Tap a month to view it</p>
-          <Button size="sm" variant="soft" onClick={() => openTx(selected)}>
-            <List size={15} /> Transactions
-          </Button>
-        </div>
       </Card>
       </Slot>
 
@@ -401,22 +438,6 @@ export function SpendingPage() {
               {isCurrent && <p className="mt-1 text-[11px] text-ink-3">Last month counted up to the same day.</p>}
             </>
           )}
-          </Slot>
-
-          <Slot layout={layout} k="breakdown">
-          <SectionTitle>Breakdown</SectionTitle>
-          <div className="mb-3">
-            <Segmented aria-label="Breakdown" value={breakdown} onChange={setBreakdown} options={[{ value: 'category', label: 'By category' }, { value: 'store', label: 'By shop' }]} />
-          </div>
-          <BreakdownDonut
-            parts={parts}
-            total={total}
-            caption={monthLabel(selected)}
-            onPick={(p) => {
-              if (breakdown === 'category') openTx(selected, { categories: [p.label] });
-              else openTx(selected, p.key === 'Unknown shop' || p.key === 'No shop' ? undefined : { stores: [p.key] });
-            }}
-          />
           </Slot>
 
           <Slot layout={layout} k="payment">

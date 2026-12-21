@@ -19,12 +19,13 @@ import { isDurationItem } from '@/lib/predict';
 import { stableId } from './uuid';
 import { weekdayOf, type LocalDate } from './dates';
 
-export type Slot = 'am' | 'pm';
+export type Slot = 'am' | 'pm' | 'bath';
 
 const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** Does this item belong in the routine for `period` on `weekday` (0 = Sunday)? Empty days = every day. */
 export function inRoutine(item: Pick<Item, 'routine' | 'routineDays'>, period: Slot, weekday: number): boolean {
+  if (period === 'bath') return false;
   const r = item.routine;
   if (!r || (r !== 'both' && r !== period)) return false;
   const days = String(item.routineDays ?? '').split(/[,\s]+/).map(d => d.trim().slice(0, 3).toLowerCase()).filter(Boolean);

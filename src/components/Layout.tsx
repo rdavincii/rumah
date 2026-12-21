@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Pencil, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Pencil, Plus, Receipt, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
@@ -10,6 +10,7 @@ import { Avatar, IconButton, SegmentThumb, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
 import { FoodFab } from './FoodFab';
+import { HoldMenuFab } from './HoldMenuFab';
 import { MoneyFab } from '@/pages/money/MoneyFab';
 import { useForecastUpload } from '@/lib/reminders';
 import { useReminders } from '@/features/me/settings/reminders';
@@ -48,14 +49,6 @@ export const ME_FAB_TARGETS: { to: string; label: string; icon: LucideIcon }[] =
   { to: '/me/search', label: 'Search', icon: Search },
 ];
 const ME_FAB_KEY = 'rumah.meFab';
-function readMeFab() {
-  try {
-    const v = localStorage.getItem(ME_FAB_KEY);
-    return ME_FAB_TARGETS.find((t) => t.to === v) ?? ME_FAB_TARGETS[0]!;
-  } catch {
-    return ME_FAB_TARGETS[0]!;
-  }
-}
 
 function useShoppingCount() {
   const forecasts = useForecasts();
@@ -180,11 +173,8 @@ const FAB_CLS =
 
 /** The round button above the tab bar. What it does depends on the tab. */
 function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
-  const { openScan, openItemForm } = useSheets();
+  const { openScan, openReceipt, openItemForm } = useSheets();
   const navigate = useNavigate();
-  const [pickOpen, setPickOpen] = useState(false);
-  const [meTarget, setMeTarget] = useState(readMeFab);
-  const press = useRef<{ timer: number; long: boolean } | null>(null);
 
   if (pathname.startsWith('/item/')) {
     const itemId = pathname.slice('/item/'.length).split('/')[0];
@@ -197,90 +187,45 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
     }
   }
 
-  if (tab === 'today' || tab === 'home')
+  // No floating button on Today.
+  if (tab === 'today') return null;
+
+  if (tab === 'home') {
     return (
-      <button type="button" onClick={openScan} aria-label="Scan barcode or receipt" className={FAB_CLS}>
-        <ScanBarcode size={24} />
-      </button>
+      <HoldMenuFab
+        storageKey="rumah.homeFab"
+        defaultId="barcode"
+        menuLabel="Home quick actions"
+        className={FAB_CLS}
+        items={[
+          { id: 'barcode', label: 'Scan barcode', icon: ScanBarcode },
+          { id: 'receipt', label: 'Scan receipt', icon: Receipt },
+          { id: 'add', label: 'Add item', icon: Plus },
+        ]}
+        onRun={(id) => {
+          if (id === 'barcode') return openScan();
+          if (id === 'receipt') return openReceipt({ from: 'home' });
+          openItemForm();
+        }}
+      />
     );
+  }
 
   if (tab === 'food') return <FoodFab className={FAB_CLS} />;
 
   if (tab === 'money') return <MoneyFab className={FAB_CLS} />;
 
-  // Me: a shortcut (Journal by default). Long-press to choose another.
-  const Icon = meTarget.icon;
-  const startPress = () => {
-    const p = { timer: 0, long: false };
-    p.timer = window.setTimeout(() => {
-      p.long = true;
-      navigator.vibrate?.(15);
-      setPickOpen(true);
-    }, 500);
-    press.current = p;
-  };
-  const cancelPress = () => {
-    if (press.current) window.clearTimeout(press.current.timer);
-  };
-  if (pathname.startsWith(meTarget.to) && !pickOpen) return null;
+  // Me: same hold-menu style & animation; picking a shortcut makes it the new default.
   return (
-    <>
-      <button
-        type="button"
-        aria-label={`Open ${meTarget.label}. Long-press to change`}
-        className={FAB_CLS}
-        onPointerDown={startPress}
-        onPointerUp={cancelPress}
-        onPointerLeave={cancelPress}
-        onPointerCancel={cancelPress}
-        onContextMenu={(e) => e.preventDefault()}
-        onClick={() => {
-          const wasLong = press.current?.long;
-          press.current = null;
-          if (!wasLong) navigate(meTarget.to);
-        }}
-      >
-        <Icon size={24} />
-      </button>
-      <Sheet open={pickOpen} onClose={() => setPickOpen(false)} title="Round button opens…">
-        <div className="grid grid-cols-3 gap-2 pb-2">
-          {ME_FAB_TARGETS.map((t) => (
-            <ChoiceTile
-              key={t.to}
-              icon={t.icon}
-              label={t.label}
-              selected={t.to === meTarget.to}
-              onClick={() => {
-                setMeTarget(t);
-                try {
-                  localStorage.setItem(ME_FAB_KEY, t.to);
-                } catch {
-                  /* private mode */
-                }
-                setPickOpen(false);
-                toast(`Button now opens ${t.label}`);
-              }}
-            />
-          ))}
-        </div>
-      </Sheet>
-    </>
-  );
-}
-
-function ChoiceTile({ icon: Icon, label, selected, onClick }: { icon: LucideIcon; label: string; selected?: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cx(
-        'flex flex-col items-center gap-2 rounded-xl px-2 py-4 text-[15px] font-medium transition-opacity active:opacity-60',
-        selected ? 'bg-accent-soft text-accent' : 'bg-muted text-ink',
-      )}
-    >
-      <Icon size={24} className="text-accent" />
-      {label}
-    </button>
+    <HoldMenuFab
+      storageKey={ME_FAB_KEY}
+      defaultId={ME_FAB_TARGETS[0]!.to}
+      menuLabel="Me shortcuts"
+      className={FAB_CLS}
+      hideWhen={(to) => pathname.startsWith(to)}
+      items={ME_FAB_TARGETS.map((t) => ({ id: t.to, label: t.label, icon: t.icon }))}
+      onRun={(to) => navigate(to)}
+    />
   );
 }
 

@@ -1,9 +1,10 @@
 // Ways to add a meal besides typing: search, barcode and photo (AI).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, ImagePlus, PencilLine, RotateCcw, Sparkles } from 'lucide-react';
+import { PencilLine, RotateCcw, Sparkles } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
+import { LiveCamera } from '@/components/LiveCamera';
 import { PhotoScanStage } from '@/components/ScanAnimation';
 import { toast } from '@/components/toast';
 import { Button, Field, Input, Sheet } from '@/components/ui';
@@ -222,14 +223,15 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
           </p>
           <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={galRef} type="file" accept="image/*" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="primary" size="lg" disabled={busy} onClick={() => camRef.current?.click()}>
-              <Camera size={18} /> Camera
-            </Button>
-            <Button variant="soft" size="lg" disabled={busy} onClick={() => galRef.current?.click()}>
-              <ImagePlus size={18} /> Photos
-            </Button>
-          </div>
+          {!busy && (
+            <LiveCamera
+              onCapture={(file) => void run(file)}
+              onGallery={() => galRef.current?.click()}
+              onNativeCamera={() => camRef.current?.click()}
+              hint="Point at your meal or receipt and tap the shutter."
+              disabled={busy}
+            />
+          )}
           {busy && (
             <div className="mt-3 overflow-hidden rounded-2xl bg-muted text-center text-[15px] text-ink-2">
               <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="h-64" />

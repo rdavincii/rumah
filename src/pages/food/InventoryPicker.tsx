@@ -1,8 +1,9 @@
-// "From inventory": food items in stock, each with its portion and calories per portion.
+// "From inventory": food items in stock, shown as a 3x photo grid by default (with a toggle for details view).
 // Picking one adds it to the meal linked to the stock row; saving the meal takes the portions.
 import { useMemo, useState } from 'react';
-import { Package, Search } from 'lucide-react';
+import { LayoutGrid, List, Package, Search } from 'lucide-react';
 import { useApp } from '@/app/state';
+import { InventoryPickerTile } from '@/components/InventoryItemSelect';
 import { Input } from '@/components/ui';
 import { stockLabel } from '@/lib/format';
 import { inventoryFoods, kcalPerPortion, portionWord } from '@/lib/food/inventoryParts';
@@ -11,7 +12,9 @@ import type { Item } from '@/lib/types';
 
 export function InventoryPicker({ onPick, inset = false }: { onPick: (item: Item) => void; inset?: boolean }) {
   const { tables } = useApp();
+  const en = useEnergy();
   const [q, setQ] = useState('');
+  const [mode, setMode] = useState<'grid' | 'details'>('grid');
   const all = useMemo(() => inventoryFoods(tables.items), [tables.items]);
   const list = useMemo(() => inventoryFoods(all, q), [all, q]);
 
@@ -23,8 +26,8 @@ export function InventoryPicker({ onPick, inset = false }: { onPick: (item: Item
     );
   return (
     <div className="min-w-0">
-      {all.length > 6 && (
-        <div className="relative mb-1">
+      <div className="mb-2 flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
           <Search size={16} strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" aria-hidden />
           <Input
             type="search"
@@ -38,13 +41,32 @@ export function InventoryPicker({ onPick, inset = false }: { onPick: (item: Item
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+        <button
+          type="button"
+          aria-label={mode === 'grid' ? 'Switch to details view' : 'Switch to 3x grid view'}
+          onClick={() => setMode((m) => (m === 'grid' ? 'details' : 'grid'))}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted text-ink-2 active:opacity-60"
+        >
+          {mode === 'grid' ? <List size={18} strokeWidth={1.75} /> : <LayoutGrid size={18} strokeWidth={1.75} />}
+        </button>
+      </div>
+      {!list.length ? (
+        <p className="py-3 text-[15px] text-ink-3">Nothing matches that.</p>
+      ) : mode === 'grid' ? (
+        <div role="listbox" aria-label="Inventory food" className="grid grid-cols-3 gap-2">
+          {list.map((item) => {
+            const kcal = kcalPerPortion(item, tables.foods);
+            const sub = kcal != null ? `${en.s(kcal)} ${en.unit} / ${portionWord(item)}` : `per ${portionWord(item)}`;
+            return <InventoryPickerTile key={item.id} item={item} subtitle={sub} onPick={() => onPick(item)} />;
+          })}
+        </div>
+      ) : (
+        <ul aria-label="Inventory food" className="min-w-0 divide-y divide-line">
+          {list.map((item) => (
+            <InventoryRow key={item.id} item={item} kcal={kcalPerPortion(item, tables.foods)} inset={inset} onPick={() => onPick(item)} />
+          ))}
+        </ul>
       )}
-      <ul aria-label="Inventory food" className="min-w-0 divide-y divide-line">
-        {list.map((item) => (
-          <InventoryRow key={item.id} item={item} kcal={kcalPerPortion(item, tables.foods)} inset={inset} onPick={() => onPick(item)} />
-        ))}
-        {!list.length && <li className="py-3 text-[15px] text-ink-3">Nothing matches that.</li>}
-      </ul>
     </div>
   );
 }

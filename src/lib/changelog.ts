@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.46',
+    date: '2026-12-21',
+    items: [
+      'Hold-menu button across Home, Food, Me and Money: hold to fan out options, and your pick becomes the new default button. Removed the floating button on Today and Receipt from Food.',
+      'In-app live camera for Meal and Receipt scanning: snap directly inside the sheet with one tap (no iOS Camera double-step).',
+      'Money now includes a Bank Statement & Transaction Scanner (PDF, screenshot, or CSV) that reads 130.45- as Expense and 20.00+ as Income and skips already-logged transactions.',
+      'Merged the Monthly Spend chart and Breakdown Donut into one card with a Months / By category / By shop switcher.',
+      'Added a Bath & body tab in Skincare & Routine, a 3x photo grid when selecting inventory items, automatic Home photos on Food entries, a solid green 100% donut badge, and a compact Weight box.',
+    ],
+  },
+  {
     version: '1.45',
     date: '2026-12-21',
     items: [
