@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.47',
+    date: '2026-12-21',
+    items: [
+      'Live Meal and Receipt camera now centers the shutter button and shows a sweeping scan beam, breathing viewfinder brackets, and pulsing target dots while you frame your shot.',
+      'One-tap file picking: tapping Statement / PDF or Scan gallery in Money, or Gallery in Food, opens your phone’s file or photo picker immediately without an extra step.',
+      'Removed the duplicate Receipt tab from the Home barcode scanner so receipt scanning lives cleanly in Money.',
+      'Item editor automatically finds a clean online product photo when an item has no photo, and includes a Resize & Center on White Background studio.',
+    ],
+  },
+  {
     version: '1.46',
     date: '2026-12-21',
     items: [

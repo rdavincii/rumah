@@ -177,11 +177,41 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const [photo, setPhoto] = useState<Blob | null>(draftPhoto ?? null);
   const [imageUrl, setImageUrl] = useState(base.imageUrl ?? '');
   const [photoSheet, setPhotoSheet] = useState(false);
+  const [autoFindingPhoto, setAutoFindingPhoto] = useState(false);
+  const autoPhotoTriedRef = useRef<string>('');
   const pendingUpload = usePendingPhoto(existing?.id);
   const photoRef = useRef<HTMLInputElement>(null);
   const photoPreview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
   useEffect(() => () => void (photoPreview && URL.revokeObjectURL(photoPreview)), [photoPreview]);
   const shownImage = photoPreview ?? pendingUpload ?? imageUrl;
+
+  const autoFindPhoto = async (rawQuery: string) => {
+    const q = rawQuery.trim();
+    if (q.length < 2 || photo || imageUrl || pendingUpload || autoPhotoTriedRef.current === q.toLowerCase()) return;
+    autoPhotoTriedRef.current = q.toLowerCase();
+    setAutoFindingPhoto(true);
+    try {
+      const cfg = remoteConfig();
+      const found = await searchProductPhotos(q, { endpoint: cfg?.url, passcode: cfg?.passcode });
+      const first = found[0];
+      if (!first) return;
+      const whiteBlob = await fetchPhotoOnWhiteCanvas(first.url, { scale: 0.84 });
+      if (whiteBlob) {
+        setPhoto(whiteBlob);
+      } else {
+        setImageUrl(first.url);
+      }
+    } finally {
+      setAutoFindingPhoto(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!shownImage && name.trim().length >= 2) {
+      void autoFindPhoto([brand, name, sizeText].filter(Boolean).join(' '));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Picking a personal-care category switches to "days in use" unless the user chose otherwise.
   const pickCategory = (c: Category) => {
@@ -484,7 +514,10 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) setPhoto(f);
+              if (f) {
+                setPhoto(f);
+                setPhotoSheet(true);
+              }
               e.target.value = '';
             }}
           />
@@ -495,7 +528,13 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
               className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl bg-muted text-ink-3 active:opacity-70"
               aria-label={shownImage ? 'Change photo' : 'Add photo'}
             >
-              {shownImage ? <img src={shownImage} alt="" width={56} height={56} className="h-full w-full bg-white object-contain" /> : <Camera size={20} strokeWidth={1.75} />}
+              {shownImage ? (
+                <img src={shownImage} alt="" width={56} height={56} className="h-full w-full bg-white object-contain" />
+              ) : autoFindingPhoto ? (
+                <LoaderCircle size={18} strokeWidth={2} className="animate-spin text-accent" />
+              ) : (
+                <Camera size={20} strokeWidth={1.75} />
+              )}
             </button>
             {shownImage && (
               <button
@@ -516,6 +555,11 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             autoComplete="off"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              if (!shownImage && name.trim().length >= 2) {
+                void autoFindPhoto([brand, name, sizeText].filter(Boolean).join(' '));
+              }
+            }}
             placeholder="Item name"
             aria-label="Name"
             className="h-11 min-w-0 flex-1 bg-transparent text-[20px] font-semibold leading-7 text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
@@ -788,18 +832,17 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
       {photoSheet && (
         <ProductPhotoPickerSheet
           initialQuery={[brand, name, sizeText].filter(Boolean).join(' ')}
+          currentSource={photo ?? shownImage ?? null}
           onTakeOrUpload={() => {
-            setPhotoSheet(false);
             photoRef.current?.click();
           }}
-          onPickUrl={async (url) => {
+          onSavePhoto={(blob, fallbackUrl) => {
             setPhotoSheet(false);
-            const cleanBlob = await fetchPhotoOnWhiteCanvas(url);
-            if (cleanBlob) {
-              setPhoto(cleanBlob);
-            } else {
+            if (blob) {
+              setPhoto(blob);
+            } else if (fallbackUrl) {
               setPhoto(null);
-              setImageUrl(url);
+              setImageUrl(fallbackUrl);
             }
           }}
           onClose={() => setPhotoSheet(false)}
@@ -1302,19 +1345,45 @@ function openedEventOps(itemId: string, at: string, previous: string | undefined
 
 function ProductPhotoPickerSheet({
   initialQuery,
+  currentSource,
   onTakeOrUpload,
-  onPickUrl,
+  onSavePhoto,
   onClose,
 }: {
   initialQuery: string;
+  currentSource: Blob | string | null;
   onTakeOrUpload: () => void;
-  onPickUrl: (url: string) => void;
+  onSavePhoto: (blob: Blob | null, fallbackUrl?: string) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<ProductPhotoResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [activeSource, setActiveSource] = useState<Blob | string | null>(currentSource);
+  const [scale, setScale] = useState(84); // % of 600x600 square (smaller = more white background)
+  const [offsetX, setOffsetX] = useState(0); // -35..35 (%)
+  const [offsetY, setOffsetY] = useState(0); // -35..35 (%)
+  const [applying, setApplying] = useState(false);
+  const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (currentSource) setActiveSource(currentSource);
+  }, [currentSource]);
+
+  const activePreviewUrl = useMemo(() => {
+    if (!activeSource) return null;
+    if (typeof activeSource === 'string') return activeSource;
+    return URL.createObjectURL(activeSource);
+  }, [activeSource]);
+
+  useEffect(() => {
+    return () => {
+      if (activePreviewUrl && typeof activeSource !== 'string') {
+        URL.revokeObjectURL(activePreviewUrl);
+      }
+    };
+  }, [activePreviewUrl, activeSource]);
 
   const runSearch = async (q: string) => {
     const trimmed = q.trim();
@@ -1333,7 +1402,12 @@ function ProductPhotoPickerSheet({
         passcode: cfg?.passcode,
         signal: ctrl.signal,
       });
-      if (!ctrl.signal.aborted) setResults(found);
+      if (!ctrl.signal.aborted) {
+        setResults(found);
+        if (!activeSource && found[0]) {
+          setActiveSource(found[0].url);
+        }
+      }
     } finally {
       if (!ctrl.signal.aborted) setLoading(false);
     }
@@ -1345,9 +1419,107 @@ function ProductPhotoPickerSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const applyStudio = async () => {
+    if (!activeSource) return;
+    setApplying(true);
+    try {
+      const blob = await fetchPhotoOnWhiteCanvas(activeSource, {
+        scale: scale / 100,
+        offsetX: offsetX / 100,
+        offsetY: offsetY / 100,
+      });
+      onSavePhoto(blob, typeof activeSource === 'string' ? activeSource : undefined);
+    } finally {
+      setApplying(false);
+    }
+  };
+
   return (
-    <Sheet open onClose={onClose} title="Item photo">
+    <Sheet
+      open
+      onClose={onClose}
+      title="Item photo"
+      footer={
+        activeSource ? (
+          <Button variant="primary" size="lg" className="w-full" disabled={applying} onClick={() => void applyStudio()}>
+            {applying ? <LoaderCircle size={17} className="animate-spin" /> : 'Use photo with white background'}
+          </Button>
+        ) : undefined
+      }
+    >
       <div className="space-y-3">
+        {activePreviewUrl && (
+          <div className="rounded-2xl bg-muted p-3">
+            <div className="flex items-center justify-between gap-2 pb-2">
+              <span className="text-xs font-medium text-ink-2">Center & resize on white background</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setScale(84);
+                  setOffsetX(0);
+                  setOffsetY(0);
+                }}
+                className="text-xs font-medium text-accent active:opacity-60"
+              >
+                Center ({scale}%)
+              </button>
+            </div>
+            <div
+              onPointerDown={(e) => {
+                dragRef.current = { startX: e.clientX, startY: e.clientY, baseX: offsetX, baseY: offsetY };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                const d = dragRef.current;
+                if (!d) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const dx = ((e.clientX - d.startX) / Math.max(1, rect.width)) * 100;
+                const dy = ((e.clientY - d.startY) / Math.max(1, rect.height)) * 100;
+                setOffsetX(Math.max(-35, Math.min(35, Math.round(d.baseX + dx))));
+                setOffsetY(Math.max(-35, Math.min(35, Math.round(d.baseY + dy))));
+              }}
+              onPointerUp={() => {
+                dragRef.current = null;
+              }}
+              onPointerCancel={() => {
+                dragRef.current = null;
+              }}
+              className="relative mx-auto flex h-44 w-44 cursor-grab touch-none items-center justify-center overflow-hidden rounded-2xl border border-line bg-white shadow-sm active:cursor-grabbing"
+              aria-label="Product photo white background preview. Drag to reposition."
+            >
+              <img
+                src={activePreviewUrl}
+                alt="Preview"
+                referrerPolicy="no-referrer"
+                draggable={false}
+                style={{
+                  width: `${scale}%`,
+                  height: `${scale}%`,
+                  transform: `translate(${offsetX}%, ${offsetY}%)`,
+                }}
+                className="pointer-events-none select-none object-contain"
+              />
+            </div>
+            <div className="mt-3 flex items-center gap-3 px-1">
+              <span className="shrink-0 text-xs text-ink-3">Smaller</span>
+              <input
+                type="range"
+                min={40}
+                max={130}
+                step={2}
+                value={scale}
+                onChange={(e) => setScale(Number(e.target.value))}
+                aria-label="Resize image on white background"
+                className="h-1.5 flex-1 cursor-pointer accent-[var(--accent)]"
+              />
+              <span className="shrink-0 text-xs text-ink-3">Larger</span>
+            </div>
+            <p className="mt-1 text-center text-[11px] text-ink-3">
+              Drag the image to center it, or slide to add extra white background around the product.
+            </p>
+          </div>
+        )}
+
         <Button variant="soft" className="w-full" onClick={onTakeOrUpload}>
           <Camera size={17} /> Take photo or choose from gallery
         </Button>
@@ -1383,20 +1555,30 @@ function ProductPhotoPickerSheet({
           </p>
         ) : (
           <div className="grid grid-cols-3 gap-2">
-            {results.map((r) => (
-              <button
-                key={r.url}
-                type="button"
-                onClick={() => onPickUrl(r.url)}
-                className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface p-1.5 text-left active:opacity-70"
-              >
-                <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-white p-1.5">
-                  <img src={r.url} alt={r.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
-                </div>
-                <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-tight text-ink">{r.title}</p>
-                <p className="mt-0.5 truncate text-[10px] text-ink-3">{r.source}</p>
-              </button>
-            ))}
+            {results.map((r) => {
+              const selected = activeSource === r.url;
+              return (
+                <button
+                  key={r.url}
+                  type="button"
+                  onClick={() => {
+                    setActiveSource(r.url);
+                    setOffsetX(0);
+                    setOffsetY(0);
+                  }}
+                  className={cx(
+                    'flex flex-col overflow-hidden rounded-xl border p-1.5 text-left transition-colors active:opacity-70',
+                    selected ? 'border-accent bg-accent-soft/35 ring-1 ring-accent' : 'border-line bg-surface',
+                  )}
+                >
+                  <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-white p-1.5">
+                    <img src={r.url} alt={r.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-tight text-ink">{r.title}</p>
+                  <p className="mt-0.5 truncate text-[10px] text-ink-3">{r.source}</p>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

@@ -103,6 +103,33 @@ export async function searchProductPhotos(
     }
   })();
 
+  // 2. Fast Search-a-licious Open Food Facts API (responds in ~200ms with CORS * and Malaysian products)
+  const fastOffTask = (async () => {
+    try {
+      const u = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=12&fields=code,product_name,product_name_en,brands,image_front_url,image_url,image_front_small_url`;
+      const res = await fetch(u, { signal: opts.signal });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        hits?: {
+          product_name?: string;
+          product_name_en?: string;
+          brands?: string | string[];
+          image_front_url?: string;
+          image_url?: string;
+          image_front_small_url?: string;
+        }[];
+      };
+      for (const h of data.hits ?? []) {
+        const img = h.image_front_url || h.image_url || h.image_front_small_url;
+        const name = (h.product_name_en || h.product_name || '').trim();
+        const brand = Array.isArray(h.brands) ? h.brands[0]?.trim() : h.brands?.split(',')[0]?.trim();
+        add(img, [brand, name].filter(Boolean).join(' ') || q, 'Open Food Facts');
+      }
+    } catch {
+      // ignore if offline
+    }
+  })();
+
   const offHosts = [
     { host: 'my.openfoodfacts.org', label: 'Open Food Facts MY' },
     ...SOURCES,
@@ -124,25 +151,36 @@ export async function searchProductPhotos(
     }
   });
 
-  await Promise.all([remoteTask, ...offTasks]);
-  return out.slice(0, 16);
+  await Promise.all([remoteTask, fastOffTask, ...offTasks]);
+  return out.slice(0, 18);
 }
 
 /**
- * Downloads an online product photo and composites it onto a square clean white background (600x600)
- * so pack shots look uniform like a supermarket catalogue. Returns null if CORS prevents canvas readback.
+ * Loads an online product photo URL or local Blob/File and composites it centered onto a square
+ * clean white background (600x600) with adjustable scale (`fillRatio` default 0.86, where smaller
+ * adds more white margin around the image) and optional X/Y offset (`-0.5`..`0.5`).
  */
-export async function fetchPhotoOnWhiteCanvas(url: string): Promise<Blob | null> {
+export async function fetchPhotoOnWhiteCanvas(
+  source: string | Blob,
+  opts: { scale?: number; offsetX?: number; offsetY?: number } = {},
+): Promise<Blob | null> {
+  let objectUrl: string | null = null;
   try {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (typeof source === 'string') {
+      img.crossOrigin = 'anonymous';
+    } else {
+      objectUrl = URL.createObjectURL(source);
+    }
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error('Image load failed'));
-      img.src = url;
+      img.src = objectUrl ?? (source as string);
     });
     const side = 600;
-    const pad = 36;
+    const fillRatio = Math.max(0.25, Math.min(1.5, opts.scale ?? 0.86));
+    const offsetX = opts.offsetX ?? 0;
+    const offsetY = opts.offsetY ?? 0;
     const canvas = document.createElement('canvas');
     canvas.width = side;
     canvas.height = side;
@@ -150,12 +188,16 @@ export async function fetchPhotoOnWhiteCanvas(url: string): Promise<Blob | null>
     if (!ctx) return null;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, side, side);
-    const scale = Math.min((side - pad * 2) / img.naturalWidth, (side - pad * 2) / img.naturalHeight);
-    const w = Math.round(img.naturalWidth * scale);
-    const h = Math.round(img.naturalHeight * scale);
-    ctx.drawImage(img, Math.round((side - w) / 2), Math.round((side - h) / 2), w, h);
-    return await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.88));
+    const fitScale = Math.min((side * fillRatio) / img.naturalWidth, (side * fillRatio) / img.naturalHeight);
+    const w = Math.round(img.naturalWidth * fitScale);
+    const h = Math.round(img.naturalHeight * fitScale);
+    const x = Math.round((side - w) / 2 + offsetX * side);
+    const y = Math.round((side - h) / 2 + offsetY * side);
+    ctx.drawImage(img, x, y, w, h);
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9));
   } catch {
     return null;
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }

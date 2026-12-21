@@ -23,7 +23,7 @@ export function FoodFab({ className }: { className: string }) {
   function onPicked(file: File | undefined) {
     if (!file) return;
     setFabPhoto(file);
-    navigate('/food?add=photo');
+    navigate(`/food?add=photo&t=${Date.now()}`);
   }
 
   return (

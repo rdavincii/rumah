@@ -5,7 +5,6 @@ import { useNavigate } from 'react-router-dom';
 import { Camera, FileText, Image as ImageIcon, Plus, type LucideIcon } from 'lucide-react';
 import { useSheets } from '@/app/sheets';
 import { HoldMenuFab } from '@/components/HoldMenuFab';
-import { setPendingReceipt } from './receiptHandoff';
 
 export type MoneyFabMode = 'camera' | 'gallery' | 'statement' | 'add';
 
@@ -20,13 +19,20 @@ export function MoneyFab({ className }: { className: string }) {
   const navigate = useNavigate();
   const { openReceipt, openStatement } = useSheets();
   const galRef = useRef<HTMLInputElement>(null);
+  const stmtRef = useRef<HTMLInputElement>(null);
 
-  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onGalleryFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    setPendingReceipt(f);
-    navigate('/spending?add=receipt');
+    openReceipt({ file: f, from: 'money' });
+  };
+
+  const onStatementFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    openStatement({ file: f });
   };
 
   return (
@@ -39,11 +45,18 @@ export function MoneyFab({ className }: { className: string }) {
       onRun={(id) => {
         if (id === 'camera') return openReceipt({ from: 'money' });
         if (id === 'gallery') return galRef.current?.click();
-        if (id === 'statement') return openStatement();
+        if (id === 'statement') return stmtRef.current?.click();
         navigate('/spending?add=spend');
       }}
     >
-      <input ref={galRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
+      <input ref={galRef} type="file" accept="image/*" className="hidden" onChange={onGalleryFile} />
+      <input
+        ref={stmtRef}
+        type="file"
+        accept="application/pdf,.pdf,.csv,text/csv,image/*"
+        className="hidden"
+        onChange={onStatementFile}
+      />
     </HoldMenuFab>
   );
 }

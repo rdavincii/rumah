@@ -25,7 +25,7 @@ export interface SheetsApi {
    * `linkMealId` links a meal that's already logged to its receipt line.
    */
   openReceipt: (opts?: ReceiptOpenOpts) => void;
-  openStatement: () => void;
+  openStatement: (opts?: { file?: File }) => void;
 }
 
 const Ctx = createContext<SheetsApi | null>(null);
@@ -45,7 +45,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
   const [form, setForm] = useState<{ itemId?: string; draft?: ItemDraft; focus?: DetailField; key: number } | null>(null);
   const [scan, setScan] = useState(false);
   const [receipt, setReceipt] = useState<{ opts: ReceiptOpenOpts; key: number } | null>(null);
-  const [statement, setStatement] = useState<{ key: number } | null>(null);
+  const [statement, setStatement] = useState<{ file?: File; key: number } | null>(null);
 
   const openItemForm = useCallback(
     (opts?: { itemId?: string; draft?: ItemDraft; focus?: DetailField }) => setForm({ ...(opts ?? {}), key: Date.now() }),
@@ -57,7 +57,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
       openItemForm,
       openScan: () => setScan(true),
       openReceipt: (opts) => setReceipt({ opts: opts ?? {}, key: Date.now() }),
-      openStatement: () => setStatement({ key: Date.now() }),
+      openStatement: (opts) => setStatement({ file: opts?.file, key: Date.now() }),
     }),
     [openItemForm],
   );
@@ -68,17 +68,9 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
       {children}
       {buyId && <BuySheet itemId={buyId} onClose={() => setBuyId(null)} />}
       {form && <ItemFormSheet key={form.key} itemId={form.itemId} draft={form.draft} focus={form.focus} onClose={() => setForm(null)} />}
-      {scan && (
-        <ScanSheet
-          onClose={() => setScan(false)}
-          onReceipt={() => {
-            setScan(false);
-            setReceipt({ opts: { from: 'home' }, key: Date.now() });
-          }}
-        />
-      )}
+      {scan && <ScanSheet onClose={() => setScan(false)} />}
       {receipt && <ReceiptReview key={receipt.key} {...receipt.opts} onClose={() => setReceipt(null)} />}
-      {statement && <StatementReview key={statement.key} onClose={() => setStatement(null)} />}
+      {statement && <StatementReview key={statement.key} initialFile={statement.file} onClose={() => setStatement(null)} />}
     </Ctx.Provider>
   );
 }

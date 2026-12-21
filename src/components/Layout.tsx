@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Pencil, Plus, Receipt, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
+  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Pencil, Plus, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { appStore, useApp, useForecasts, useMe } from '@/app/state';
@@ -173,7 +173,7 @@ const FAB_CLS =
 
 /** The round button above the tab bar. What it does depends on the tab. */
 function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
-  const { openScan, openReceipt, openItemForm } = useSheets();
+  const { openScan, openItemForm } = useSheets();
   const navigate = useNavigate();
 
   if (pathname.startsWith('/item/')) {
@@ -199,12 +199,10 @@ function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
         className={FAB_CLS}
         items={[
           { id: 'barcode', label: 'Scan barcode', icon: ScanBarcode },
-          { id: 'receipt', label: 'Scan receipt', icon: Receipt },
           { id: 'add', label: 'Add item', icon: Plus },
         ]}
         onRun={(id) => {
           if (id === 'barcode') return openScan();
-          if (id === 'receipt') return openReceipt({ from: 'home' });
           openItemForm();
         }}
       />

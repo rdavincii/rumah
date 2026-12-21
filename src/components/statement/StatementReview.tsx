@@ -1,7 +1,7 @@
 // Bank statement & transaction document/screenshot review sheet.
 // Accepts PDF bank statements, screenshots/photos, or CSV files, parses 130.45- as Expense
 // and 20.00+ as Income, flags already-logged rows to prevent duplicates, and lets you edit before saving.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileText, Image as ImageIcon, Loader2, RotateCcw } from 'lucide-react';
 import { remoteConfig, useApp, useMe } from '@/app/state';
 import { PhotoScanStage, useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
@@ -37,7 +37,7 @@ async function fileToBase64(file: File): Promise<string> {
   return btoa(binary);
 }
 
-export function StatementReview({ onClose }: { onClose: () => void }) {
+export function StatementReview({ initialFile, onClose }: { initialFile?: File; onClose: () => void }) {
   const { tables } = useApp();
   const me = useMe();
   const memberId = me?.id ?? 'default';
@@ -45,7 +45,7 @@ export function StatementReview({ onClose }: { onClose: () => void }) {
   const categories = useExpenseCategories().list;
   const cfg = remoteConfig();
 
-  const [phase, setPhase] = useState<'pick' | 'reading' | 'review' | 'error'>('pick');
+  const [phase, setPhase] = useState<'pick' | 'reading' | 'review' | 'error'>(initialFile ? 'reading' : 'pick');
   const [fileName, setFileName] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [rows, setRows] = useState<StatementDraftRow[]>([]);
@@ -130,6 +130,14 @@ export function StatementReview({ onClose }: { onClose: () => void }) {
       setPhase('error');
     }
   };
+
+  const startedRef = useRef<File | null>(null);
+  useEffect(() => {
+    if (!initialFile || startedRef.current === initialFile) return;
+    startedRef.current = initialFile;
+    void handleFile(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
 
   const summary = useMemo(() => statementSaveOps(rows, { memberId, scope }), [rows, memberId, scope]);
   const dupCount = rows.filter((r) => r.duplicateOf).length;

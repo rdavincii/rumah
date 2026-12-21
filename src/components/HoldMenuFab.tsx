@@ -110,14 +110,14 @@ export function HoldMenuFab<T extends string>({
     }
   };
 
-  const up = (e: PointerEvent<HTMLButtonElement>) => {
+  const up = () => {
     const p = press.current;
     press.current = null;
     if (!p) return;
     window.clearTimeout(p.timer);
     if (!p.long) return;
     skipClick.current = true;
-    const id = itemAt<T>(e.clientX, e.clientY);
+    const id = hover;
     setHover(null);
     if (id) choose(id);
   };
