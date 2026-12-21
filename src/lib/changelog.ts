@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.45',
+    date: '2026-12-21',
+    items: [
+      'Added Anime.js scan and reveal animations across Receipt, Barcode, and Meal scanning.',
+      'Receipt and Meal photo scans now show an animated viewfinder, sweeping laser beam, and recognition nodes over your photo while AI reads it.',
+      'Barcode scanner animates a live laser line and snaps the viewfinder brackets green on detection.',
+      'Scanned meal calories and macros (P / C / F) and receipt RM totals count up smoothly while parsed items stagger in.',
+    ],
+  },
+  {
     version: '1.44',
     date: '2026-12-21',
     items: [

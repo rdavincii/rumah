@@ -1,9 +1,10 @@
 // Ways to add a meal besides typing: search, barcode and photo (AI).
-import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, PencilLine, RotateCcw, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, ImagePlus, PencilLine, RotateCcw, Sparkles } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
+import { PhotoScanStage } from '@/components/ScanAnimation';
 import { toast } from '@/components/toast';
 import { Button, Field, Input, Sheet } from '@/components/ui';
 import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError, type RemoteConfig } from '@/lib/api';
@@ -134,6 +135,9 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
   const [err, setErr] = useState<string | null>(null);
   const [retryable, setRetryable] = useState(false);
   const last = useRef<{ data: string; mime: string; file: File } | null>(null);
+  const [previewFile, setPreviewFile] = useState<File | null>(initialFile ?? null);
+  const previewUrl = useMemo(() => (previewFile ? URL.createObjectURL(previewFile) : null), [previewFile]);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const camRef = useRef<HTMLInputElement>(null);
   const galRef = useRef<HTMLInputElement>(null);
 
@@ -162,6 +166,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
 
   async function run(file: File | undefined) {
     if (!file || !cfg) return;
+    setPreviewFile(file);
     setErr(null);
     setRetryable(false);
     try {
@@ -226,13 +231,13 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
             </Button>
           </div>
           {busy && (
-            <div className="mt-3 rounded-xl bg-muted p-3 text-center text-[15px] text-ink-2">
-              <p role="status" className="flex items-center justify-center gap-2">
-                <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Reading your photo…
-              </p>
-              <Button size="sm" variant="ghost" className="mt-2" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
-                Keep using Rumah
-              </Button>
+            <div className="mt-3 overflow-hidden rounded-2xl bg-muted text-center text-[15px] text-ink-2">
+              <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="h-64" />
+              <div className="p-2">
+                <Button size="sm" variant="ghost" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
+                  Keep using Rumah
+                </Button>
+              </div>
             </div>
           )}
           {err && <p role="alert" className="mt-3 text-[15px] text-warn">{err}</p>}

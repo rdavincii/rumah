@@ -1,7 +1,8 @@
 // Review what the quick log / search / scan found before saving: a spend and/or a meal per entry.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
+import { useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, cx } from '@/components/ui';
 import { StoreInput } from '@/components/BuySheet';
@@ -64,6 +65,30 @@ export function ReviewSheet({
   const paid = (d: Draft) => !!d.expense && d.expense.amountSen > 0;
   const anySpend = drafts.some(paid);
   const anyPhoto = drafts.some((d) => d.photo && d.meal?.eaten);
+  const listRef = useRef<HTMLDivElement>(null);
+  useStaggerScanItems(listRef, state);
+
+  const macroTotals = useMemo(() => {
+    let kcal = 0;
+    let p = 0;
+    let c = 0;
+    let f = 0;
+    let has = false;
+    for (const d of drafts) {
+      if (d.meal?.eaten && d.meal.kcal != null) {
+        has = true;
+        kcal += d.meal.kcal || 0;
+        p += d.meal.proteinG || 0;
+        c += d.meal.carbsG || 0;
+        f += d.meal.fatG || 0;
+      }
+    }
+    return has ? { kcal: Math.round(kcal), p: Math.round(p * 10) / 10, c: Math.round(c * 10) / 10, f: Math.round(f * 10) / 10 } : null;
+  }, [drafts]);
+  const animKcal = useAnimeCountUp(macroTotals?.kcal ?? 0, !!macroTotals);
+  const animP = useAnimeCountUp(macroTotals?.p ?? 0, !!macroTotals);
+  const animC = useAnimeCountUp(macroTotals?.c ?? 0, !!macroTotals);
+  const animF = useAnimeCountUp(macroTotals?.f ?? 0, !!macroTotals);
 
   const set = (i: number, d: Draft) => setDrafts((all) => all.map((x, j) => (j === i ? d : x)));
   /** The draft a photo belongs to: the first meal, else the first entry. */
@@ -131,9 +156,24 @@ export function ReviewSheet({
       {anyPhoto && (
         <Toggle label="Save the photo with the meal" on={keepPhoto} onToggle={setKeepPhoto} />
       )}
-      <div className="space-y-3">
+      {macroTotals && (
+        <div className="mb-3 flex items-baseline justify-between gap-2 rounded-2xl bg-muted px-4 py-2.5 tabular-nums">
+          <div>
+            <span className="font-rounded text-2xl font-semibold text-ink">{Math.round(animKcal)}</span>
+            <span className="ml-1 text-xs font-medium text-ink-3">kcal</span>
+          </div>
+          <div className="flex items-center gap-3 text-xs text-ink-2">
+            <span><strong className="font-semibold text-ink">P</strong> {(Math.round(animP * 10) / 10).toFixed(macroTotals.p % 1 ? 1 : 0)}g</span>
+            <span><strong className="font-semibold text-ink">C</strong> {(Math.round(animC * 10) / 10).toFixed(macroTotals.c % 1 ? 1 : 0)}g</span>
+            <span><strong className="font-semibold text-ink">F</strong> {(Math.round(animF * 10) / 10).toFixed(macroTotals.f % 1 ? 1 : 0)}g</span>
+          </div>
+        </div>
+      )}
+      <div ref={listRef} className="space-y-3">
         {drafts.map((d, i) => (
-          <DraftEditor key={d.draftId} d={d} myFoods={myFoods} onChange={(x) => set(i, x)} onRemove={drafts.length > 1 ? () => setDrafts((all) => all.filter((_, j) => j !== i)) : undefined} />
+          <div key={d.draftId} data-scan-item>
+            <DraftEditor d={d} myFoods={myFoods} onChange={(x) => set(i, x)} onRemove={drafts.length > 1 ? () => setDrafts((all) => all.filter((_, j) => j !== i)) : undefined} />
+          </div>
         ))}
       </div>
       <Button variant="ghost" className="mt-2 w-full" onClick={() => setDrafts((all) => [...all, blankDraft(all[all.length - 1]?.ts ?? Date.now())])}>

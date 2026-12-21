@@ -4,11 +4,12 @@
 // logs the meals with their prices and ticks the shopping list, all in one commitWithUndo.
 // Pure planning lives in src/lib/receiptSave.ts; matching / discounts / duplicates in src/lib/receipt.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Camera, Check, ChevronRight, Images, Link2, Loader2, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Camera, Check, ChevronRight, Images, Link2, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { useKnownStores } from '@/components/BuySheet';
 import { PaymentMethodInput } from '@/components/PaymentInput';
+import { PhotoScanStage, useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, DateTimeInput, NumberInput, Select, Sheet, cx } from '@/components/ui';
 import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError } from '@/lib/api';
@@ -38,7 +39,6 @@ import {
 import { PhotoSourceSheet } from '@/pages/food/PhotoSourceSheet';
 import { toRef } from '@/pages/food/useFood';
 import { scanDishPhoto } from '@/pages/money/dishPhoto';
-import { countUp } from '@/pages/money/entryHelpers';
 import { ReceiptMeals, type ReceiptMealRow } from '@/pages/money/ReceiptMeals';
 import { TZ, useBudgetCheck, withAlert } from '@/pages/money/shared';
 
@@ -70,35 +70,7 @@ const SCAN_CSS = `
 @keyframes rr-fade { from { opacity: 0; } to { opacity: 1; } }
 `;
 
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
 const GROUP_LABEL: Record<ReceiptGroup, string> = { grocery: 'Groceries', meal: 'Meals', other: 'Other' };
-
-/** The total counting up from 0 when the receipt arrives (then it follows edits exactly). */
-function useCountUp(target: number, run: boolean): number {
-  const [shown, setShown] = useState(target);
-  const done = useRef(false);
-  useEffect(() => {
-    if (!run) return;
-    if (done.current || reducedMotion()) {
-      done.current = true;
-      setShown(target);
-      return;
-    }
-    done.current = true;
-    const t0 = performance.now();
-    let raf = 0;
-    const tick = (now: number) => {
-      const t = (now - t0) / 700;
-      if (t >= 1) return setShown(target);
-      setShown(countUp(target, t));
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, run]);
-  return shown;
-}
 
 function GroupHeader({ children, sen }: { children: ReactNode; sen?: number }) {
   return (
@@ -378,7 +350,9 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
   // ---- Totals
 
   const totalSen = linesSen(rows);
-  const shown = useCountUp(totalSen, phase === 'review');
+  const shown = useAnimeCountUp(totalSen, phase === 'review');
+  const reviewRef = useRef<HTMLDivElement>(null);
+  useStaggerScanItems(reviewRef, phase === 'review');
   const autoCat = defaultReceiptCategory(rows.map((r) => ({ kind: r.kind, totalSen: r.amountSen })));
   const pickedCat = category || autoCat;
   const scope: SpendScope = scopePick ?? (from === 'home' || pickedCat === 'Groceries' ? 'household' : 'personal');
@@ -531,15 +505,12 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
         {phase === 'reading' && (
           <div className="mt-2 overflow-hidden rounded-2xl bg-muted" role="status" aria-live="polite">
-            <div className="relative h-72 w-full overflow-hidden bg-bg" style={{ ['--rr-h' as string]: '288px' }}>
-              {photoUrl && <img src={photoUrl} alt="Receipt being read" className="h-full w-full object-contain" />}
-              <div className="rr-shimmer pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-accent/15 to-transparent" aria-hidden="true" />
-              <div className="rr-scanline pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-accent" aria-hidden="true" />
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black/55 py-2 text-[15px] font-medium text-white">
-                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                Reading receipt…{elapsed >= 3 ? ` ${elapsed} s` : ''}
-              </div>
-            </div>
+            <PhotoScanStage
+              photoUrl={photoUrl}
+              alt="Receipt being read"
+              label={`Reading receipt…${elapsed >= 3 ? ` ${elapsed} s` : ''}`}
+              heightClass="h-72"
+            />
             <p className="px-4 py-3 text-[13px] text-ink-3">You can close this. It keeps reading and shows Review when it’s done.</p>
           </div>
         )}
@@ -568,8 +539,8 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         )}
 
         {phase === 'review' && (
-          <div className="min-w-0 pb-2">
-            <div className="flex flex-col items-center pt-4">
+          <div ref={reviewRef} className="min-w-0 pb-2">
+            <div className="flex flex-col items-center pt-4" data-scan-item>
               <p className="font-rounded text-[40px] font-semibold tabular-nums tracking-tight text-ink" aria-label={`Total ${formatRM(totalSen)}`}>
                 <span className="mr-1.5 text-[26px] text-ink-3">RM</span>
                 {(Math.round(shown) / 100).toFixed(2)}
@@ -599,7 +570,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
             )}
 
             {/* Details */}
-            <div className="mt-4 overflow-hidden rounded-2xl bg-muted">
+            <div className="mt-4 overflow-hidden rounded-2xl bg-muted" data-scan-item>
               <label className="flex min-h-[52px] items-center gap-3 px-4">
                 <span className="w-24 shrink-0 text-[17px] text-ink-2">Shop</span>
                 <input
@@ -685,7 +656,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
                 <GroupHeader sen={sum(groceries)}>Groceries</GroupHeader>
                 <div className="overflow-hidden rounded-2xl bg-muted">
                   {groceries.map((r, i) => (
-                    <div key={r.key} className="rr-in" style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
+                    <div key={r.key} data-scan-item>
                       {i > 0 && <div className="ml-4 h-px bg-line" />}
                       <div className="flex min-h-[56px] items-center gap-2 py-2 pl-4 pr-1">
                         <div className="min-w-0 flex-1">
@@ -803,7 +774,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
                 <GroupHeader sen={sum(others)}>Other</GroupHeader>
                 <div className="overflow-hidden rounded-2xl bg-muted">
                   {others.map((r, i) => (
-                    <div key={r.key} className="rr-in">
+                    <div key={r.key} data-scan-item>
                       {i > 0 && <div className="ml-4 h-px bg-line" />}
                       <div className="flex min-h-[52px] items-center gap-2 py-1 pl-4 pr-1">
                         <p className="min-w-0 flex-1 truncate text-[17px] text-ink">{r.name}</p>

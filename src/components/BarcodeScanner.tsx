@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { animate } from 'animejs';
+import { cx, motionOff } from './ui';
 
 interface DetectedBarcode {
   rawValue: string;
@@ -30,11 +32,46 @@ async function tuneTrack(stream: MediaStream) {
  */
 export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: string) => void; paused?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const laserRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   const cbRef = useRef(onDetected);
   cbRef.current = onDetected;
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+
+  useEffect(() => {
+    if (!paused) setLocked(false);
+  }, [paused]);
+
+  useEffect(() => {
+    const laser = laserRef.current;
+    const frame = frameRef.current;
+    if (!laser || !frame || paused || locked || motionOff()) return;
+    const h = Math.max(24, (frame.clientHeight || 96) - 12);
+    const laserAnim = animate(laser, {
+      translateY: [0, h],
+      duration: 1350,
+      ease: 'inOutSine',
+      alternate: true,
+      loop: true,
+    });
+    const corners = frame.querySelectorAll<HTMLElement>('[data-bc-corner]');
+    const cornerAnim = corners.length
+      ? animate(corners, {
+          scale: [1, 0.94, 1],
+          opacity: [0.75, 1, 0.75],
+          duration: 1200,
+          ease: 'inOutQuad',
+          loop: true,
+        })
+      : null;
+    return () => {
+      laserAnim.pause();
+      cornerAnim?.pause();
+    };
+  }, [paused, locked]);
 
   useEffect(() => {
     let stopped = false;
@@ -49,6 +86,14 @@ export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: stri
       if (pausedRef.current || (code === last && now - lastAt < 2500)) return;
       last = code;
       lastAt = now;
+      setLocked(true);
+      if (frameRef.current && !motionOff()) {
+        animate(frameRef.current, {
+          scale: [1.06, 0.96, 1],
+          duration: 320,
+          ease: 'outBack',
+        });
+      }
       navigator.vibrate?.(60);
       cbRef.current(code);
     };
@@ -131,7 +176,24 @@ export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: stri
       <video ref={videoRef} className="h-full w-full object-cover" playsInline muted aria-label="Camera preview" />
       {!error && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="h-1/3 w-3/4 rounded-xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+          <div
+            ref={frameRef}
+            className={cx(
+              'relative h-1/3 w-3/4 rounded-xl border transition-colors duration-200 shadow-[0_0_0_9999px_rgba(0,0,0,0.38)]',
+              locked ? 'border-emerald-400/90 bg-emerald-400/10' : 'border-white/35',
+            )}
+          >
+            <span data-bc-corner className={cx('absolute -left-0.5 -top-0.5 h-5 w-5 rounded-tl-xl border-l-3 border-t-3', locked ? 'border-emerald-400' : 'border-white')} />
+            <span data-bc-corner className={cx('absolute -right-0.5 -top-0.5 h-5 w-5 rounded-tr-xl border-r-3 border-t-3', locked ? 'border-emerald-400' : 'border-white')} />
+            <span data-bc-corner className={cx('absolute -bottom-0.5 -left-0.5 h-5 w-5 rounded-bl-xl border-b-3 border-l-3', locked ? 'border-emerald-400' : 'border-white')} />
+            <span data-bc-corner className={cx('absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-br-xl border-b-3 border-r-3', locked ? 'border-emerald-400' : 'border-white')} />
+            {!paused && !locked && (
+              <div
+                ref={laserRef}
+                className="absolute inset-x-3 top-1.5 h-0.5 rounded-full bg-accent shadow-[0_0_10px_2px_var(--accent)]"
+              />
+            )}
+          </div>
         </div>
       )}
       {error && (
