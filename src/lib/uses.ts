@@ -11,7 +11,7 @@ export const USE_RATE_WINDOW_DAYS = 28;
 /** Average uses per pack from at most this many recent finished packs. */
 export const PACKS_AVERAGED = 5;
 
-type ItemLike = Pick<Item, 'qty' | 'usesPerUnit'> & Partial<Pick<Item, 'usesPerPack' | 'routine' | 'routineDays'>>;
+type ItemLike = Pick<Item, 'qty' | 'usesPerUnit'> & Partial<Pick<Item, 'usesPerPack' | 'packPercent' | 'routine' | 'routineDays'>>;
 
 const portionItem = (item: Pick<Item, 'usesPerUnit'>) => !!item.usesPerUnit && item.usesPerUnit > 1;
 
@@ -86,7 +86,14 @@ export function predictUses(item: ItemLike & Pick<Item, 'id'>, events: readonly 
   let perPack: number | null = null;
   let perPackSource: UsePrediction['perPackSource'] = null;
   if (recent.length) {
-    perPack = recent.reduce((s, n) => s + n, 0) / recent.length;
+    // If there is only 1 finished pack and the user marked that starting bottle as e.g. 80% full,
+    // scale its counted uses by (100 / 80) to estimate a full 100% pack!
+    const rawAvg = recent.reduce((s, n) => s + n, 0) / recent.length;
+    const partialScale =
+      packs.length === 1 && item.packPercent != null && item.packPercent > 0 && item.packPercent < 100
+        ? 100 / item.packPercent
+        : 1;
+    perPack = Math.round(rawAvg * partialScale);
     perPackSource = 'history';
   } else if (item.usesPerPack && item.usesPerPack > 0) {
     perPack = item.usesPerPack;
@@ -107,9 +114,19 @@ export function predictUses(item: ItemLike & Pick<Item, 'id'>, events: readonly 
   }
 
   let usesLeft: number | null = null;
+  const openRatio =
+    item.packPercent != null && item.packPercent > 0 && item.packPercent <= 100
+      ? item.packPercent / 100
+      : 1;
+  // If the user estimated the current bottle is e.g. 80% full and they have counted `current` uses
+  // since starting at 80% (or finished the remaining 80% in `packs[0]`), scale to a full 100% pack when no perPack is set yet.
+  if (!perPack && openRatio < 1 && current > 0) {
+    // Still in use, no perPack set: we at least know how many uses happened so far on this partial bottle.
+  }
   if (perPack) {
     const qty = Math.max(0, item.qty);
-    usesLeft = qty <= 0 ? 0 : Math.max(0, perPack - current) + Math.max(0, qty - 1) * perPack;
+    const openCap = perPack * openRatio;
+    usesLeft = qty <= 0 ? 0 : Math.max(0, openCap - current) + Math.max(0, qty - 1) * perPack;
   }
   const daysLeft = usesLeft != null && ratePerDay ? usesLeft / ratePerDay : null;
   const runOutDate = daysLeft != null ? new Date(now.getTime() + daysLeft * DAY_MS) : null;

@@ -109,6 +109,8 @@ export interface Item {
   countUses?: boolean;
   /** Manual uses per pack, used until a counted pack has been finished. */
   usesPerPack?: number;
+  /** Optional starting percentage of the open pack (1..100, e.g. 80 for a bottle that's ~80% full when you start counting). */
+  packPercent?: number;
   /** Added quickly (e.g. from a receipt): listed under "Needs details" until the item form is saved. */
   needsDetails?: boolean;
   /** Receipt line names confirmed as this item (normalised, e.g. "munchys oatkrunch 208g"), matched exactly on later scans. */
@@ -294,7 +296,7 @@ export const SHEET_NAMES: Record<TableName, string> = {
 
 /** Fields that must be numbers / booleans after reading from the Sheet. */
 export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
-  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'packG', 'servingG', 'usesPerPack'],
+  items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'packG', 'servingG', 'usesPerPack', 'packPercent'],
   events: ['qty'],
   purchases: ['qty', 'unitPrice', 'total'],
   receipts: ['total', 'itemCount'],

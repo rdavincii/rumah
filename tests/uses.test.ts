@@ -101,6 +101,15 @@ describe('predictUses', () => {
     expect(predictUses(item({ usesPerPack: 5 }), uses(8, 8, 1), NOW).usesLeft).toBe(0);
   });
 
+  it('scales partial packPercent (e.g. 80%) for remaining uses and first finished pack', () => {
+    // 100 uses per pack, currently at 80% when starting -> 80 uses capacity, 10 used -> 70 left
+    const p1 = predictUses(item({ usesPerPack: 100, packPercent: 80 }), uses(10, 10, 1), NOW);
+    expect(p1.usesLeft).toBe(70);
+    // Finished first pack that started at 80% after 40 uses -> full pack estimated at 40 * (100/80) = 50 uses
+    const p2 = predictUses(item({ packPercent: 80 }), [...uses(40, 50, 10), ev('finished', 1, 9)], NOW);
+    expect(p2.perPack).toBe(50);
+  });
+
   it('label', () => {
     const p = predictUses(item({ usesPerPack: 20 }), uses(10, 10, 1), NOW);
     expect(usesLeftLabel(p, () => '26 Dec')).toBe('About 10 uses left, runs out around 26 Dec');

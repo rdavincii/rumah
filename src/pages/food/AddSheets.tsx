@@ -211,59 +211,57 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
 
   return (
     <Sheet open onClose={onClose} title="Scan a photo">
-      {!cfg ? (
-        <p className="rounded-xl bg-muted p-3 text-[15px] text-ink-2">Connect your household Sheet in Settings to use photo AI.</p>
-      ) : config.hasGemini === false ? (
-        <p className="rounded-xl bg-muted p-3 text-[15px] text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
-      ) : (
-        <>
-          <p className="mb-3 flex items-start gap-2 text-[15px] text-ink-2">
-            <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
-            Snap your plate or a receipt. A meal is logged as one entry you can fix; a receipt opens the receipt check.
-          </p>
-          <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
-          <input ref={galRef} type="file" accept="image/*" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
-          {!busy && (
-            <LiveCamera
-              onCapture={(file) => void run(file)}
-              onGallery={() => galRef.current?.click()}
-              onNativeCamera={() => camRef.current?.click()}
-              hint="Point at your meal or receipt and tap the shutter."
-              disabled={busy}
-            />
-          )}
-          {busy && (
-            <div className="mt-3 overflow-hidden rounded-2xl bg-muted text-center text-[15px] text-ink-2">
-              <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="h-64" />
-              <div className="p-2">
-                <Button size="sm" variant="ghost" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
-                  Keep using Rumah
-                </Button>
-              </div>
-            </div>
-          )}
-          {err && <p role="alert" className="mt-3 text-[15px] text-warn">{err}</p>}
-          {err && !busy && last.current && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {retryable && (
-                <Button variant="soft" onClick={() => last.current && read(last.current)}>
-                  <RotateCcw size={16} /> Try again
-                </Button>
-              )}
-              <Button variant="soft" onClick={() => last.current && onReview(manualReview(last.current.file))}>
-                <PencilLine size={16} /> Fill in myself
-              </Button>
-            </div>
-          )}
-          <button
-            type="button"
-            className="mt-4 min-h-11 w-full text-center text-[13px] text-ink-3"
-            onClick={() => { onClose(); sheetsRef.current?.openReceipt(); }}
-          >
-            Scanning a shopping receipt? Open the receipt scanner
-          </button>
-        </>
+      <p className="mb-3 flex items-start gap-2 text-[15px] text-ink-2">
+        <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
+        Snap your plate or a receipt. A meal is logged as one entry you can fix; a receipt opens the receipt check.
+      </p>
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={galRef} type="file" accept="image/*" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
+      {!busy && (
+        <LiveCamera
+          target="plate"
+          onCapture={(file) => void run(file)}
+          onGallery={() => galRef.current?.click()}
+          onNativeCamera={() => camRef.current?.click()}
+          hint="Center your plate inside the circle and tap the shutter."
+          disabled={busy || !cfg || config.hasGemini === false}
+        />
       )}
+      {!cfg ? (
+        <p className="mt-3 rounded-xl bg-muted p-3 text-center text-[13px] text-ink-2">Connect your household Sheet in Settings to use photo AI.</p>
+      ) : config.hasGemini === false ? (
+        <p className="mt-3 rounded-xl bg-muted p-3 text-center text-[13px] text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
+      ) : null}
+      {busy && (
+        <div className="mt-3 overflow-hidden rounded-2xl bg-muted text-center text-[15px] text-ink-2">
+          <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="aspect-[4/3] w-full" />
+          <div className="p-2">
+            <Button size="sm" variant="ghost" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
+              Keep using Rumah
+            </Button>
+          </div>
+        </div>
+      )}
+      {err && <p role="alert" className="mt-3 text-[15px] text-warn">{err}</p>}
+      {err && !busy && last.current && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {retryable && (
+            <Button variant="soft" onClick={() => last.current && read(last.current)}>
+              <RotateCcw size={16} /> Try again
+            </Button>
+          )}
+          <Button variant="soft" onClick={() => last.current && onReview(manualReview(last.current.file))}>
+            <PencilLine size={16} /> Fill in myself
+          </Button>
+        </div>
+      )}
+      <button
+        type="button"
+        className="mt-4 min-h-11 w-full text-center text-[13px] text-ink-3"
+        onClick={() => { onClose(); sheetsRef.current?.openReceipt(); }}
+      >
+        Scanning a shopping receipt? Open the receipt scanner
+      </button>
     </Sheet>
   );
 }

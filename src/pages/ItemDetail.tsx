@@ -507,10 +507,16 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 function UsesPanel({ item, f, memberId }: { item: Item; f: Forecast; memberId?: string }) {
   const u = f.uses;
   const [per, setPer] = useState<number | undefined>(item.usesPerPack);
+  const [pct, setPct] = useState<number | undefined>(item.packPercent);
   const savePer = () => {
     const next = per && per > 0 ? Math.round(per) : undefined;
     if (next === item.usesPerPack) return;
     commitWithUndo([{ t: 'upsert', table: 'items', row: { id: item.id, usesPerPack: next ?? '' } }], next ? `About ${next} uses per pack` : 'Uses per pack cleared');
+  };
+  const savePct = () => {
+    const next = pct && pct > 0 ? Math.max(1, Math.min(100, Math.round(pct))) : undefined;
+    if (next === item.packPercent) return;
+    commitWithUndo([{ t: 'upsert', table: 'items', row: { id: item.id, packPercent: next ?? '' } }], next ? `Current pack set to ${next}%` : 'Pack percentage cleared');
   };
   const line = u ? usesLeftLabel(u, (d) => formatDate(d)) : '';
   const current = u?.current ?? 0;
@@ -521,26 +527,37 @@ function UsesPanel({ item, f, memberId }: { item: Item; f: Forecast; memberId?: 
           <p className="text-[15px] font-medium tabular-nums">
             {current} use{current === 1 ? '' : 's'} this pack
           </p>
-          <p className="text-[13px] text-ink-2">{line || (u?.perPack ? 'Count a few uses to see when it runs out' : 'Add uses per pack or finish one to predict')}</p>
+          <p className="text-[13px] text-ink-2">{line || (u?.perPack ? 'Count a few uses to see when it runs out' : 'Add uses per pack or current % left to predict')}</p>
         </div>
         <Button size="sm" variant="primary" className="shrink-0" disabled={item.qty <= 0} onClick={() => countUseWithUndo(item, memberId)} aria-label={`Add 1 use of ${item.name}`}>
           <Plus size={15} strokeWidth={1.75} /> 1 use
         </Button>
       </div>
       {u?.perPackSource !== 'history' && (
-        <label className="mt-3 flex min-h-11 items-center justify-between gap-3 border-t border-line pt-3" onBlur={savePer}>
-          <span className="text-[15px] whitespace-nowrap">Uses per pack</span>
-          <div className="w-24 shrink-0">
+        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
+          <label className="flex flex-col gap-1" onBlur={savePer}>
+            <span className="text-xs text-ink-3">Uses per pack</span>
             <NumberInput
               value={per}
               onChange={setPer}
               inputMode="numeric"
               placeholder={item.usesPerUnit ? String(item.usesPerUnit) : 'Optional'}
               aria-label="Uses per pack"
-              className="h-11 text-right"
+              className="h-10 text-right tabular-nums"
             />
-          </div>
-        </label>
+          </label>
+          <label className="flex flex-col gap-1" onBlur={savePct}>
+            <span className="text-xs text-ink-3">Current % left</span>
+            <NumberInput
+              value={pct}
+              onChange={setPct}
+              inputMode="numeric"
+              placeholder="100%"
+              aria-label="Current percentage left"
+              className="h-10 text-right tabular-nums"
+            />
+          </label>
+        </div>
       )}
     </div>
   );

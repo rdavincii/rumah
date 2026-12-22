@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Archive, Camera, ChevronDown, LoaderCircle, Search, Trash2, X } from 'lucide-react';
+import { Archive, Camera, ChevronDown, ClipboardPaste, LoaderCircle, Search, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { commit, remoteConfig, useApp, useMe } from '@/app/state';
 import type { ItemDraft } from '@/app/sheets';
@@ -134,6 +134,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const [pao, setPao] = useState<number | undefined>(base.paoMonths);
   const [countUses, setCountUses] = useState(!!base.countUses);
   const [usesPerPack, setUsesPerPack] = useState<number | undefined>(numOrUndef(base.usesPerPack));
+  const [packPercent, setPackPercent] = useState<number | undefined>(numOrUndef(base.packPercent));
   const [routine, setRoutine] = useState<Routine | ''>(base.routine ?? '');
   const [days, setDays] = useState<number[]>(() => routineDays(base));
   const toggleDay = (d: number) =>
@@ -369,6 +370,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
       servingG: tenth(servingG),
       countUses: countUses ? true : '',
       usesPerPack: countUses && usesPerPack && usesPerPack > 0 ? Math.round(usesPerPack) : '',
+      packPercent: countUses && packPercent && packPercent > 0 ? Math.max(1, Math.min(100, Math.round(packPercent))) : '',
       // Saving the form once counts as reviewing an item added from a receipt.
       needsDetails: '',
       ...(removedNames.length
@@ -444,7 +446,16 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const summaries: Record<SectionId, string> = {
     portions: countUses ? 'Count uses' : portions ? `${portions} ${pName(2)}` : 'Whole only',
     tracking: [
-      countUses ? (usesPerPack ? `Count uses · ${usesPerPack} per ${unitWord}` : 'Count uses') : portions ? `${portions} ${pName(2)}` : 'Whole only',
+      countUses
+        ? [
+            usesPerPack ? `Count uses · ${usesPerPack} per ${unitWord}` : 'Count uses',
+            packPercent ? `${packPercent}% left` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : portions
+          ? `${portions} ${pName(2)}`
+          : 'Whole only',
       duration
         ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(' · ')
         : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
@@ -694,8 +705,24 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
           </label>
           {countUses && (
             <>
-              <NumTile label="Uses per pack" value={usesPerPack} onChange={setUsesPerPack} integer placeholder={portions ? String(portions) : 'Optional'} className="col-span-2" />
-              <Hint>Tap +1 each time you use it, or tick a routine step linked to it. After the first finished pack the count is learned.</Hint>
+              <NumTile label="Uses per pack" value={usesPerPack} onChange={setUsesPerPack} integer placeholder={portions ? String(portions) : 'Optional'} />
+              <NumTile
+                label="Current % left"
+                value={packPercent}
+                onChange={(n) => setPackPercent(n === undefined ? undefined : Math.max(1, Math.min(100, n)))}
+                integer
+                suffix="%"
+                placeholder="100"
+              />
+              {usesPerPack && packPercent && packPercent < 100 ? (
+                <Hint>
+                  At {packPercent}% of {usesPerPack} uses, this open {unitWord} has ~{Math.max(1, Math.round((usesPerPack * packPercent) / 100))} uses left.
+                </Hint>
+              ) : (
+                <Hint>
+                  Estimate how much is left (e.g. 80%) and tap +1 each time you use it. When this pack finishes, the full-pack uses are calculated automatically.
+                </Hint>
+              )}
             </>
           )}
         </Section>
@@ -1419,6 +1446,69 @@ function ProductPhotoPickerSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Listen for Cmd+V / Ctrl+V / iOS Paste anywhere while the photo picker sheet is open
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            setActiveSource(blob);
+            setOffsetX(0);
+            setOffsetY(0);
+            toast('Pasted image from clipboard');
+            return;
+          }
+        }
+      }
+      const text = e.clipboardData?.getData('text/plain')?.trim();
+      if (text && /^https?:\/\/.+/i.test(text)) {
+        e.preventDefault();
+        setActiveSource(text);
+        setOffsetX(0);
+        setOffsetY(0);
+        toast('Pasted image URL from clipboard');
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
+
+  const pasteFromClipboard = async () => {
+    try {
+      if (navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith('image/'));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            setActiveSource(blob);
+            setOffsetX(0);
+            setOffsetY(0);
+            toast('Pasted image from clipboard');
+            return;
+          }
+        }
+      }
+      if (navigator.clipboard?.readText) {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (/^(https?:\/\/|data:image\/)/i.test(text)) {
+          setActiveSource(text);
+          setOffsetX(0);
+          setOffsetY(0);
+          toast('Pasted image link from clipboard');
+          return;
+        }
+      }
+      toast('No image found on clipboard. Copy an image first, then tap Paste.');
+    } catch {
+      toast('Long-press the search box and tap Paste, or press Ctrl+V / Cmd+V.');
+    }
+  };
+
   const applyStudio = async () => {
     if (!activeSource) return;
     setApplying(true);
@@ -1520,9 +1610,14 @@ function ProductPhotoPickerSheet({
           </div>
         )}
 
-        <Button variant="soft" className="w-full" onClick={onTakeOrUpload}>
-          <Camera size={17} /> Take photo or choose from gallery
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="soft" className="w-full" onClick={onTakeOrUpload}>
+            <Camera size={17} /> Camera / gallery
+          </Button>
+          <Button variant="soft" className="w-full" onClick={() => void pasteFromClipboard()}>
+            <ClipboardPaste size={17} /> Paste image
+          </Button>
+        </div>
 
         <form
           className="flex gap-2"

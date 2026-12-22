@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.48',
+    date: '2026-12-22',
+    items: [
+      '4:3 live camera with real-time tracking overlays: yellow receipt polygon outline when scanning receipts, and a circular plate ring when scanning meals.',
+      'Receipt scanner now includes a prominent Save receipt button at the bottom of the review sheet.',
+      'Item photo studio now supports pasting a copied image or image link directly from your clipboard (Paste image button or Ctrl+V / Cmd+V).',
+      'Added Current % left next to Uses per pack so partially used bottles (e.g. 80% full) accurately estimate remaining and full-pack uses.',
+      'Skincare merges Your week, Day / Night / Bath & body, and your routine into one card: tap any day (Mon–Sun) to view or edit that day’s steps.',
+    ],
+  },
+  {
     version: '1.47',
     date: '2026-12-21',
     items: [

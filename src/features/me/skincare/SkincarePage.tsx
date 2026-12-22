@@ -4,7 +4,7 @@ import { Button } from '@/features/me/ui/Button';
 import { Card, Section } from '@/features/me/ui/Card';
 import { Chip, Segmented } from '@/features/me/ui/Field';
 import { cn } from '@/features/me/ui/cn';
-import { weekdayOf } from '@/lib/me/dates';
+import { addDays, startOfWeek, weekdayName, weekdayOf, type LocalDate } from '@/lib/me/dates';
 import { toast } from '@/lib/me/toast';
 import { ensureSkincareHabits, logSkincare, setSkincare, setSkincareRoutines } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
@@ -17,6 +17,7 @@ import { WeekStrip } from './WeekStrip';
 import { RoutineEditor, stepSummary } from './RoutineEditor';
 import { AskAiReview, RoutineTips } from './RoutineCheck';
 
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const GUIDE: { name: string; when: string; how: string; pairing: string }[] = [
   { name: 'Vitamin C', when: 'Morning', how: 'L-ascorbic acid 10–15% to start, up to 20%. Under sunscreen.', pairing: 'Pairs well with sunscreen and niacinamide. Keep retinol for the evening.' },
@@ -51,9 +52,15 @@ export default function SkincarePage() {
   const { ctx, today, minutesNow } = useSettings();
   const s = useSkincare();
   const [period, setPeriod] = useState<Period>(minutesNow < 15 * 60 ? 'am' : 'pm');
+  const [selectedDate, setSelectedDate] = useState<LocalDate>(today);
   const [editing, setEditing] = useState(false);
   const [editRoutine, setEditRoutine] = useState(false);
-  const weekday = weekdayOf(today);
+  const weekday = weekdayOf(selectedDate);
+  const todayWeekday = weekdayOf(today);
+  const isToday = selectedDate === today;
+  const isFuture = selectedDate > today;
+  const dayLabel = isToday ? 'Today' : weekdayName(weekday, true);
+  const monday = startOfWeek(selectedDate, 1);
 
   /** Save the steps, with Undo back to what was there before. */
   const saveRoutines = (next: Routines, message = 'Routine saved') => {
@@ -76,12 +83,12 @@ export default function SkincarePage() {
       <div className="space-y-5">
         <MeHeader title="Skincare" subtitle="A day and a night routine, with vitamin C, niacinamide and retinol rotated for you." />
         <Setup onSave={save} />
-        <MyProducts period={period === 'bath' ? 'am' : period} weekday={weekday} />
+        <MyProducts period={period === 'bath' ? 'am' : period} weekday={todayWeekday} />
       </div>
     );
   }
 
-  const state = period === 'am' ? s.am : period === 'pm' ? s.pm : s.bath;
+  const state = s.on(period, selectedDate);
   const rawSteps = period === 'bath' ? (s.routines.bath ?? defaultBathSteps()) : s.routines[period];
   const steps = stepsOn(rawSteps, weekday, period === 'bath' ? false : s.paused);
   const night = mainActive(s.routines.pm, weekday, s.paused);
@@ -105,55 +112,110 @@ export default function SkincarePage() {
     <div className="space-y-5">
       <MeHeader title="Skincare" subtitle={`${retinolNights(s.cfg)} retinol nights a week, vitamin C ${s.cfg.skin === 'sensitive' ? 'every other morning' : 'every morning'}.`} />
 
-      <Section title="Your week">
-        <WeekStrip cfg={s.cfg} on={s.on} routines={s.routines} paused={s.paused} />
-      </Section>
-
-      <Segmented
-        label="Routine"
-        value={period}
-        onChange={setPeriod}
-        options={[
-          { value: 'am', label: <span className="inline-flex items-center gap-1.5"><Sun size={16} aria-hidden /> Day</span> },
-          { value: 'pm', label: <span className="inline-flex items-center gap-1.5"><Moon size={16} aria-hidden /> Night</span> },
-          { value: 'bath', label: <span className="inline-flex items-center gap-1.5"><Droplets size={16} aria-hidden /> Bath & body</span> },
-        ]}
-      />
-
+      {/* Unified card: Your week + Day/Night/Bath switcher + Routine for the selected day */}
       <Card className="p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <h2 className="min-w-0 flex-1 tracking-tight text-lg font-semibold">{heading}</h2>
-          <Button size="sm" variant="soft" icon={<Pencil size={16} aria-hidden />} onClick={() => setEditRoutine(true)}>Edit</Button>
+        <WeekStrip
+          embedded
+          cfg={s.cfg}
+          on={(p, d) => s.on(p, d)}
+          routines={s.routines}
+          paused={s.paused}
+          selectedDate={selectedDate}
+          onSelectDay={(date, _w, pickedPeriod) => {
+            setSelectedDate(date);
+            if (pickedPeriod) setPeriod(pickedPeriod);
+          }}
+        />
+
+        <div className="border-t border-line pt-3">
+          <Segmented
+            label="Routine"
+            value={period}
+            onChange={setPeriod}
+            options={[
+              { value: 'am', label: <span className="inline-flex items-center gap-1.5"><Sun size={16} aria-hidden /> Day</span> },
+              { value: 'pm', label: <span className="inline-flex items-center gap-1.5"><Moon size={16} aria-hidden /> Night</span> },
+              { value: 'bath', label: <span className="inline-flex items-center gap-1.5"><Droplets size={16} aria-hidden /> Bath & body</span> },
+            ]}
+          />
         </div>
-        {steps.length === 0 ? (
-          <p className="text-sm text-ink-2">No steps for today. Tap Edit to add your own.</p>
-        ) : (
-          <ol className="space-y-2.5">
-            {steps.map((st, i) => {
-              const sub = stepSummary(st);
-              return (
-                <li key={st.id} className="flex gap-3">
-                  <span className="size-7 shrink-0 rounded-full bg-muted grid place-items-center text-sm font-semibold" aria-hidden>{i + 1}</span>
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm">{st.title}</p>
-                    {sub && <p className="text-xs text-accent">{sub}</p>}
-                    {st.note && <p className="text-xs text-ink-2">{st.note}</p>}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button icon={<Check size={18} />} variant={state.done ? 'secondary' : 'primary'} onClick={() => logSkincare(ctx, period, today, state.done ? 'none' : 'done')}>
-            {state.done ? 'Done. Tap to undo' : `Mark ${period === 'am' ? 'morning' : period === 'pm' ? 'night' : 'bath & body'} done`}
-          </Button>
-          {period !== 'bath' && state.done && <Chip selected={state.irritated} onClick={() => logSkincare(ctx, period, today, state.irritated ? 'done' : 'irritated')}>Skin felt irritated</Chip>}
+
+        <div className="space-y-3 border-t border-line pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="min-w-0 flex-1 tracking-tight text-lg font-semibold">{heading}</h2>
+            <label className="inline-flex items-center">
+              <span className="sr-only">Selected day</span>
+              <select
+                aria-label="Selected day"
+                value={weekday}
+                onChange={(e) => {
+                  const targetW = Number(e.target.value);
+                  const idx = WEEK_ORDER.indexOf(targetW);
+                  if (idx >= 0) setSelectedDate(addDays(monday, idx));
+                }}
+                className="h-8 rounded-full bg-muted px-2.5 text-xs font-semibold text-accent outline-none"
+              >
+                {WEEK_ORDER.map((w) => (
+                  <option key={w} value={w}>
+                    {w === todayWeekday && selectedDate === today ? `Today (${weekdayName(w)})` : weekdayName(w, true)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button size="sm" variant="soft" icon={<Pencil size={16} aria-hidden />} onClick={() => setEditRoutine(true)}>
+              Edit
+            </Button>
+          </div>
+
+          {steps.length === 0 ? (
+            <p className="text-sm text-ink-2">No steps for {dayLabel.toLowerCase()}. Tap Edit to add your own.</p>
+          ) : (
+            <ol className="space-y-2.5">
+              {steps.map((st, i) => {
+                const sub = stepSummary(st);
+                return (
+                  <li key={st.id} className="flex gap-3">
+                    <span className="size-7 shrink-0 rounded-full bg-muted grid place-items-center text-sm font-semibold" aria-hidden>{i + 1}</span>
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm">{st.title}</p>
+                      {sub && <p className="text-xs text-accent">{sub}</p>}
+                      {st.note && <p className="text-xs text-ink-2">{st.note}</p>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button
+              icon={<Check size={18} />}
+              disabled={isFuture}
+              variant={state.done ? 'secondary' : 'primary'}
+              onClick={() => logSkincare(ctx, period, selectedDate, state.done ? 'none' : 'done')}
+            >
+              {isFuture
+                ? `Scheduled for ${weekdayName(weekday, true)}`
+                : state.done
+                  ? `Done${isToday ? '' : ` on ${weekdayName(weekday)}`}. Tap to undo`
+                  : `Mark ${isToday ? '' : `${weekdayName(weekday)} `}${period === 'am' ? 'morning' : period === 'pm' ? 'night' : 'bath & body'} done`}
+            </Button>
+            {period !== 'bath' && state.done && !isFuture && (
+              <Chip selected={state.irritated} onClick={() => logSkincare(ctx, period, selectedDate, state.irritated ? 'done' : 'irritated')}>
+                Skin felt irritated
+              </Chip>
+            )}
+          </div>
         </div>
       </Card>
 
       <RoutineEditor
-        open={editRoutine} onClose={() => setEditRoutine(false)} routines={s.routines} cfg={s.cfg} initialPeriod={period}
+        open={editRoutine}
+        onClose={() => setEditRoutine(false)}
+        routines={s.routines}
+        cfg={s.cfg}
+        initialPeriod={period}
+        initialDay={weekday}
         onSave={r => { saveRoutines(r); setEditRoutine(false); }}
       />
 

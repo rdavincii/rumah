@@ -335,9 +335,13 @@ export function stockLevel(item: Item, f: Forecast): number {
  */
 export function openPackPercent(item: Item, f: Forecast): number {
   if (item.qty <= 0) return 0;
+  const startPct = item.packPercent != null && item.packPercent > 0 && item.packPercent <= 100 ? item.packPercent : 100;
   if (f.uses?.perPack && f.uses.perPack > 0) {
-    const rem = Math.max(0, Math.min(1, 1 - f.uses.current / f.uses.perPack));
+    const rem = Math.max(0, Math.min(1, startPct / 100 - f.uses.current / f.uses.perPack));
     return Math.max(1, Math.round(rem * 100));
+  }
+  if (item.packPercent != null && item.packPercent > 0 && item.packPercent <= 100) {
+    return Math.max(1, Math.min(100, Math.round(item.packPercent)));
   }
   if (f.mode === 'duration' && f.unit?.progress != null) {
     const rem = Math.max(0, Math.min(1, 1 - f.unit.progress));

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Droplets, Moon, Plus, Sun, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Droplets, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import { InventoryItemSelect } from '@/components/InventoryItemSelect';
 import { SORT_ITEM, SortableList } from '@/components/Sortable';
 import { Button } from '@/features/me/ui/Button';
 import { Chip, Field, Segmented, Select, TextInput } from '@/features/me/ui/Field';
 import { Sheet } from '@/features/me/ui/Sheet';
+import { cn } from '@/features/me/ui/cn';
 import { weekdayName } from '@/lib/me/dates';
 import type { SkincareConfig } from '@/lib/me/skincare';
 import {
-  KINDS, STEP_ACTIVES, STEP_ACTIVE_NAME, daysOf, defaultBathSteps, defaultRoutines, guessKind, newStepId, niacinamideMorning, stepActive,
+  KINDS, STEP_ACTIVES, STEP_ACTIVE_NAME, daysOf, defaultBathSteps, defaultRoutines, guessKind, newStepId, niacinamideMorning, runsOn, stepActive,
   type CustomStep, type Period, type Routines, type StepActive, type StepKind,
 } from '@/lib/me/skincareRoutine';
 import { RoutineTips } from './RoutineCheck';
@@ -35,6 +36,14 @@ export function stepSummary(s: CustomStep): string {
   const d = daysOf(s);
   const aName = a && !`${s.title} ${s.product ?? ''}`.toLowerCase().includes(STEP_ACTIVE_NAME[a].toLowerCase()) ? STEP_ACTIVE_NAME[a] : '';
   return [s.product && s.product !== s.title ? s.product : '', aName, d.length < 7 ? daysLabel(s) : ''].filter(Boolean).join(' · ');
+}
+
+/** Toggle whether `step` runs on `weekday` (0 = Sun .. 6 = Sat). */
+export function toggleStepWeekday(step: CustomStep, weekday: number): CustomStep {
+  const cur = daysOf(step);
+  const has = cur.includes(weekday);
+  const next = has ? cur.filter(d => d !== weekday) : [...cur, weekday].sort((a, b) => a - b);
+  return { ...step, days: next.length >= 7 ? [] : next };
 }
 
 function StepForm({ step, onChange, onRemove, onDone }: {
@@ -100,20 +109,31 @@ function StepForm({ step, onChange, onRemove, onDone }: {
 }
 
 /**
- * Edit the morning and night routines: drag to reorder, tap a step to rename it, link a product,
- * set its type, active and days. Saves both routines together.
+ * Edit the morning, night and bath & body routines: drag to reorder, tap a step to rename it, link a product,
+ * set its type, active and days, or filter by a specific day (Mon–Sun) to toggle which steps run on that day.
  */
-export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onSave }: {
-  open: boolean; onClose: () => void; routines: Routines; cfg: SkincareConfig; initialPeriod: Period;
+export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, initialDay = null, onSave }: {
+  open: boolean;
+  onClose: () => void;
+  routines: Routines;
+  cfg: SkincareConfig;
+  initialPeriod: Period;
+  initialDay?: number | null;
   onSave: (r: Routines) => void;
 }) {
   const [draft, setDraft] = useState<Routines>(routines);
   const [period, setPeriod] = useState<Period>(initialPeriod);
+  const [dayFilter, setDayFilter] = useState<number | null>(initialDay);
   const [editId, setEditId] = useState<string | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (open) { setDraft(routines); setPeriod(initialPeriod); setEditId(null); }
+    if (open) {
+      setDraft(routines);
+      setPeriod(initialPeriod);
+      setDayFilter(initialDay ?? null);
+      setEditId(null);
+    }
   }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps -- reset only when the sheet opens
 
   useEffect(() => {
@@ -127,7 +147,12 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onS
 
   const update = (s: CustomStep) => setSteps(steps.map(x => (x.id === s.id ? s : x)));
   const add = () => {
-    const s: CustomStep = { id: newStepId(), title: '', kind: 'other' };
+    const s: CustomStep = {
+      id: newStepId(),
+      title: '',
+      kind: 'other',
+      ...(dayFilter != null ? { days: [dayFilter] } : {}),
+    };
     setSteps([...steps, s]);
     setEditId(s.id);
   };
@@ -159,6 +184,31 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onS
                 { value: 'bath', label: <span className="inline-flex items-center gap-1.5"><Droplets size={16} aria-hidden /> Bath & body</span> },
               ]}
             />
+
+            {/* Day picker inside Edit Routine so the user can choose which day they want to edit */}
+            <div role="group" aria-label="Editing day" className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-ink-2">
+                <span>Day to edit</span>
+                <span>{dayFilter == null ? 'Showing all days' : `Tick steps used on ${weekdayName(dayFilter, true)}`}</span>
+              </div>
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <Chip selected={dayFilter === null} onClick={() => setDayFilter(null)} className="shrink-0">
+                  All days
+                </Chip>
+                {WEEK.map(w => (
+                  <Chip
+                    key={w}
+                    selected={dayFilter === w}
+                    aria-label={`Edit ${weekdayName(w, true)}`}
+                    onClick={() => setDayFilter(dayFilter === w ? null : w)}
+                    className="min-w-10 shrink-0 justify-center px-2.5"
+                  >
+                    {weekdayName(w)}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+
             {steps.length === 0 ? (
               <p className="rounded-2xl bg-surface px-4 py-3 text-sm text-ink-2">No steps yet. Add one, or start from a suggestion below.</p>
             ) : (
@@ -170,22 +220,42 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, onS
                 getId={s => s.id}
                 getLabel={s => s.title}
                 onReorder={ids => setSteps(ids.map(id => steps.find(s => s.id === id)!).filter(Boolean))}
-                renderItem={(s, { handle, index }) => (
-                  <div className="flex min-h-14 items-center gap-1 pl-4 pr-1">
-                    <button type="button" onClick={() => setEditId(s.id)} className="press flex min-w-0 flex-1 items-center gap-3 py-2 text-left" aria-label={`Edit ${s.title}`}>
-                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold" aria-hidden>{index + 1}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-medium">{s.title || 'Untitled step'}</span>
-                        {stepSummary(s) && <span className="block truncate text-xs text-ink-2">{stepSummary(s)}</span>}
-                      </span>
-                      <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden />
-                    </button>
-                    {handle}
-                  </div>
-                )}
+                renderItem={(s, { handle, index }) => {
+                  const onThisDay = dayFilter == null || runsOn(s, dayFilter);
+                  return (
+                    <div className={cn('flex min-h-14 items-center gap-1 pl-3 pr-1 transition-opacity', !onThisDay && 'opacity-50')}>
+                      {dayFilter != null && (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={onThisDay}
+                          aria-label={`Use ${s.title || 'step'} on ${weekdayName(dayFilter, true)}`}
+                          onClick={() => update(toggleStepWeekday(s, dayFilter))}
+                          className={cn(
+                            'mr-1 flex size-6 shrink-0 items-center justify-center rounded-full border transition-colors',
+                            onThisDay ? 'border-accent bg-accent text-accent-ink' : 'border-ink-3/50 bg-surface text-transparent',
+                          )}
+                        >
+                          <Check size={14} strokeWidth={2.5} />
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setEditId(s.id)} className="press flex min-w-0 flex-1 items-center gap-3 py-2 text-left" aria-label={`Edit ${s.title}`}>
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold" aria-hidden>{index + 1}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-medium">{s.title || 'Untitled step'}</span>
+                          {stepSummary(s) && <span className="block truncate text-xs text-ink-2">{stepSummary(s)}</span>}
+                        </span>
+                        <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden />
+                      </button>
+                      {handle}
+                    </div>
+                  );
+                }}
               />
             )}
-            <Button variant="secondary" block icon={<Plus size={18} aria-hidden />} onClick={add}>Add step</Button>
+            <Button variant="secondary" block icon={<Plus size={18} aria-hidden />} onClick={add}>
+              {dayFilter == null ? 'Add step' : `Add step for ${weekdayName(dayFilter, true)}`}
+            </Button>
 
             <RoutineTips routines={draft} cfg={cfg} limit={4} onApply={next => setDraft(next)} />
 

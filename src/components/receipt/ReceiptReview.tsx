@@ -13,7 +13,7 @@ import { LiveCamera } from '@/components/LiveCamera';
 import { PaymentMethodInput } from '@/components/PaymentInput';
 import { PhotoScanStage, useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, DateTimeInput, NumberInput, Select, Sheet, cx } from '@/components/ui';
+import { Badge, Button, DateTimeInput, NumberInput, Select, Sheet, cx } from '@/components/ui';
 import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError } from '@/lib/api';
 import { useExpenseCategories } from '@/lib/categoryOrder';
 import { formatDate } from '@/lib/dates';
@@ -459,7 +459,20 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title="Receipt" tall header={header}>
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title="Receipt"
+        tall
+        header={header}
+        footer={
+          phase === 'review' ? (
+            <Button variant="primary" size="lg" className="w-full" disabled={totalSen <= 0} onClick={() => save()}>
+              Save receipt · {formatRM(totalSen)}
+            </Button>
+          ) : undefined
+        }
+      >
         <style>{SCAN_CSS}</style>
         <input
           ref={takeRef}
@@ -490,6 +503,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         {phase === 'pick' && (
           <div className="rr-in pt-2">
             <LiveCamera
+              target="receipt"
               onCapture={(f) => void onFile(f)}
               onGallery={() => chooseRef.current?.click()}
               onNativeCamera={() => takeRef.current?.click()}
@@ -505,7 +519,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
               photoUrl={photoUrl}
               alt="Receipt being read"
               label={`Reading receipt…${elapsed >= 3 ? ` ${elapsed} s` : ''}`}
-              heightClass="h-72"
+              heightClass="aspect-[4/3] w-full"
             />
             <p className="px-4 py-3 text-[13px] text-ink-3">You can close this. It keeps reading and shows Review when it’s done.</p>
           </div>
