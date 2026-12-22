@@ -233,8 +233,8 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
         <p className="mt-3 rounded-xl bg-muted p-3 text-center text-[13px] text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
       ) : null}
       {busy && (
-        <div className="mt-3 overflow-hidden rounded-2xl bg-muted text-center text-[15px] text-ink-2">
-          <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="aspect-[4/3] w-full" />
+        <div className="mx-auto mt-3 max-w-[300px] overflow-hidden rounded-[22px] bg-muted text-center text-[15px] text-ink-2">
+          <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="aspect-[3/4] w-full" />
           <div className="p-2">
             <Button size="sm" variant="ghost" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
               Keep using Rumah

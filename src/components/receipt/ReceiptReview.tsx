@@ -514,14 +514,14 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         )}
 
         {phase === 'reading' && (
-          <div className="mt-2 overflow-hidden rounded-2xl bg-muted" role="status" aria-live="polite">
+          <div className="mx-auto mt-2 max-w-[300px] overflow-hidden rounded-[22px] bg-muted" role="status" aria-live="polite">
             <PhotoScanStage
               photoUrl={photoUrl}
               alt="Receipt being read"
               label={`Reading receipt…${elapsed >= 3 ? ` ${elapsed} s` : ''}`}
-              heightClass="aspect-[4/3] w-full"
+              heightClass="aspect-[3/4] w-full"
             />
-            <p className="px-4 py-3 text-[13px] text-ink-3">You can close this. It keeps reading and shows Review when it’s done.</p>
+            <p className="px-4 py-3 text-center text-[13px] text-ink-3">You can close this. It keeps reading and shows Review when it’s done.</p>
           </div>
         )}
 

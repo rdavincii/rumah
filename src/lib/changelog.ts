@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.49',
+    date: '2026-12-22',
+    items: [
+      'Redesigned the Meal and Receipt camera as a centered portrait 4:3 (3:4 vertical) viewfinder with the Photos, Shutter, and Camera controls placed outside below the frame.',
+      'Yellow receipt contour and circular plate ring now only appear when a receipt or plate is actively detected in the live camera feed.',
+    ],
+  },
+  {
     version: '1.48',
     date: '2026-12-22',
     items: [
