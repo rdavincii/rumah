@@ -10,7 +10,7 @@ import { parseQuickLog } from '@/lib/food/parser';
 import { insights, mealStreak, nutritionOnDay, topFoods } from '@/lib/food/stats';
 import { addDays, dayHeading, dayKey, timeLabel } from '@/lib/food/time';
 import type { Meal } from '@/lib/food/types';
-import { BarcodeSheet, PhotoSheet, SearchSheet } from './AddSheets';
+import { BarcodeSheet, PhotoSheet, RecipeSheet, SearchSheet } from './AddSheets';
 import { CalorieTrend, WeightCard } from './FoodCharts';
 import { MealSheet } from './MealSheet';
 import { ConfidenceBadge, ReviewSheet, type ReviewState } from './ReviewSheet';
@@ -37,7 +37,7 @@ import { PhotoSourceSheet } from './PhotoSourceSheet';
 import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
 import { toggleHidden, useSectionLayout } from '@/lib/order';
 
-type Adder = 'search' | 'barcode' | 'photo' | null;
+type Adder = 'search' | 'barcode' | 'photo' | 'recipe' | null;
 
 // Sections people can reorder / hide from the Arrange sheet (saved per device + member).
 const FOOD_SECTIONS = ['calories', 'quicklog', 'meals', 'tips', 'trend', 'weight', 'history'] as const;
@@ -78,9 +78,9 @@ export function FoodHome() {
       setPhotoFile(add === 'photo' ? takeFabPhoto() : null);
       setVoiceMode(null);
       setAdder('photo');
-    } else if (add === 'barcode') {
+    } else if (add === 'barcode' || add === 'recipe') {
       setVoiceMode(null);
-      setAdder('barcode');
+      setAdder(add);
     } else if (add === 'voice' || add === 'type') {
       setAdder(null);
       setVoiceMode(add);
@@ -426,6 +426,7 @@ export function FoodHome() {
 
       {review && <ReviewSheet state={review} memberId={memberId} myFoods={myFoods} foodRows={foodRows} onClose={() => setReview(null)} />}
       {adder === 'search' && <SearchSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} />}
+      {adder === 'recipe' && <RecipeSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} memberId={memberId} />}
       {adder === 'barcode' && <BarcodeSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} memberId={memberId} foodRows={foodRows} />}
       {adder === 'photo' && <PhotoSheet onClose={() => { setAdder(null); setPhotoFile(null); }} onReview={openReview} myFoods={myFoods} initialFile={photoFile} />}
       {voiceMode && (

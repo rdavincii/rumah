@@ -149,7 +149,16 @@ export function Layout() {
               to={to}
               end={end}
               {...tabPress}
-              aria-description="Long-press to arrange tabs"
+              onClick={(e) => {
+                tabPress.onClick(e);
+                if (!e.defaultPrevented && tab === t) {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              onDoubleClick={() => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              aria-description="Double-tap to scroll to top, long-press to arrange tabs"
               style={({ isActive }) => (isActive || (match && inHome) ? { color: `var(--tab-${t})` } : undefined)}
               className="relative flex h-[50px] select-none flex-col items-center justify-center gap-0.5 pt-1 text-[11px] font-medium text-ink-3 [-webkit-touch-callout:none]"
             >

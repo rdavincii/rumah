@@ -9,7 +9,9 @@ import { toast } from '@/lib/me/toast';
 import { ensureSkincareHabits, logSkincare, setSkincare, setSkincareRoutines } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { EXPERIENCES, SKINS, nextExperience, retinolNights, type Experience, type Skin } from '@/lib/me/skincare';
-import { defaultBathSteps, mainActive, stepsOn, type Period, type Routines } from '@/lib/me/skincareRoutine';
+import { commit, useApp } from '@/app/state';
+import { WEEKDAYS } from '@/lib/predict';
+import { daysOf, defaultBathSteps, mainActive, stepsOn, type Period, type Routines } from '@/lib/me/skincareRoutine';
 import { useSkincare } from './skincareData';
 import { MyProducts } from './MyProducts';
 import { MeHeader } from '@/features/me/ui/MeHeader';
@@ -50,11 +52,13 @@ function Setup({ onSave, initial }: { onSave: (skin: Skin, exp: Experience) => v
 
 export default function SkincarePage() {
   const { ctx, today, minutesNow } = useSettings();
+  const { tables } = useApp();
   const s = useSkincare();
   const [period, setPeriod] = useState<Period>(minutesNow < 15 * 60 ? 'am' : 'pm');
   const [selectedDate, setSelectedDate] = useState<LocalDate>(today);
   const [editing, setEditing] = useState(false);
   const [editRoutine, setEditRoutine] = useState(false);
+  const [tickedByKey, setTickedByKey] = useState<Record<string, string[]>>({});
   const weekday = weekdayOf(selectedDate);
   const todayWeekday = weekdayOf(today);
   const isToday = selectedDate === today;
@@ -62,10 +66,43 @@ export default function SkincarePage() {
   const dayLabel = isToday ? 'Today' : weekdayName(weekday, true);
   const monday = startOfWeek(selectedDate, 1);
 
-  /** Save the steps, with Undo back to what was there before. */
+  /** Save the steps, and sync any linked inventory items' routine (AM/PM/both) + routineDays so Inventory reflects it too. */
   const saveRoutines = (next: Routines, message = 'Routine saved') => {
     const before = s.custom ? s.routines : null;
     setSkincareRoutines(ctx, next);
+    const byItem = new Map<string, { am: boolean; pm: boolean; days: Set<number> }>();
+    for (const st of next.am) {
+      if (!st.itemId) continue;
+      const cur = byItem.get(st.itemId) ?? { am: false, pm: false, days: new Set<number>() };
+      cur.am = true;
+      daysOf(st).forEach((d) => cur.days.add(d));
+      byItem.set(st.itemId, cur);
+    }
+    for (const st of next.pm) {
+      if (!st.itemId) continue;
+      const cur = byItem.get(st.itemId) ?? { am: false, pm: false, days: new Set<number>() };
+      cur.pm = true;
+      daysOf(st).forEach((d) => cur.days.add(d));
+      byItem.set(st.itemId, cur);
+    }
+    const itemOps = [];
+    for (const item of tables.items) {
+      if (item.archived) continue;
+      const entry = byItem.get(item.id);
+      if (entry) {
+        const nextRoutine = entry.am && entry.pm ? 'both' : entry.am ? 'am' : 'pm';
+        const sortedDays = [...entry.days].sort((a, b) => a - b);
+        const nextDaysStr = sortedDays.length > 0 && sortedDays.length < 7 ? sortedDays.map((d) => WEEKDAYS[d]).join(',') : '';
+        if (item.routine !== nextRoutine || (item.routineDays ?? '') !== nextDaysStr) {
+          itemOps.push({
+            t: 'upsert' as const,
+            table: 'items' as const,
+            row: { id: item.id, routine: nextRoutine, routineDays: nextDaysStr },
+          });
+        }
+      }
+    }
+    if (itemOps.length) commit(itemOps);
     toast(message, { kind: 'success', action: { label: 'Undo', run: () => setSkincareRoutines(ctx, before) } });
   };
 
@@ -173,14 +210,52 @@ export default function SkincarePage() {
             <ol className="space-y-2.5">
               {steps.map((st, i) => {
                 const sub = stepSummary(st);
+                const slotKey = `${selectedDate}:${period}`;
+                const manualTicks = tickedByKey[slotKey] ?? [];
+                const isStepTicked = state.done || manualTicks.includes(st.id);
+                const toggleStepTick = () => {
+                  if (isFuture) return;
+                  if (state.done) {
+                    // Un-ticking one step when the whole routine was marked done un-marks the routine and leaves the other steps ticked
+                    const others = steps.filter((x) => x.id !== st.id).map((x) => x.id);
+                    setTickedByKey((prev) => ({ ...prev, [slotKey]: others }));
+                    logSkincare(ctx, period, selectedDate, 'none');
+                    return;
+                  }
+                  const nextTicks = manualTicks.includes(st.id)
+                    ? manualTicks.filter((id) => id !== st.id)
+                    : [...manualTicks, st.id];
+                  setTickedByKey((prev) => ({ ...prev, [slotKey]: nextTicks }));
+                  // When every step in this routine is ticked, automatically mark the whole routine done!
+                  if (steps.every((x) => nextTicks.includes(x.id))) {
+                    logSkincare(ctx, period, selectedDate, 'done');
+                  }
+                };
                 return (
-                  <li key={st.id} className="flex gap-3">
-                    <span className="size-7 shrink-0 rounded-full bg-muted grid place-items-center text-sm font-semibold" aria-hidden>{i + 1}</span>
-                    <div className="min-w-0">
-                      <p className="font-medium text-sm">{st.title}</p>
+                  <li key={st.id} className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      disabled={isFuture}
+                      aria-pressed={isStepTicked}
+                      aria-label={`Step ${i + 1}: ${st.title}, ${isStepTicked ? 'ticked' : 'tap to tick'}`}
+                      onClick={toggleStepTick}
+                      className={cn(
+                        'press mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold transition-colors',
+                        isStepTicked ? 'bg-accent text-accent-ink' : 'bg-muted text-ink',
+                      )}
+                    >
+                      {isStepTicked ? <Check size={15} strokeWidth={2.75} aria-hidden /> : i + 1}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isFuture}
+                      onClick={toggleStepTick}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className={cn('font-medium text-sm transition-colors', isStepTicked && 'text-ink-2 line-through decoration-1')}>{st.title}</p>
                       {sub && <p className="text-xs text-accent">{sub}</p>}
                       {st.note && <p className="text-xs text-ink-2">{st.note}</p>}
-                    </div>
+                    </button>
                   </li>
                 );
               })}
@@ -192,7 +267,16 @@ export default function SkincarePage() {
               icon={<Check size={18} />}
               disabled={isFuture}
               variant={state.done ? 'secondary' : 'primary'}
-              onClick={() => logSkincare(ctx, period, selectedDate, state.done ? 'none' : 'done')}
+              onClick={() => {
+                const slotKey = `${selectedDate}:${period}`;
+                if (state.done) {
+                  setTickedByKey((prev) => ({ ...prev, [slotKey]: [] }));
+                  logSkincare(ctx, period, selectedDate, 'none');
+                } else {
+                  setTickedByKey((prev) => ({ ...prev, [slotKey]: steps.map((x) => x.id) }));
+                  logSkincare(ctx, period, selectedDate, 'done');
+                }
+              }}
             >
               {isFuture
                 ? `Scheduled for ${weekdayName(weekday, true)}`

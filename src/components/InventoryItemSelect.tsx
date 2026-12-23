@@ -93,19 +93,14 @@ export function InventoryItemSelect({
   const allItems = useMemo(() => {
     const active = tables.items.filter((i) => !i.archived);
     const catSet = categories?.length ? new Set(categories) : null;
-    return [...active].sort((a, b) => {
-      if (catSet) {
-        const aIn = catSet.has(a.category) ? 0 : 1;
-        const bIn = catSet.has(b.category) ? 0 : 1;
-        if (aIn !== bIn) return aIn - bIn;
-      }
-      return a.name.localeCompare(b.name);
-    });
+    const filtered = catSet ? active.filter((i) => catSet.has(i.category)) : active;
+    const pool = filtered.length > 0 ? filtered : active;
+    return [...pool].sort((a, b) => a.name.localeCompare(b.name));
   }, [tables.items, categories]);
 
   const selectedItem = useMemo(
-    () => (valueId ? allItems.find((i) => i.id === valueId) ?? null : null),
-    [allItems, valueId],
+    () => (valueId ? tables.items.find((i) => i.id === valueId) ?? null : null),
+    [tables.items, valueId],
   );
 
   const [query, setQuery] = useState(valueText ?? selectedItem?.name ?? '');
@@ -117,11 +112,14 @@ export function InventoryItemSelect({
   const q = shownValue.trim().toLowerCase();
 
   const matches = useMemo(() => {
-    if (!q) return allItems.slice(0, 12);
-    return allItems
-      .filter((i) => `${i.name} ${i.brand ?? ''} ${i.category}`.toLowerCase().includes(q))
-      .slice(0, 12);
-  }, [allItems, q]);
+    if (!q || browsing) return allItems;
+    // When typing a search query, search category items first, then any other inventory items matching the query
+    const inCat = allItems.filter((i) => `${i.name} ${i.brand ?? ''} ${i.category}`.toLowerCase().includes(q));
+    if (inCat.length > 0) return inCat;
+    return tables.items
+      .filter((i) => !i.archived && `${i.name} ${i.brand ?? ''} ${i.category}`.toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [allItems, tables.items, q, browsing]);
 
   const showSuggestions = (typing && q.length >= 1 && matches.length > 0) || browsing;
 
@@ -210,7 +208,7 @@ export function InventoryItemSelect({
       </div>
 
       {showSuggestions && (
-        <div className="max-h-72 overflow-y-auto overscroll-contain rounded-2xl bg-muted p-2">
+        <div className="max-h-[60dvh] overflow-y-auto overscroll-contain rounded-2xl bg-muted p-2">
           {matches.length === 0 ? (
             <p className="px-2 py-2.5 text-center text-sm text-ink-3">No matching items in inventory</p>
           ) : viewMode === 'grid' ? (

@@ -1,16 +1,18 @@
-// Ways to add a meal besides typing: search, barcode and photo (AI).
+// Ways to add a meal besides typing: search, recipe, barcode and photo (AI).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PencilLine, RotateCcw, Sparkles } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChefHat, PencilLine, Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
 import { LiveCamera } from '@/components/LiveCamera';
 import { PhotoScanStage } from '@/components/ScanAnimation';
-import { toast } from '@/components/toast';
-import { Button, Field, Input, Sheet } from '@/components/ui';
+import { commitWithUndo, toast } from '@/components/toast';
+import { Button, Empty, Field, Input, Sheet } from '@/components/ui';
 import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError, type RemoteConfig } from '@/lib/api';
 import { scanFoodPhoto } from '@/lib/food/ai';
 import { scanToDraft } from '@/lib/food/combined';
+import { useEnergy } from '@/lib/food/energy';
 import type { FoodRef } from '@/lib/food/model';
 import { saveFoodOps } from '@/lib/food/ops';
 import { foodToDraft } from '@/lib/food/scanDrafts';
@@ -18,6 +20,7 @@ import type { FoodRow } from '@/lib/food/types';
 import { lookupBarcode } from '@/lib/food/webFood';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
 import type { ParsedReceipt } from '@/lib/receipt';
+import { buildSampleRecipes } from '@/lib/seed';
 import type { Op } from '@/lib/types';
 import { commit } from '@/app/state';
 import { prepareImage } from '@/lib/photos';
@@ -32,6 +35,101 @@ interface Common {
   onClose: () => void;
   onReview: (r: ReviewState) => void;
   myFoods: FoodRef[];
+}
+
+export function RecipeSheet({
+  onClose,
+  onReview,
+  myFoods,
+  memberId,
+}: Common & { memberId: string }) {
+  const nav = useNavigate();
+  const en = useEnergy();
+  const recipes = useMemo(() => myFoods.filter((f) => f.ingredients && f.ingredients.length > 0), [myFoods]);
+
+  useEffect(() => {
+    if (recipes.length > 0) return;
+    try {
+      if (localStorage.getItem('rumah.seededRecipes.v1')) return;
+      localStorage.setItem('rumah.seededRecipes.v1', '1');
+    } catch {
+      return;
+    }
+    const samples = buildSampleRecipes(memberId);
+    commit(samples.map((r) => ({ t: 'upsert' as const, table: 'foods' as const, row: { ...r } })));
+  }, [recipes.length, memberId]);
+
+  return (
+    <Sheet open onClose={onClose} title="Log from my recipes">
+      {recipes.length === 0 ? (
+        <Empty
+          icon={<ChefHat size={28} />}
+          title="No recipes yet"
+          body="Load sample Malaysian recipes or build your own in Recipes & my foods."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const samples = buildSampleRecipes(memberId);
+                  commitWithUndo(
+                    samples.map((r) => ({ t: 'upsert' as const, table: 'foods' as const, row: { ...r } })),
+                    `Added ${samples.length} sample recipes`,
+                  );
+                }}
+              >
+                <ChefHat size={16} /> Load sample recipes
+              </Button>
+              <Button
+                variant="soft"
+                onClick={() => {
+                  onClose();
+                  nav('/food/library');
+                }}
+              >
+                <Plus size={16} /> Build a recipe
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <div className="space-y-2.5">
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-muted">
+            {recipes.map((r) => (
+              <li key={r.key}>
+                <button
+                  type="button"
+                  onClick={() => onReview({ drafts: [foodToDraft(r.name, r, 1, Date.now(), TZ)], source: 'manual' })}
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left active:bg-line/50"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <ChefHat size={20} strokeWidth={1.75} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-medium text-ink">{r.name}</p>
+                    <p className="truncate text-xs text-ink-3 tabular-nums">
+                      {r.serving} · P {r.proteinG}g · C {r.carbsG}g · F {r.fatG}g
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{en.fmt(r.kcal)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Button
+            variant="soft"
+            className="w-full"
+            onClick={() => {
+              onClose();
+              nav('/food/library');
+            }}
+          >
+            <ChefHat size={16} /> Manage recipes
+          </Button>
+        </div>
+      )}
+    </Sheet>
+  );
 }
 
 export function SearchSheet({ onClose, onReview, myFoods }: Common) {

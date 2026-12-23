@@ -1,9 +1,9 @@
-import { Check, ChevronRight, Moon, Sparkles, Sun } from 'lucide-react';
+import { Check, ChevronRight, Droplets, Moon, Sparkles, Sun } from 'lucide-react';
 import { logSkincare } from '@/lib/me/actions';
 import { Link } from 'react-router-dom';
 import { Card } from '@/features/me/ui/Card';
 import { cn } from '@/features/me/ui/cn';
-import { mainActive, STEP_ACTIVE_NAME, type StepActive } from '@/lib/me/skincareRoutine';
+import { defaultBathSteps, mainActive, stepsOn, STEP_ACTIVE_NAME, type StepActive } from '@/lib/me/skincareRoutine';
 import { ACTIVE_TONE, SHORT } from '@/features/me/skincare/WeekStrip';
 import { CompactRow, CompactRows } from './CompactRow';
 import { useSettings } from '@/lib/me/data';
@@ -11,7 +11,7 @@ import { weekdayOf } from '@/lib/me/dates';
 import { useSkincare } from '@/features/me/skincare/skincareData';
 import { routineProducts, useMyProducts } from '@/features/me/skincare/MyProducts';
 
-/** Today's skincare at a glance: morning and night status, and tonight's active. Opens the full routine. */
+/** Today's skincare at a glance: morning, night and bath & body status, and tonight's active. Opens the full routine. */
 export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
   const { ctx, today, minutesNow } = useSettings();
   const s = useSkincare();
@@ -20,29 +20,35 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
     if (compact) return (
       <Card className="p-3 flex h-full flex-col justify-between gap-2">
         <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Sparkles size={16} className="text-accent" aria-hidden /> Skincare</p>
-        <p className="text-xs text-ink-2 line-clamp-3">Day and night routine with the actives rotated for you.</p>
+        <p className="text-xs text-ink-2 line-clamp-3">Morning, night and bath & body routine with the actives rotated for you.</p>
         <Link to="/me/skincare" className="press flex min-h-10 items-center justify-center rounded-xl bg-accent-soft px-3 text-sm font-medium text-accent">Set up</Link>
       </Card>
     );
     return (
       <Link to="/me/skincare" className="press block"><Card className="p-4 flex items-center gap-3">
         <Sparkles size={20} className="text-accent shrink-0" aria-hidden />
-        <div className="min-w-0"><p className="font-semibold">Set up your skincare</p><p className="text-sm text-ink-2">Day and night routine with retinol, niacinamide and vitamin C rotated.</p></div>
+        <div className="min-w-0"><p className="font-semibold">Set up your skincare</p><p className="text-sm text-ink-2">Morning and night routine with retinol, niacinamide and vitamin C rotated.</p></div>
       </Card></Link>
     );
   }
-  const night = mainActive(s.routines.pm, weekdayOf(today), s.paused);
+  const wd = weekdayOf(today);
+  const night = mainActive(s.routines.pm, wd, s.paused);
+  const bathSteps = stepsOn(s.routines.bath ?? defaultBathSteps(), wd, false);
   if (compact) {
     const isNight = minutesNow >= 15 * 60;
-    const wd = weekdayOf(today);
     const day = mainActive(s.routines.am, wd, s.paused);
     const note = (a: StepActive | null) => a ? <span className={cn('shrink-0 text-xs', ACTIVE_TONE[a].text)}>{SHORT[a]}</span> : undefined;
-    const row = (period: 'am' | 'pm', done: boolean, highlight: boolean) => {
-      const label = period === 'am' ? 'Day' : 'Night';
-      const a = period === 'am' ? day : night;
+    const row = (period: 'am' | 'pm' | 'bath', done: boolean, highlight: boolean) => {
+      const label = period === 'am' ? 'Morning' : period === 'pm' ? 'Night' : 'Bath & body';
+      const a = period === 'am' ? day : period === 'pm' ? night : null;
+      const bathNote = period === 'bath' && bathSteps.length > 0 ? <span className="shrink-0 text-xs text-ink-2">{bathSteps.length} steps</span> : undefined;
       return (
         <CompactRow
-          period={period} label={label} done={done} highlight={highlight} note={note(a)}
+          period={period}
+          label={label}
+          done={done}
+          highlight={highlight}
+          note={period === 'bath' ? bathNote : note(a)}
           ariaLabel={`${label} routine${a ? `, ${STEP_ACTIVE_NAME[a]}` : ''}, ${done ? 'done. Tap to undo' : 'tap to mark done'}`}
           onClick={() => logSkincare(ctx, period, today, done ? 'none' : 'done')}
         />
@@ -57,6 +63,7 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
         <CompactRows>
           {row('am', s.am.done, !s.am.done && !isNight)}
           {row('pm', s.pm.done, !s.pm.done && isNight)}
+          {row('bath', s.bath.done, false)}
         </CompactRows>
       </Card>
     );
@@ -72,9 +79,12 @@ export function TodaySkincare({ compact }: { compact?: boolean } = {}) {
         <p className="font-semibold flex items-center gap-2"><Sparkles size={16} className="text-accent" aria-hidden /> Skincare</p>
         <p className="text-xs text-ink-2">Tonight: {night === 'retinol' ? STEP_ACTIVE_NAME.retinol : night === 'niacinamide' ? `${STEP_ACTIVE_NAME.niacinamide} (recovery)` : night ? STEP_ACTIVE_NAME[night] : 'basics'}</p>
       </div>
-      <div className="flex gap-2">{pill(s.am.done, Sun, 'Day')}{pill(s.pm.done, Moon, 'Night')}</div>
+      <div className="flex flex-wrap gap-2">
+        {pill(s.am.done, Sun, 'Morning')}
+        {pill(s.pm.done, Moon, 'Night')}
+        {pill(s.bath.done, Droplets, 'Bath & body')}
+      </div>
       {items.length > 0 && (() => {
-        const wd = weekdayOf(today);
         const am = routineProducts(items, 'am', wd).length, pm = routineProducts(items, 'pm', wd).length;
         return am + pm > 0 ? <p className="text-xs text-ink-2">Your products: {am} in the morning, {pm} at night</p> : null;
       })()}

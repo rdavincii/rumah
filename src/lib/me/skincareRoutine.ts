@@ -176,6 +176,152 @@ export function customWeekRotation(r: Routines, paused = false) {
   return [1, 2, 3, 4, 5, 6, 0].map(weekday => ({ weekday, am: mainActive(r.am, weekday, paused), pm: mainActive(r.pm, weekday, paused) }));
 }
 
+/**
+ * Merge inventory items that have a routine (`am`, `pm`, or `both`) into the custom routines list
+ * so any item whose routine was set in Inventory automatically appears on the WeekStrip and SkincarePage.
+ */
+export function mergeInventoryIntoRoutines(
+  base: Routines,
+  items: readonly { id: string; name: string; brand?: string; category?: string; archived?: boolean; ownerId?: string; routine?: 'am' | 'pm' | 'both' | ''; routineDays?: string }[],
+  memberId?: string,
+): Routines {
+  const DAY_INDEX: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  const parseItemDays = (raw?: string): number[] => {
+    if (!raw) return [];
+    const nums = raw
+      .split(/[,\s]+/)
+      .map((s) => {
+        const k = s.trim().slice(0, 3).toLowerCase();
+        return k in DAY_INDEX ? DAY_INDEX[k]! : Number(k);
+      })
+      .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+    const uniq = [...new Set(nums)].sort((a, b) => a - b);
+    return uniq.length >= 7 ? [] : uniq;
+  };
+
+  let am = [...base.am];
+  let pm = [...base.pm];
+  const bath = [...(base.bath ?? defaultBathSteps())];
+
+  for (const item of items) {
+    if (item.archived) continue;
+    if (memberId && item.ownerId && item.ownerId !== memberId) continue;
+    if (!item.routine) continue;
+    const itemDays = parseItemDays(item.routineDays);
+    const addOrSync = (list: CustomStep[]): CustomStep[] => {
+      const existingIdx = list.findIndex((s) => s.itemId === item.id);
+      if (existingIdx >= 0) {
+        return list;
+      }
+      const kind = guessKind(`${item.name} ${item.brand ?? ''}`);
+      const active = guessActive(`${item.name} ${item.brand ?? ''}`);
+      const synth: CustomStep = {
+        id: `inv_${item.id}`,
+        title: item.name,
+        kind,
+        ...(active ? { active } : {}),
+        product: item.name,
+        itemId: item.id,
+        ...(itemDays.length ? { days: itemDays } : {}),
+      };
+      return insertByRank(list, synth);
+    };
+    if (item.routine === 'am' || item.routine === 'both') am = addOrSync(am);
+    if (item.routine === 'pm' || item.routine === 'both') pm = addOrSync(pm);
+  }
+
+  return { am, pm, bath };
+}
+
+/**
+ * Derive an inventory item's `routine` ('am' | 'pm' | 'both' | '') and `routineDays` ('Mon,Thu')
+ * from the steps in `routines` that reference `itemId` (or match `itemName`).
+ */
+export function deriveItemRoutineFromSteps(
+  routines: Routines | null | undefined,
+  itemId?: string,
+  itemName?: string,
+): { routine: 'am' | 'pm' | 'both' | ''; days: number[] } | null {
+  if (!routines) return null;
+  const match = (s: CustomStep) =>
+    (itemId && s.itemId === itemId) ||
+    (!s.itemId && itemName && s.product?.trim().toLowerCase() === itemName.trim().toLowerCase());
+  const amSteps = routines.am.filter(match);
+  const pmSteps = routines.pm.filter(match);
+  if (!amSteps.length && !pmSteps.length) return null;
+  const routine: 'am' | 'pm' | 'both' = amSteps.length && pmSteps.length ? 'both' : amSteps.length ? 'am' : 'pm';
+  const daySet = new Set<number>();
+  for (const s of [...amSteps, ...pmSteps]) {
+    for (const d of daysOf(s)) daySet.add(d);
+  }
+  const days = [...daySet].sort((a, b) => a - b);
+  return { routine, days: days.length >= 7 ? [] : days };
+}
+
+/**
+ * Given a user's `Routines` (or default routines) and an edited inventory item (`itemId`, `itemName`,
+ * `routine`, `days`), returns an updated `Routines` where the item is linked/scheduled on those
+ * periods & weekdays (or removed if `routine === ''`).
+ */
+export function syncItemRoutineIntoSteps(
+  base: Routines,
+  item: { id: string; name: string; brand?: string; routine: 'am' | 'pm' | 'both' | ''; days: number[] },
+): Routines {
+  const normDays = item.days.length > 0 && item.days.length < 7 ? [...new Set(item.days)].sort((a, b) => a - b) : [];
+  const kind = guessKind(`${item.name} ${item.brand ?? ''}`);
+  const active = guessActive(`${item.name} ${item.brand ?? ''}`);
+
+  const updatePeriod = (list: CustomStep[], shouldHave: boolean): CustomStep[] => {
+    const byIdIdx = list.findIndex((s) => s.itemId === item.id);
+    if (!shouldHave) {
+      return byIdIdx >= 0 ? list.filter((_, i) => i !== byIdIdx) : list;
+    }
+    if (byIdIdx >= 0) {
+      return list.map((s, i) =>
+        i === byIdIdx
+          ? {
+              ...s,
+              product: item.name,
+              days: normDays,
+            }
+          : s,
+      );
+    }
+    // Check if there is an unlinked step of the same active or same kind we can attach to
+    const matchIdx = list.findIndex(
+      (s) => !s.itemId && ((active && stepActive(s) === active) || (!active && s.kind === kind && s.kind !== 'other')),
+    );
+    if (matchIdx >= 0) {
+      return list.map((s, i) =>
+        i === matchIdx
+          ? {
+              ...s,
+              product: item.name,
+              itemId: item.id,
+              days: normDays,
+            }
+          : s,
+      );
+    }
+    const added: CustomStep = {
+      id: newStepId(),
+      title: item.name,
+      kind,
+      ...(active ? { active } : {}),
+      product: item.name,
+      itemId: item.id,
+      ...(normDays.length ? { days: normDays } : {}),
+    };
+    return insertByRank(list, added);
+  };
+
+  return {
+    am: updatePeriod(base.am, item.routine === 'am' || item.routine === 'both'),
+    pm: updatePeriod(base.pm, item.routine === 'pm' || item.routine === 'both'),
+    bath: base.bath ?? defaultBathSteps(),
+  };
+}
+
 /** Stable sort thinnest to thickest. */
 export const sortByTexture = (steps: readonly CustomStep[]) =>
   steps.map((s, i) => ({ s, i })).sort((a, b) => KIND_RANK[a.s.kind] - KIND_RANK[b.s.kind] || a.i - b.i).map(x => x.s);

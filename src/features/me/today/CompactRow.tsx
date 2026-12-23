@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Moon, Sun } from 'lucide-react';
+import { Check, Droplets, Moon, Sun } from 'lucide-react';
 import { cn } from '@/features/me/ui/cn';
 
 /**
@@ -8,7 +8,7 @@ import { cn } from '@/features/me/ui/cn';
  * and a round done mark. Plain rows on the card with a hairline between, no boxes inside the card.
  */
 export function CompactRow({ period, label, done, highlight, note, to, onClick, ariaLabel }: {
-  period: 'am' | 'pm';
+  period: 'am' | 'pm' | 'bath';
   label: string;
   done: boolean;
   /** The one to do next (by time of day): the empty mark turns accent. */
@@ -18,7 +18,7 @@ export function CompactRow({ period, label, done, highlight, note, to, onClick, 
   onClick?: () => void;
   ariaLabel: string;
 }) {
-  const Icon = period === 'am' ? Sun : Moon;
+  const Icon = period === 'am' ? Sun : period === 'pm' ? Moon : Droplets;
   const body = (
     <>
       <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-2" />

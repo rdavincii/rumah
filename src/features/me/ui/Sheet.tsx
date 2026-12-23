@@ -40,16 +40,25 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
     if (!d) return;
     if (open) {
       if (!mounted) return;
+      const resetTop = () => {
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
+        panelRef.current?.querySelectorAll<HTMLElement>('.overflow-y-auto').forEach((el) => {
+          el.scrollTop = 0;
+        });
+      };
       if (!d.open) {
         d.showModal();
         // Land focus on the sheet itself, not its first button (which would show a focus ring on Cancel).
         panelRef.current?.focus({ preventScroll: true });
       }
       if (panelRef.current) panelRef.current.style.transform = '';
-      if (bodyRef.current) bodyRef.current.scrollTop = 0;
+      resetTop();
       panelRef.current?.getBoundingClientRect();
-      // The timer covers tabs where animation frames are paused.
-      const go = () => setShown(true);
+      // The timer covers tabs where animation frames are paused and resets any browser auto-focus scroll.
+      const go = () => {
+        resetTop();
+        setShown(true);
+      };
       const id = requestAnimationFrame(go);
       const t = setTimeout(go, 50);
       return () => { cancelAnimationFrame(id); clearTimeout(t); };

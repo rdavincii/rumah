@@ -300,10 +300,19 @@ export function Sheet({
       if (!mounted) return;
       // Commit the closed position first, then move to open so the transition runs.
       if (panelRef.current) panelRef.current.style.transform = '';
-      if (bodyRef.current) bodyRef.current.scrollTop = 0;
+      const resetTop = () => {
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
+        panelRef.current?.querySelectorAll<HTMLElement>('.overflow-y-auto').forEach((el) => {
+          el.scrollTop = 0;
+        });
+      };
+      resetTop();
       panelRef.current?.getBoundingClientRect();
-      // The timer covers tabs where animation frames are paused.
-      const go = () => setShown(true);
+      // The timer covers tabs where animation frames are paused and ensures children mounted inside start at top.
+      const go = () => {
+        resetTop();
+        setShown(true);
+      };
       const id = requestAnimationFrame(go);
       const t = setTimeout(go, 50);
       return () => {

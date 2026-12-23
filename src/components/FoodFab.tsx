@@ -1,19 +1,19 @@
 // The Food tab's round button. Tap runs your chosen default way to log (Photo scan by default);
-// press and hold opens the floating pill stack to switch between Photo, Gallery, Voice, Type it, and Barcode.
+// press and hold opens the floating pill stack to switch between Photo, Gallery, Voice, Type it, and My recipes.
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, ImagePlus, Keyboard, Mic, ScanBarcode, type LucideIcon } from 'lucide-react';
+import { Camera, ChefHat, ImagePlus, Keyboard, Mic, type LucideIcon } from 'lucide-react';
 import { setFabPhoto } from '@/pages/food/fabPhoto';
 import { HoldMenuFab } from './HoldMenuFab';
 
-export type FoodFabAction = 'photo' | 'gallery' | 'voice' | 'type' | 'barcode';
+export type FoodFabAction = 'photo' | 'gallery' | 'voice' | 'type' | 'recipe';
 
 export const FOOD_FAB_ITEMS: { id: FoodFabAction; label: string; icon: LucideIcon }[] = [
   { id: 'photo', label: 'Photo', icon: Camera },
   { id: 'gallery', label: 'Gallery', icon: ImagePlus },
   { id: 'voice', label: 'Voice', icon: Mic },
   { id: 'type', label: 'Type it', icon: Keyboard },
-  { id: 'barcode', label: 'Barcode', icon: ScanBarcode },
+  { id: 'recipe', label: 'My recipes', icon: ChefHat },
 ];
 
 export function FoodFab({ className }: { className: string }) {

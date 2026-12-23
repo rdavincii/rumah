@@ -30,8 +30,8 @@ export function TodayHabits({ title = 'Habits today' }: { title?: string } = {})
           </Card>
         </Link>
       ) : (
-        <ul className="space-y-2.5">
-          {list.map(h => <HabitRow key={h.id} habit={h} map={data.mapFor(h.id)} date={today} />)}
+        <ul className="space-y-1.5">
+          {list.map(h => <HabitRow key={h.id} habit={h} map={data.mapFor(h.id)} date={today} compact />)}
         </ul>
       )}
     </section>

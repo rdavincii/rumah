@@ -3,6 +3,7 @@
 import { addDays, isoDate } from './dates';
 import { newId, round } from './ops';
 import { emptyTables, type Category, type Chore, type ChoreLog, type Item, type ItemEvent, type Location, type Member, type Op, type Purchase, type ShoppingEntry, type Tables } from './types';
+import type { FoodRow } from './food/types';
 
 const MEMBER_COLORS = ['#0f5e5c', '#c2410c', '#7c3aed', '#be185d', '#2563eb', '#4d7c0f'];
 
@@ -247,7 +248,99 @@ export function buildSampleData(members: Member[], now: Date = new Date(), histo
     { id: newId(), text: 'Daun pandan', qty: 1, store: 'Pasar', createdAt: now.toISOString(), addedBy: memberIds[0] },
   ];
 
-  return { ...emptyTables(), members, locations, items, events, purchases, receipts: [], shopping, chores, choreLog };
+  const foods: FoodRow[] = buildSampleRecipes();
+
+  return { ...emptyTables(), members, locations, items, events, purchases, receipts: [], shopping, chores, choreLog, foods };
+}
+
+/** Sample Malaysian home-cooked recipes with full ingredient macros so Recipes is populated out of the box. */
+export function buildSampleRecipes(memberId = ''): FoodRow[] {
+  return [
+    {
+      id: 'sample-recipe-nasi-goreng-kampung',
+      memberId,
+      key: 'recipe-nasi-goreng-kampung',
+      name: 'Nasi Goreng Kampung',
+      aliases: ['nasi goreng kampung rumah', 'home fried rice'],
+      serving: '1 serving',
+      kcal: 515,
+      proteinG: 21.5,
+      carbsG: 58,
+      fatG: 21,
+      kcalLow: 438,
+      kcalHigh: 592,
+      mine: true,
+      note: 'Recipe: 4 ingredients, makes 1 serving. Estimated from ingredient macros.',
+      ingredients: [
+        { name: 'Nasi putih (cooked rice)', qty: 2, unit: 'senduk', n: 1, serving: '2 senduk (160g)', servingG: 160, kcal: 208, proteinG: 4.3, carbsG: 45, fatG: 0.4 },
+        { name: 'Telur ayam (egg)', qty: 1, serving: '1 egg (50g)', servingG: 50, kcal: 72, proteinG: 6.3, carbsG: 0.4, fatG: 4.8 },
+        { name: 'Ikan bilis goreng', qty: 30, unit: 'g', n: 1, serving: '30g', servingG: 30, kcal: 115, proteinG: 10.9, carbsG: 2.6, fatG: 6.8 },
+        { name: 'Minyak masak (cooking oil)', qty: 1, unit: 'tbsp', n: 1, serving: '1 tbsp (15ml)', servingG: 15, kcal: 120, proteinG: 0, carbsG: 0, fatG: 14 },
+      ],
+    },
+    {
+      id: 'sample-recipe-maggi-kari-telur',
+      memberId,
+      key: 'recipe-maggi-kari-telur',
+      name: 'Maggi Kari Telur',
+      aliases: ['maggi kari telur', 'maggi telur'],
+      serving: '1 serving',
+      kcal: 422,
+      proteinG: 14.3,
+      carbsG: 49.4,
+      fatG: 18.8,
+      kcalLow: 359,
+      kcalHigh: 485,
+      mine: true,
+      note: 'Recipe: 2 ingredients, makes 1 serving. Estimated from ingredient macros.',
+      ingredients: [
+        { name: 'Maggi Kari (1 pack)', qty: 1, serving: '1 pack (79g)', servingG: 79, kcal: 350, proteinG: 8, carbsG: 49, fatG: 14 },
+        { name: 'Telur ayam (egg)', qty: 1, serving: '1 egg (50g)', servingG: 50, kcal: 72, proteinG: 6.3, carbsG: 0.4, fatG: 4.8 },
+      ],
+    },
+    {
+      id: 'sample-recipe-sardin-masak-sambal',
+      memberId,
+      key: 'recipe-sardin-masak-sambal',
+      name: 'Sardin Masak Sambal & Nasi',
+      aliases: ['nasi sardin', 'sardin sambal'],
+      serving: '1 serving',
+      kcal: 468,
+      proteinG: 24.8,
+      carbsG: 51,
+      fatG: 17.4,
+      kcalLow: 398,
+      kcalHigh: 538,
+      mine: true,
+      note: 'Recipe: 3 ingredients, makes 2 servings. Estimated from ingredient macros.',
+      ingredients: [
+        { name: 'Sardin Ayam Brand (1 can)', qty: 1, serving: '1 can (230g)', servingG: 230, kcal: 340, proteinG: 41, carbsG: 6, fatG: 17 },
+        { name: 'Nasi putih (cooked rice)', qty: 4, unit: 'senduk', n: 2, serving: '2 senduk (160g)', servingG: 160, kcal: 416, proteinG: 8.6, carbsG: 90, fatG: 0.8 },
+        { name: 'Minyak & bawang tumis', qty: 1.5, unit: 'tbsp', n: 1.5, serving: '1 tbsp (15ml)', servingG: 15, kcal: 180, proteinG: 0, carbsG: 6, fatG: 17 },
+      ],
+    },
+    {
+      id: 'sample-recipe-roti-telur-separuh-masak',
+      memberId,
+      key: 'recipe-roti-telur-separuh-masak',
+      name: 'Roti Bakar & Telur Separuh Masak',
+      aliases: ['roti telur separuh masak', 'toast and half boiled eggs'],
+      serving: '1 serving',
+      kcal: 334,
+      proteinG: 18.2,
+      carbsG: 30.8,
+      fatG: 14.6,
+      kcalLow: 284,
+      kcalHigh: 384,
+      mine: true,
+      note: 'Recipe: 3 ingredients, makes 1 serving. Estimated from ingredient macros.',
+      ingredients: [
+        { name: 'Roti Gardenia (2 slices)', qty: 2, unit: 'slice', n: 1, serving: '2 slices (60g)', servingG: 60, kcal: 150, proteinG: 5.2, carbsG: 28, fatG: 2 },
+        { name: 'Telur ayam (2 eggs)', qty: 2, serving: '1 egg (50g)', servingG: 50, kcal: 144, proteinG: 12.6, carbsG: 0.8, fatG: 9.6 },
+        { name: 'Kicap manis & mentega', qty: 1, serving: '1 tsp', servingG: 8, kcal: 40, proteinG: 0.4, carbsG: 2, fatG: 3 },
+      ],
+    },
+  ];
 }
 
 const SAMPLE_SHOPPING = new Set(['Cili padi', 'Daun pandan']);

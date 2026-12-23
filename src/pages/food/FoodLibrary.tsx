@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, BookOpen, ChefHat, LayoutGrid, List, Plus, Trash2 } from 'lucide-react';
+import { commit } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, Card, cx, Empty, Field, IconButton, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
@@ -14,6 +15,7 @@ import { itemAsFood } from '@/lib/food/stockSuggest';
 import { lineFromIngredient, lineMacros, lineUnits, recipeToFood, setLineUnit, sumRecipe, UNIT_LABELS, type RecipeLine } from '@/lib/food/recipe';
 import type { FoodRow } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
+import { buildSampleRecipes } from '@/lib/seed';
 import type { Item } from '@/lib/types';
 import { FoodPicker } from './FoodPicker';
 import { InventoryPicker } from './InventoryPicker';
@@ -38,6 +40,20 @@ export function FoodLibrary() {
     () => foodRows.filter((f) => (tab === 'recipes' ? !!f.ingredients?.length : !f.ingredients?.length)).sort((a, b) => a.name.localeCompare(b.name)),
     [foodRows, tab],
   );
+
+  // Auto-populate sample Malaysian recipes the first time a household has no recipes yet
+  useEffect(() => {
+    const hasRecipes = foodRows.some((f) => f.ingredients && f.ingredients.length > 0);
+    if (hasRecipes) return;
+    try {
+      if (localStorage.getItem('rumah.seededRecipes.v1')) return;
+      localStorage.setItem('rumah.seededRecipes.v1', '1');
+    } catch {
+      return;
+    }
+    const samples = buildSampleRecipes(memberId);
+    commit(samples.map((r) => ({ t: 'upsert' as const, table: 'foods' as const, row: { ...r } })));
+  }, [foodRows, memberId]);
 
   return (
     <>
@@ -76,7 +92,23 @@ export function FoodLibrary() {
           <Empty
             icon={<BookOpen size={28} />}
             title={tab === 'recipes' ? 'No recipes yet' : 'No saved foods yet'}
-            body={tab === 'recipes' ? 'Build a recipe from ingredients once, then log it by name.' : 'Foods you log with your own calories are saved here automatically.'}
+            body={tab === 'recipes' ? 'Build a recipe from ingredients once, then log it by name — or start with sample Malaysian recipes.' : 'Foods you log with your own calories are saved here automatically.'}
+            action={
+              tab === 'recipes' ? (
+                <Button
+                  variant="soft"
+                  onClick={() => {
+                    const samples = buildSampleRecipes(memberId);
+                    commitWithUndo(
+                      samples.map((r) => ({ t: 'upsert' as const, table: 'foods' as const, row: { ...r } })),
+                      `Added ${samples.length} sample recipes`,
+                    );
+                  }}
+                >
+                  <ChefHat size={16} /> Load sample recipes
+                </Button>
+              ) : undefined
+            }
           />
         </Card>
       ) : grid ? (

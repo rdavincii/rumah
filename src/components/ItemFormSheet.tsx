@@ -18,6 +18,8 @@ import { attachPhoto, removePhoto, usePendingPhoto } from '@/lib/photos';
 import { formatPrice, formatPriceInput } from '@/lib/price';
 import { selectOnFocusProps } from '@/lib/decimal';
 import { WEEKDAYS, isDurationItem, routineDays } from '@/lib/predict';
+import { parseSkincare } from '@/lib/me/skincare';
+import { defaultRoutines, deriveItemRoutineFromSteps, parseRoutines, syncItemRoutineIntoSteps } from '@/lib/me/skincareRoutine';
 import { basisLabel, basisShort, energyLabel, formatEnergy, gramsTo, isLiquid, kcalTo, sizeUnit, toGrams, toKcal, useUnitPrefs } from '@/lib/units';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
 import type { DetailField } from '@/lib/completeness';
@@ -135,8 +137,19 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const [countUses, setCountUses] = useState(!!base.countUses);
   const [usesPerPack, setUsesPerPack] = useState<number | undefined>(numOrUndef(base.usesPerPack));
   const [packPercent, setPackPercent] = useState<number | undefined>(numOrUndef(base.packPercent));
-  const [routine, setRoutine] = useState<Routine | ''>(base.routine ?? '');
-  const [days, setDays] = useState<number[]>(() => routineDays(base));
+  const memberProfile = useMemo(
+    () => tables.profiles.find((p) => p.id === (me?.id ?? '')) ?? tables.profiles[0],
+    [tables.profiles, me?.id],
+  );
+  const linkedStepRoutine = useMemo(() => {
+    const rawRoutines = parseRoutines(memberProfile?.onboarding?.skincare?.routines);
+    return deriveItemRoutineFromSteps(rawRoutines, existing?.id, base.name);
+  }, [memberProfile, existing?.id, base.name]);
+  const [routine, setRoutine] = useState<Routine | ''>(() => base.routine || linkedStepRoutine?.routine || '');
+  const [days, setDays] = useState<number[]>(() => {
+    const fromItem = routineDays(base);
+    return fromItem.length ? fromItem : (linkedStepRoutine?.days ?? []);
+  });
   const toggleDay = (d: number) =>
     setDays((cur) => {
       const all = cur.length ? cur : [0, 1, 2, 3, 4, 5, 6];
@@ -356,8 +369,8 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
       usageMode: modeTouched ? usageMode : '',
       openedAt,
       paoMonths: duration ? pao ?? '' : '',
-      routine: duration ? routine : '',
-      routineDays: duration && routine ? days.map((d) => WEEKDAYS[d]).join(',') : '',
+      routine: (duration || showPersonal || routine) ? routine : '',
+      routineDays: (duration || showPersonal || routine) && routine ? days.map((d) => WEEKDAYS[d]).join(',') : '',
       usesPerUnit: portions || '',
       portionName: portions ? singular(portionName) : '',
       unitKcal: tenth(kcal),
@@ -385,8 +398,6 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
       ops.push({ t: 'upsert', table: 'items', row: { id, ...fields } });
       if (qty !== undefined && round(qty) !== existing.qty) ops.push(...adjustItem(existing, round(qty), ctx));
       if (openedAt && openedAt !== existing.openedAt) ops.push(...openedEventOps(id, openedAt, existing.openedAt, tables.events, me?.id));
-      commit(ops);
-      toast(`Saved ${fields.name}`);
     } else {
       id = newId();
       const now = new Date().toISOString();
@@ -396,9 +407,39 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
         ops.push({ t: 'upsert', table: 'events', row: { id: newId(), itemId: id, type: 'bought', qty: qty ?? 0, memberId: me?.id, at: now } });
         if (openedAt) ops.push({ t: 'upsert', table: 'events', row: { id: newId(), itemId: id, type: 'opened', qty: 0, memberId: me?.id, at: openedAt } });
       }
-      commit(ops);
-      toast(`Added ${fields.name}`);
     }
+    // Two-way sync: when a personal-care / skincare item's routine (AM / PM / AM+PM & weekdays) is set or changed,
+    // reflect it immediately in the member's Skincare Routine steps (`profiles.onboarding.skincare.routines`).
+    if (memberProfile && (showPersonal || routine || existing?.routine || linkedStepRoutine)) {
+      const rawSkincare = memberProfile.onboarding?.skincare ?? {};
+      const cfg = parseSkincare(rawSkincare);
+      const curRoutines = parseRoutines(rawSkincare.routines) ?? defaultRoutines(cfg);
+      const syncedRoutines = syncItemRoutineIntoSteps(curRoutines, {
+        id,
+        name: fields.name,
+        brand: fields.brand,
+        routine: fields.routine as Routine | '',
+        days,
+      });
+      ops.push({
+        t: 'upsert',
+        table: 'profiles',
+        row: {
+          ...memberProfile,
+          id: memberProfile.id,
+          onboarding: {
+            ...memberProfile.onboarding,
+            skincare: {
+              ...rawSkincare,
+              configured: true,
+              routines: syncedRoutines,
+            },
+          },
+        },
+      });
+    }
+    commit(ops);
+    toast(existing ? `Saved ${fields.name}` : `Added ${fields.name}`);
     if (eatLogTouched) setEatLogPref(id, eatLog);
     if (photo) void attachPhoto(id, fields.name, photo).catch((e: Error) => toast(`Photo not saved: ${e.message}`));
     else if (existing?.imageUrl && !imageUrl) removePhoto(id);
@@ -658,47 +699,52 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
                 onChange={(v) => setPao(v ? Number(v) : undefined)}
                 options={[{ value: '', label: 'Not set' }, ...PAO_OPTIONS.map((m) => ({ value: String(m), label: `${m} months` }))]}
               />
-              <div className="col-span-2 bg-muted px-4 py-2">
-                <Seg
-                  label="Routine"
-                  value={routine || 'none'}
-                  onChange={(v) => setRoutine(v === 'none' ? '' : (v as Routine))}
-                  options={[
-                    { value: 'am', label: 'AM' },
-                    { value: 'pm', label: 'PM' },
-                    { value: 'both', label: 'AM + PM' },
-                    { value: 'none', label: 'No routine' },
-                  ]}
-                />
-                {routine && (
-                  <div className="mt-2 flex gap-1 rounded-xl bg-surface p-1" role="group" aria-label="Routine days">
-                    {WEEKDAYS.map((d, i) => {
-                      const on = !days.length || days.includes(i);
-                      return (
-                        <button
-                          key={d}
-                          type="button"
-                          aria-pressed={on}
-                          aria-label={d}
-                          onClick={() => toggleDay(i)}
-                          className={cx('h-8 flex-1 rounded-lg text-[13px] font-medium', on ? 'bg-muted text-ink' : 'text-ink-3')}
-                        >
-                          {d.slice(0, 2)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-              <div className="col-span-2 grid">{lastsAbout}</div>
-              {portions > 0 && routine && <Hint>Leave “lasts” empty to work it out from the routine</Hint>}
             </>
           ) : (
             <>
               <NumTile label="Each “Used” takes" value={step} onChange={setStep} suffix={portions || portionName.trim() ? pName(2) : unitWord} />
-              {lastsAbout}
             </>
           )}
+          {showPersonal && (
+            <div className="col-span-2 bg-muted px-4 py-2">
+              <div className="mb-1 flex items-center justify-between text-xs text-ink-3">
+                <span>Skincare routine</span>
+                <span>{routine ? 'Synced with Me → Skincare' : 'Not in routine'}</span>
+              </div>
+              <Seg
+                label="Routine"
+                value={routine || 'none'}
+                onChange={(v) => setRoutine(v === 'none' ? '' : (v as Routine))}
+                options={[
+                  { value: 'am', label: 'AM' },
+                  { value: 'pm', label: 'PM' },
+                  { value: 'both', label: 'AM + PM' },
+                  { value: 'none', label: 'No routine' },
+                ]}
+              />
+              {routine && (
+                <div className="mt-2 flex gap-1 rounded-xl bg-surface p-1" role="group" aria-label="Routine days">
+                  {WEEKDAYS.map((d, i) => {
+                    const on = !days.length || days.includes(i);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={d}
+                        onClick={() => toggleDay(i)}
+                        className={cx('h-8 flex-1 rounded-lg text-[13px] font-medium transition-colors', on ? 'bg-accent text-accent-ink' : 'text-ink-3')}
+                      >
+                        {d.slice(0, 2)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+          <div className={duration ? 'col-span-2 grid' : undefined}>{lastsAbout}</div>
+          {duration && portions > 0 && routine && <Hint>Leave “lasts” empty to work it out from the routine</Hint>}
           <label className="col-span-2 flex h-11 items-center justify-between gap-3 bg-muted px-4">
             <span className="text-base text-ink">Count uses</span>
             <Toggle on={countUses} onChange={setCountUses} />

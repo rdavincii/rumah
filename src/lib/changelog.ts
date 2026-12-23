@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.50',
+    date: '2026-12-23',
+    items: [
+      'Today’s Skincare card now labels Morning (instead of Day) and includes Bath & body right below Night.',
+      'Clickable step numbers in Skincare: tap 1, 2, 3… to tick individual steps, and ticking the last step automatically marks the whole routine done.',
+      'Two-way sync between Inventory and Skincare: setting AM / PM / AM+PM and weekdays on an item in Inventory updates your Skincare routine & weekly rotation, and vice versa.',
+      'Replaced Barcode in the Food floating menu with My recipes, and added sample Malaysian recipes (Nasi Goreng Kampung, Maggi Kari Telur, Sardin Masak Sambal, Roti Bakar & Telur).',
+      'Double-clicking (or tapping the active tab on) the bottom navigation bar scrolls to the top, all popup sheets open from the top, Habits today uses a more compact layout, and the Skincare product picker shows all skincare & bath items.',
+    ],
+  },
+  {
     version: '1.49',
     date: '2026-12-22',
     items: [

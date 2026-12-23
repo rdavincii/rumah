@@ -19,7 +19,7 @@ import { habitStreak, habitToday, weekStates, type HabitCompletionMap } from './
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ''));
 
-export function HabitRow({ habit, map, date, showDots = false }: { habit: Habit; map: HabitCompletionMap; date?: LocalDate; showDots?: boolean }) {
+export function HabitRow({ habit, map, date, showDots = false, compact = false }: { habit: Habit; map: HabitCompletionMap; date?: LocalDate; showDots?: boolean; compact?: boolean }) {
   const { ctx, today, weekStart } = useSettings();
   const day = date ?? today;
   const t = habitToday(habit, map, day, today, weekStart);
@@ -40,22 +40,22 @@ export function HabitRow({ habit, map, date, showDots = false }: { habit: Habit;
   const label = `${habit.name}, ${checkState === 'done' ? 'done' : checkState === 'skipped' ? 'skipped' : 'not done'}. Tap to ${checkState === 'done' ? 'undo' : 'mark done'}.`;
 
   return (
-    <li className="flex items-center gap-3 bg-surface rounded-2xl pl-3 pr-1 py-2.5">
+    <li className={cn('flex items-center bg-surface rounded-2xl pl-2.5 pr-1', compact ? 'gap-2.5 py-1.5' : 'gap-3 py-2.5')}>
       <HabitCheck state={checkState} label={label} color={habit.color} onToggle={() => toggleHabit(ctx, habit, day)} />
-      <Link to={`/me/habits/${habit.id}`} className="flex-1 min-w-0 flex items-center gap-3 py-1 rounded-xl">
-        <span className="size-9 rounded-xl grid place-items-center shrink-0 bg-accent-soft text-accent" style={habit.color ? { color: habit.color } : undefined}>
-          <Icon name={habit.icon} size={20} />
+      <Link to={`/me/habits/${habit.id}`} className={cn('flex-1 min-w-0 flex items-center rounded-xl', compact ? 'gap-2.5 py-0.5' : 'gap-3 py-1')}>
+        <span className={cn('rounded-xl grid place-items-center shrink-0 bg-accent-soft text-accent', compact ? 'size-8' : 'size-9')} style={habit.color ? { color: habit.color } : undefined}>
+          <Icon name={habit.icon} size={compact ? 17 : 20} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block font-medium leading-snug line-clamp-2 break-words transition-colors', t.state === 'done' && 'text-ink-2 line-through decoration-1')}>{habit.name}</span>
-          <span className="flex items-center gap-1.5 text-xs text-ink-2 mt-0.5">
-            {streak.current >= 3 && !numeric && habit.frequency_type !== 'weekly_target' && <Flame size={13} className="text-accent shrink-0" aria-hidden />}
+          <span className={cn('block font-medium leading-tight line-clamp-1 break-words transition-colors', compact ? 'text-[14px]' : 'text-[15px]', t.state === 'done' && 'text-ink-2 line-through decoration-1')}>{habit.name}</span>
+          <span className="flex items-center gap-1.5 text-[11px] text-ink-2 mt-0.5">
+            {streak.current >= 3 && !numeric && habit.frequency_type !== 'weekly_target' && <Flame size={12} className="text-accent shrink-0" aria-hidden />}
             <span className="truncate tabular-nums">{sub}</span>
           </span>
           {showDots && <WeekDots days={weekStates(habit, map, today, weekStart)} today={today} className="mt-2" />}
         </span>
       </Link>
-      <IconButton label={`More options for ${habit.name}`} onClick={() => { setAmount(t.value != null ? String(t.value) : ''); setMenu(true); }}><MoreHorizontal size={20} /></IconButton>
+      <IconButton label={`More options for ${habit.name}`} onClick={() => { setAmount(t.value != null ? String(t.value) : ''); setMenu(true); }}><MoreHorizontal size={compact ? 18 : 20} /></IconButton>
 
       <Sheet open={menu} onClose={() => setMenu(false)} title={habit.name}>
         <div className="space-y-3">
