@@ -1,21 +1,20 @@
 // The one receipt screen. Every receipt scan (Money + tap / hold, Home scan, Food) opens this:
-// photo -> read (scan animation) -> review the lines in three groups, Groceries / Meals / Other ->
-// one Save. Saving writes ONE spend for the whole receipt with its lines, restocks the groceries,
+// photo -> read (it turns into dots) -> check: only the lines worth a look are on top, the rest waits folded in
+// three groups, Groceries / Meals / Other -> one Save. Saving writes ONE spend for the whole receipt with its lines, restocks the groceries,
 // logs the meals with their prices and ticks the shopping list, all in one commitWithUndo.
 // Pure planning lives in src/lib/receiptSave.ts; matching / discounts / duplicates in src/lib/receipt.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Figure } from '@/components/Dots';
-import { AlertTriangle, Camera, Check, ChevronRight, Images, LayoutGrid, Link2, List, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { Camera, Check, ChevronDown, ChevronRight, Images, LayoutGrid, Link2, List, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { useKnownStores } from '@/components/BuySheet';
 import { InventoryPickerTile } from '@/components/InventoryItemSelect';
 import { LiveCamera } from '@/components/LiveCamera';
 import { PaymentMethodInput } from '@/components/PaymentInput';
-import { PhotoScanStage, useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
+import { PhotoScanStage, useCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, DateTimeInput, NumberInput, Select, Sheet, cx } from '@/components/ui';
-import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError } from '@/lib/api';
+import { AI_SETUP_HINT, friendlyAiError, isRetryableAiError } from '@/lib/api';
 import { useExpenseCategories } from '@/lib/categoryOrder';
 import { formatDate } from '@/lib/dates';
 import { estimateFood } from '@/lib/food/ai';
@@ -29,7 +28,12 @@ import { dismissJob, startJob, useJob } from '@/lib/jobs';
 import { newId } from '@/lib/ops';
 import { attachPhotoTo, prepareImage } from '@/lib/photos';
 import { priceChangeNote } from '@/lib/priceHistory';
-import { findDuplicateReceipt, similarity, type DuplicateReceipt, type ParsedReceipt } from '@/lib/receipt';
+import { checkLine } from '@/lib/receiptCheck';
+import { receiptMemory } from '@/lib/receiptMemory';
+import { readReceipt } from '@/lib/receiptScan';
+import { play } from '@/lib/sfx';
+import { warmAi } from '@/lib/warm';
+import { findDuplicateReceipt, similarity, tidyStore, type DuplicateReceipt, type ParsedReceipt } from '@/lib/receipt';
 import {
   buildDraftLines,
   defaultReceiptCategory,
@@ -37,19 +41,21 @@ import {
   otherLine,
   planReceiptSave,
   toReviewLines,
+  SAME_AS_LAST,
   type DraftLine,
   type ReceiptGroup,
 } from '@/lib/receiptSave';
 import { PhotoSourceSheet } from '@/pages/food/PhotoSourceSheet';
 import { toRef } from '@/pages/food/useFood';
 import { scanDishPhoto } from '@/pages/money/dishPhoto';
+import { CheckCard, ReceiptHead } from './ReceiptCheck';
 import { ReceiptMeals, type ReceiptMealRow } from '@/pages/money/ReceiptMeals';
 import { TZ, useBudgetCheck, withAlert } from '@/pages/money/shared';
 
 export interface ReceiptOpenOpts {
   /** A photo to read straight away (e.g. Money's press and hold). Without it the screen asks for one. */
   file?: File;
-  /** Already read (job tray "Review"): skip reading. */
+  /** Already read (job tray "Review"): `file` is then only shown. */
   parsed?: ParsedReceipt;
   /** A meal that's already logged: link it to its receipt line instead of logging a new meal. */
   linkMealId?: string;
@@ -61,18 +67,6 @@ export interface ReceiptOpenOpts {
 
 type Row = DraftLine & Omit<ReceiptMealRow, keyof DraftLine>;
 type Phase = 'pick' | 'reading' | 'review' | 'error';
-
-/** Scan animation (the same as Money's): shimmer + scan line over the photo, off for reduced motion. */
-const SCAN_CSS = `
-@keyframes rr-scanline { from { transform: translateY(0); } to { transform: translateY(calc(var(--rr-h, 192px) - 3px)); } }
-.rr-scanline { animation: rr-scanline 1.5s ease-in-out infinite alternate; }
-@keyframes rr-shimmer { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
-.rr-shimmer { animation: rr-shimmer 1.5s ease-in-out infinite alternate; }
-@keyframes rr-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rr-in { animation: rr-in 0.32s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .rr-scanline, .rr-shimmer { animation: none !important; } .rr-shimmer { display: none; } .rr-in { animation: rr-fade 0.2s ease-out both; } }
-@keyframes rr-fade { from { opacity: 0; } to { opacity: 1; } }
-`;
 
 const GROUP_LABEL: Record<ReceiptGroup, string> = { grocery: 'Groceries', meal: 'Meals', other: 'Other' };
 
@@ -128,18 +122,27 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
   const [open, setOpen] = useState(true);
   const [phase, setPhase] = useState<Phase>(parsed ? 'review' : file ? 'reading' : 'pick');
+  /** The lines did not add up, so the photo is being read a second time. */
+  const [again, setAgain] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [retryable, setRetryable] = useState(false);
   const lastImg = useRef<{ data: string; mime: string } | null>(null);
+  const lastFile = useRef<File | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const job = useJob(jobId);
-  const [elapsed, setElapsed] = useState(0);
   const takeRef = useRef<HTMLInputElement>(null);
   const chooseRef = useRef<HTMLInputElement>(null);
 
   const [rows, setRows] = useState<Row[]>([]);
   const [store, setStore] = useState('');
+  /** The shop as printed: remembered when the person calls it something else. */
+  const [storeRead, setStoreRead] = useState('');
+  /** The line that stays lit in the photo. */
+  const [active, setActive] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
+  const [rest, setRest] = useState(false);
+  const [lit, setLit] = useState(false);
   const [date, setDate] = useState(() => dayKey(Date.now(), TZ));
   const [time, setTime] = useState(() => toFormFields(Date.now(), TZ).time || '12:00');
   const [timeFromReceipt, setTimeFromReceipt] = useState(false);
@@ -181,23 +184,30 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
       return;
     }
     setPhase('reading');
+    setAgain(false);
+    const shot = lastFile.current;
     setJobId(
       startJob<ParsedReceipt>({
         label: 'Reading receipt',
-        work: async () => (await api.parseReceipt(cfg, img.data, img.mime)).receipt,
+        work: () => readReceipt(cfg, img, items, () => setAgain(true)),
         doneLabel: (r) => `Receipt ready: ${r.items?.length ?? 0} items${r.store ? ` from ${r.store}` : ''}`,
         // Only used when this screen was closed while the AI was reading.
-        review: (r) => sheetsRef.current?.openReceipt({ parsed: r, linkMealId, from, scope: scopeIn }),
+        review: (r) => sheetsRef.current?.openReceipt({ parsed: r, file: shot ?? undefined, linkMealId, from, scope: scopeIn }),
       }),
     );
   };
 
-  async function onFile(f: File | undefined) {
-    if (!f) return;
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
+  function showPhoto(f: File) {
+    lastFile.current = f;
     const url = URL.createObjectURL(f);
     urls.current.add(url);
     setPhotoUrl(url);
+  }
+
+  async function onFile(f: File | undefined) {
+    if (!f) return;
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    showPhoto(f);
     setPhase('reading');
     try {
       // Receipts are long and narrow: a little more resolution keeps small print readable.
@@ -225,17 +235,13 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job?.status]);
 
-  useEffect(() => {
-    if (phase !== 'reading' || !job) return;
-    const t = setInterval(() => setElapsed(Math.round((Date.now() - job.startedAt) / 1000)), 1000);
-    return () => clearInterval(t);
-  }, [phase, job]);
-
   // Opened with a photo or a result. The timer keeps React's dev double-mount from reading twice.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      if (parsed) apply(parsed);
-      else if (file) void onFile(file);
+      if (parsed) {
+        if (file) showPhoto(file);
+        apply(parsed);
+      } else if (file) void onFile(file);
     }, 0);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -243,7 +249,17 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
   function apply(r: ParsedReceipt) {
     const token = ++seq.current;
-    setStore(r.store ?? '');
+    // What was done with this shop and these lines before is done again.
+    const memory = receiptMemory(tables, memberId);
+    const shop = memory.store(r.store);
+    setStore(shop?.name ?? tidyStore(r.store, stores));
+    setStoreRead(r.store ?? '');
+    if (shop?.paymentMethod) setPayment((p) => p || shop.paymentMethod!);
+    if (shop?.category) setCategory((c) => c || shop.category!);
+    if (shop) setScope((x) => x ?? shop.scope);
+    setActive(null);
+    setLit(false);
+    setDetails(!shop && !r.store);
     if (r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date)) setDate(r.date);
     if (r.time && /^\d{1,2}:\d{2}$/.test(r.time)) {
       setTime(r.time.padStart(5, '0'));
@@ -251,11 +267,11 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     }
     setPrinted(Number.isFinite(Number(r.total)) && Number(r.total) > 0 ? Number(r.total) : undefined);
     const foods = tables.foods.filter((f) => !f.memberId || f.memberId === memberId).map(toRef);
-    let next: Row[] = buildDraftLines(r, items, foods).map((l) => ({
+    let next: Row[] = buildDraftLines(r, items, foods, undefined, memory).map((l) => ({
       ...l,
       learn: l.learn || l.how === 'barcode',
       lookup: l.kind !== 'meal' ? 'none' : l.kcal != null ? 'suggested' : cfg ? 'looking' : 'none',
-      basis: l.kcal != null ? (l.qty > 1 ? `${l.qty} × ${l.servingLabel}` : l.servingLabel) : undefined,
+      basis: l.note === SAME_AS_LAST ? 'Like last time' : l.kcal != null ? (l.qty > 1 ? `${l.qty} × ${l.servingLabel}` : l.servingLabel) : undefined,
     }));
     // A meal that's already logged: link it to the line that looks most like it.
     if (linkMeal) {
@@ -264,6 +280,8 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
       if (best) next = next.map((x) => (x.key === best.key ? { ...x, kind: 'meal', linkMealId: linkMeal.id, on: false, itemId: undefined, addNew: false } : x));
     }
     setRows(next);
+    // A short receipt has nothing worth folding away.
+    setRest(next.length < 5);
     setPhase('review');
     for (const row of next) if (row.kind === 'meal' && row.lookup === 'looking') lookUp(row, token);
   }
@@ -347,6 +365,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
       if (row.kcal == null && row.lookup !== 'editing') patch.lookup = cfg ? 'looking' : 'none';
     }
     if (kind === 'grocery' && !row.itemId) patch.addNew = true;
+    patch.checked = true;
     update(key, patch);
     if (patch.lookup === 'looking') lookUp({ ...row, ...patch } as Row, seq.current);
   }
@@ -354,7 +373,16 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
   // ---- Totals
 
   const totalSen = linesSen(rows);
-  const shown = useAnimeCountUp(totalSen, phase === 'review');
+  // The total counts up once the lines in the photo are lit (or straight away without a photo).
+  const shown = useCountUp(totalSen, phase === 'review' && (lit || !photoUrl));
+  useEffect(() => {
+    if (phase !== 'review' || lit) return;
+    const id = window.setTimeout(() => setLit(true), 3500);
+    return () => window.clearTimeout(id);
+  }, [phase, lit]);
+  useEffect(() => {
+    if (phase === 'pick') warmAi();
+  }, [phase]);
   const reviewRef = useRef<HTMLDivElement>(null);
   useStaggerScanItems(reviewRef, phase === 'review');
   const autoCat = defaultReceiptCategory(rows.map((r) => ({ kind: r.kind, totalSen: r.amountSen })));
@@ -362,13 +390,20 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
   const scope: SpendScope = scopePick ?? (from === 'home' || pickedCat === 'Groceries' ? 'household' : 'personal');
   const printedSen = printed != null ? Math.round(printed * 100) : null;
   const gap = printedSen != null ? printedSen - totalSen : 0;
-  const groceries = rows.filter((r) => r.kind === 'grocery');
-  const meals = rows.filter((r) => r.kind === 'meal');
-  const others = rows.filter((r) => r.kind === 'other');
-  const linked = meals.find((r) => r.linkMealId);
+  const toCheck = rows.flatMap((row) => {
+    const reason = checkLine(row, tables.purchases);
+    return reason ? [{ row, reason }] : [];
+  });
+  const fine = rows.filter((r) => !toCheck.some((c) => c.row.key === r.key));
+  const groceries = fine.filter((r) => r.kind === 'grocery');
+  const meals = fine.filter((r) => r.kind === 'meal');
+  const others = fine.filter((r) => r.kind === 'other');
+  const linked = rows.find((r) => r.linkMealId);
   const mealCards = meals.filter((r) => !r.linkMealId);
-  const restocks = groceries.filter((r) => r.itemId || r.addNew).length;
-  const logs = mealCards.filter((r) => r.on).length;
+  const restocks = rows.filter((r) => r.kind === 'grocery' && (r.itemId || r.addNew)).length;
+  const logs = rows.filter((r) => r.kind === 'meal' && !r.linkMealId && r.on).length;
+  const fresh = groceries.filter((r) => !r.itemId && r.addNew).length;
+  const noKcal = mealCards.filter((r) => r.on && r.lookup === 'none').length;
   const sum = (rs: Row[]) => linesSen(rs);
 
   // ---- Save
@@ -383,6 +418,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     const plan = planReceiptSave({
       lines: toReviewLines(rows),
       store,
+      storeRead,
       date,
       time,
       tz: TZ,
@@ -403,7 +439,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     commitWithUndo(plan.ops, withAlert(parts.join(', '), alert));
 
     // Dish photos go onto their meals, unless "keep meal photos" is off (then they only read the macros).
-    const logged = mealCards.filter((r) => r.on && plan.mealIds[r.key]);
+    const logged = rows.filter((r) => r.kind === 'meal' && !r.linkMealId && r.on && plan.mealIds[r.key]);
     if (keepPhotos)
       for (const r of logged.filter((x) => x.photo))
         void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: plan.mealIds[r.key]!, name: r.name, file: r.photo!, maxSide: 800, quality: 0.7 }).catch((e: Error) =>
@@ -476,7 +512,6 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
           ) : undefined
         }
       >
-        <style>{SCAN_CSS}</style>
         <input
           ref={takeRef}
           type="file"
@@ -504,7 +539,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         />
 
         {phase === 'pick' && (
-          <div className="rr-in pt-2">
+          <div className="drawer-in pt-2">
             <LiveCamera
               target="receipt"
               onCapture={(f) => void onFile(f)}
@@ -517,19 +552,14 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         )}
 
         {phase === 'reading' && (
-          <div className="mx-auto mt-2 max-w-[300px] overflow-hidden rounded-3xl bg-muted" role="status" aria-live="polite">
-            <PhotoScanStage
-              photoUrl={photoUrl}
-              alt="Receipt being read"
-              label={`Reading receipt…${elapsed >= 3 ? ` ${elapsed} s` : ''}`}
-              heightClass="aspect-[3/4] w-full"
-            />
+          <div className="mx-auto mt-2 max-w-[320px]">
+            <PhotoScanStage photoUrl={photoUrl} alt="Your receipt in dots" label={again ? 'The lines don’t add up yet. Reading it again' : 'Reading the receipt'} maxHeight={420} />
             <p className="px-4 py-3 text-center text-[13px] text-ink-3">You can close this. It keeps reading and shows Review when it’s done.</p>
           </div>
         )}
 
         {phase === 'error' && (
-          <div className="rr-in mt-4 rounded-2xl bg-muted p-4">
+          <div className="drawer-in mt-4 rounded-2xl bg-muted p-4">
             <p className="text-[15px] font-medium text-ink">Couldn’t read the receipt</p>
             <p className="mt-1 text-[15px] text-ink-3">{error}</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -553,108 +583,110 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
         {phase === 'review' && (
           <div ref={reviewRef} className="min-w-0 pb-2">
-            <div className="flex flex-col items-center pt-4" data-scan-item>
-              <p aria-label={`Total ${formatRM(totalSen)}`}>
-                <Figure size="xl">{`RM ${(Math.round(shown) / 100).toFixed(2)}`}</Figure>
-              </p>
-              <p className="mt-3 text-[13px] text-ink-3">
-                {rows.length} line{rows.length === 1 ? '' : 's'}
-                {store ? `, ${store}` : ''}
-              </p>
-            </div>
+            <ReceiptHead
+              photoUrl={photoUrl}
+              spots={rows.map((r) => r.spot ?? null)}
+              active={active && rows.some((r) => r.key === active && r.spot) ? rows.findIndex((r) => r.key === active) : null}
+              onSpot={(i) => setActive((k) => (k === rows[i]?.key ? null : (rows[i]?.key ?? null)))}
+              onLit={() => {
+                setLit(true);
+                play('done');
+              }}
+              shownSen={Math.round(shown)}
+              totalSen={totalSen}
+              printedSen={printedSen}
+              where={[store, formatDate(date)].filter(Boolean).join(', ')}
+              onAddGap={() => setRows((rs) => [...rs, { ...otherLine(newId(), gap > 0 ? 'Tax and charges' : 'Discount', gap), lookup: 'none' }])}
+            />
+            {/* The line tapped in the photo, by name. */}
+            <p aria-live="polite" className={cx('truncate pt-2 text-[15px] text-ink', !active && 'sr-only')}>
+              {active ? [rows.find((r) => r.key === active)?.name, formatRM(rows.find((r) => r.key === active)?.amountSen ?? 0)].filter(Boolean).join(', ') : ''}
+            </p>
 
-            {printedSen != null && gap !== 0 && (
-              <div className="rr-in mt-3 flex items-start gap-3 rounded-2xl bg-warn-soft p-3" role="status">
-                <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[15px] text-ink">
-                    The receipt says {formatRM(printedSen)}. The lines add up to {formatRM(totalSen)}.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setRows((rs) => [...rs, { ...otherLine(newId(), gap > 0 ? 'Tax and charges' : 'Discount', gap), lookup: 'none' }])}
-                    className="mt-1 h-11 text-[15px] font-semibold text-accent active:opacity-60"
-                  >
-                    Add {formatRM(Math.abs(gap))} as Other
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Details */}
+            {/* Details: one line until they need a change. */}
             <div className="mt-4 overflow-hidden rounded-2xl bg-muted" data-scan-item>
-              <label className="flex min-h-[52px] items-center gap-3 px-4">
-                <span className="w-24 shrink-0 text-[17px] text-ink-2">Shop</span>
-                <input
-                  value={store}
-                  onChange={(e) => setStore(e.target.value)}
-                  placeholder="Shop"
-                  aria-label="Shop"
-                  autoComplete="off"
-                  list="receipt-stores"
-                  className="h-11 min-w-0 flex-1 bg-transparent text-right text-base text-ink outline-none placeholder:text-ink-3"
-                />
-              </label>
-              <div className="ml-4 h-px bg-line" />
-              <div className="flex min-h-[52px] items-center gap-3 px-4">
-                <span className="flex-1 text-[17px] text-ink-2">Date{timeFromReceipt ? ' & time' : ''}</span>
-                <DateTimeInput
-                  variant="pill"
-                  mode="datetime"
-                  value={`${date}T${time}`}
-                  max={`${today}T23:59`}
-                  onChange={(v) => {
-                    const [d = today, t] = v.split('T');
-                    setDate(d);
-                    setTime(t || '12:00');
-                  }}
-                  aria-label="Date and time"
-                />
-              </div>
-              <div className="ml-4 h-px bg-line" />
-              <div className="flex min-h-[52px] items-center gap-3 px-4">
-                <span className="w-24 shrink-0 text-[17px] text-ink-2">Paid with</span>
-                <div className="min-w-0 flex-1">
-                  <PaymentMethodInput value={payment} onChange={setPayment} />
+              <button type="button" aria-expanded={details} onClick={() => setDetails((v) => !v)} className="flex min-h-13 w-full items-center gap-3 px-4 text-left active:opacity-60">
+                <span className="min-w-0 flex-1 truncate text-[15px] text-ink-2">
+                  {[pickedCat, scope === 'household' ? 'for the household' : 'just me', payment ? `paid with ${payment}` : ''].filter(Boolean).join(', ')}
+                </span>
+                <ChevronDown size={18} className={cx('shrink-0 text-ink-3 transition-transform duration-200', details && 'rotate-180')} aria-hidden="true" />
+              </button>
+              {details && (
+                <div className="drawer-in border-t border-line">
+                  <label className="flex min-h-[52px] items-center gap-3 px-4">
+                    <span className="w-24 shrink-0 text-[17px] text-ink-2">Shop</span>
+                    <input
+                      value={store}
+                      onChange={(e) => setStore(e.target.value)}
+                      placeholder="Shop"
+                      aria-label="Shop"
+                      autoComplete="off"
+                      list="receipt-stores"
+                      className="h-11 min-w-0 flex-1 bg-transparent text-right text-base text-ink outline-none placeholder:text-ink-3"
+                    />
+                  </label>
+                  <div className="ml-4 h-px bg-line" />
+                  <div className="flex min-h-[52px] items-center gap-3 px-4">
+                    <span className="flex-1 text-[17px] text-ink-2">Date{timeFromReceipt ? ' & time' : ''}</span>
+                    <DateTimeInput
+                      variant="pill"
+                      mode="datetime"
+                      value={`${date}T${time}`}
+                      max={`${today}T23:59`}
+                      onChange={(v) => {
+                        const [d = today, t] = v.split('T');
+                        setDate(d);
+                        setTime(t || '12:00');
+                      }}
+                      aria-label="Date and time"
+                    />
+                  </div>
+                  <div className="ml-4 h-px bg-line" />
+                  <div className="flex min-h-[52px] items-center gap-3 px-4">
+                    <span className="w-24 shrink-0 text-[17px] text-ink-2">Paid with</span>
+                    <div className="min-w-0 flex-1">
+                      <PaymentMethodInput value={payment} onChange={setPayment} />
+                    </div>
+                  </div>
+                  <div className="ml-4 h-px bg-line" />
+                  <label className="flex min-h-[52px] items-center gap-3 px-4">
+                    <span className="w-24 shrink-0 text-[17px] text-ink-2">Category</span>
+                    <div className="min-w-0 flex-1">
+                      <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+                        <option value="">{autoCat} (suggested)</option>
+                        {cats.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                  </label>
+                  <div className="ml-4 h-px bg-line" />
+                  <div className="flex min-h-[52px] items-center gap-3 px-4">
+                    <span className="flex-1 text-[17px] text-ink-2">For</span>
+                    <div className="flex rounded-[9px] bg-bg p-0.5" role="radiogroup" aria-label="Who is it for?">
+                      {(
+                        [
+                          ['personal', 'Just me'],
+                          ['household', 'Household'],
+                        ] as const
+                      ).map(([v, label]) => (
+                        <button
+                          key={v}
+                          type="button"
+                          role="radio"
+                          aria-checked={scope === v}
+                          onClick={() => setScope(v)}
+                          className={cx('h-8 rounded-[9px] px-3 text-[13px] font-medium', scope === v ? 'bg-thumb text-ink shadow-[0_1px_3px_var(--shade)]' : 'text-ink')}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="ml-4 h-px bg-line" />
-              <label className="flex min-h-[52px] items-center gap-3 px-4">
-                <span className="w-24 shrink-0 text-[17px] text-ink-2">Category</span>
-                <div className="min-w-0 flex-1">
-                  <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-                    <option value="">{autoCat} (suggested)</option>
-                    {cats.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-              </label>
-              <div className="ml-4 h-px bg-line" />
-              <div className="flex min-h-[52px] items-center gap-3 px-4">
-                <span className="flex-1 text-[17px] text-ink-2">For</span>
-                <div className="flex rounded-[9px] bg-bg p-0.5" role="radiogroup" aria-label="Who is it for?">
-                  {(
-                    [
-                      ['personal', 'Just me'],
-                      ['household', 'Household'],
-                    ] as const
-                  ).map(([v, label]) => (
-                    <button
-                      key={v}
-                      type="button"
-                      role="radio"
-                      aria-checked={scope === v}
-                      onClick={() => setScope(v)}
-                      className={cx('h-8 rounded-[9px] px-3 text-[13px] font-medium', scope === v ? 'bg-thumb text-ink shadow-[0_1px_3px_var(--shade)]' : 'text-ink')}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
             <datalist id="receipt-stores">
               {stores.map((s) => (
@@ -662,144 +694,171 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
               ))}
             </datalist>
 
-            {/* Groceries */}
-            {groceries.length > 0 && (
-              <>
-                <GroupHeader sen={sum(groceries)}>Groceries</GroupHeader>
-                <div className="overflow-hidden rounded-2xl bg-muted">
-                  {groceries.map((r, i) => (
-                    <div key={r.key} data-scan-item>
-                      {i > 0 && <div className="ml-4 h-px bg-line" />}
-                      <div className="flex min-h-[56px] items-center gap-2 py-2 pl-4 pr-1">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[17px] text-ink">{r.name}</p>
-                          <p className="truncate text-[13px] text-ink-3">
-                            {[
-                              r.qty > 1 ? `${r.qty} × ${formatRM(Math.round(r.amountSen / r.qty))}` : '',
-                              r.itemId ? priceChangeNote(tables.purchases, r.itemId, r.amountSen / 100 / (r.qty > 0 ? r.qty : 1)) : '',
-                            ]
-                              .filter(Boolean)
-                              .join(', ') || (r.rawName && r.rawName !== r.name ? r.rawName : '')}
-                          </p>
-                        </div>
-                        {priceInput(r)}
-                        <button type="button" onClick={() => setMenuFor(r.key)} aria-label={`More for ${r.name}`} className={roundBtn}>
-                          <MoreHorizontal size={18} />
-                        </button>
-                      </div>
-                      {r.itemId && r.confirm ? (
-                        <div className="mx-3 mb-3 rounded-xl bg-surface p-3">
-                          <p className="text-[15px] text-ink">
-                            Is {r.rawName || r.name} your {itemName(r.itemId)}?
-                          </p>
-                          <div className="mt-2 grid grid-cols-3 gap-2">
-                            <button type="button" onClick={() => update(r.key, { confirm: false, learn: true })} className="h-11 rounded-full bg-accent text-[15px] font-semibold text-accent-ink active:opacity-70">
-                              Yes
-                            </button>
-                            <button type="button" onClick={() => setPickFor(r.key)} className="h-11 rounded-full bg-accent-soft text-[15px] font-semibold text-accent active:opacity-70">
-                              Pick another
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => update(r.key, { confirm: false, itemId: undefined, addNew: true, learn: false })}
-                              className="h-11 rounded-full bg-accent-soft text-[15px] font-semibold text-accent active:opacity-70"
-                            >
-                              New item
-                            </button>
-                          </div>
-                        </div>
-                      ) : r.itemId ? (
-                        <button type="button" onClick={() => setPickFor(r.key)} className="flex min-h-11 w-full items-center gap-2 pb-2 pl-4 pr-4 text-left active:opacity-60">
-                          <Check size={15} className="shrink-0 text-ok" aria-hidden="true" />
-                          <span className="min-w-0 flex-1 truncate text-[15px] text-ink-2">Restock {itemName(r.itemId)}</span>
-                          <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden="true" />
-                        </button>
-                      ) : (
-                        <div className="flex min-h-11 items-center gap-2 pb-2 pl-4 pr-4">
-                          <Badge tone="accent">New</Badge>
-                          <button
-                            type="button"
-                            role="checkbox"
-                            aria-checked={r.addNew}
-                            onClick={() => update(r.key, { addNew: !r.addNew })}
-                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left active:opacity-60"
-                          >
-                            <span
-                              className={cx(
-                                'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2',
-                                r.addNew ? 'border-accent bg-accent text-accent-ink' : 'border-ink-3',
-                              )}
-                              aria-hidden="true"
-                            >
-                              {r.addNew && <Check size={14} strokeWidth={3} />}
-                            </span>
-                            <span className="truncate text-[15px] text-ink-2">Add to inventory</span>
-                          </button>
-                          <button type="button" onClick={() => setPickFor(r.key)} className="h-11 shrink-0 text-[15px] font-medium text-accent active:opacity-60">
-                            Pick item
-                          </button>
-                        </div>
-                      )}
-                    </div>
+            {toCheck.length > 0 && (
+              <section aria-label="Lines to check" className="mt-5" data-scan-item>
+                <h3 className="mb-2 text-[17px] font-semibold text-ink">{toCheck.length === 1 ? 'Check this line' : `Check these ${toCheck.length} lines`}</h3>
+                <ul className="space-y-2">
+                  {toCheck.map(({ row, reason }) => (
+                    <CheckCard
+                      key={row.key}
+                      line={row}
+                      reason={reason}
+                      itemName={itemName(row.itemId)}
+                      photoUrl={photoUrl}
+                      onPatch={(p) => update(row.key, p)}
+                      onPick={() => setPickFor(row.key)}
+                      onMore={() => setMenuFor(row.key)}
+                    />
                   ))}
-                </div>
-              </>
+                </ul>
+              </section>
             )}
 
-            {/* Meals */}
-            {meals.length > 0 && (
-              <>
-                <GroupHeader sen={sum(meals)}>Meals</GroupHeader>
-                {linked && (
-                  <div className="rr-in mb-2 flex min-h-[56px] items-center gap-3 rounded-2xl bg-muted py-2 pl-4 pr-1">
-                    <Link2 size={18} className="shrink-0 text-accent" aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[17px] text-ink">{linked.name}</p>
-                      <p className="truncate text-[13px] text-ink-3">Linked to {linkMeal?.foodName ?? 'your meal'}, {formatRM(linked.amountSen)}</p>
-                    </div>
-                    <button type="button" onClick={() => setLinkAsk(true)} className="h-11 shrink-0 px-3 text-[15px] font-medium text-accent active:opacity-60">
-                      Change
-                    </button>
-                  </div>
-                )}
-                {mealCards.length > 0 && (
+            {fine.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={rest}
+                onClick={() => setRest((v) => !v)}
+                className="mt-5 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-muted px-4 text-left active:opacity-60"
+                data-scan-item
+              >
+                <Check size={18} strokeWidth={2.5} className="shrink-0 text-ok" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[17px] text-ink">
+                    {fine.length} line{fine.length === 1 ? '' : 's'} look{fine.length === 1 ? 's' : ''} right
+                  </span>
+                  {(fresh > 0 || noKcal > 0) && (
+                    <span className="block truncate text-[13px] text-ink-3">
+                      {[fresh > 0 && `${fresh} new in your stock`, noKcal > 0 && `${noKcal} without calories`].filter(Boolean).join(', ')}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-[15px] text-ink-2">{formatRM(sum(fine))}</span>
+                <ChevronDown size={18} className={cx('shrink-0 text-ink-3 transition-transform duration-200', rest && 'rotate-180')} aria-hidden="true" />
+              </button>
+            )}
+
+            {rest && (
+              <div className="drawer-in">
+                {/* Groceries */}
+                {groceries.length > 0 && (
                   <>
-                    <ReceiptMeals rows={mealCards} en={en} onChange={update} onPhoto={(k, f) => void onDishPhoto(k, f)} />
-                    <div className="mt-2 flex flex-wrap gap-x-4 px-1">
-                      {mealCards.map((r) => (
-                        <button key={r.key} type="button" onClick={() => setMenuFor(r.key)} className="h-11 text-[13px] text-accent active:opacity-60">
-                          Move {r.name}
-                        </button>
+                    <GroupHeader sen={sum(groceries)}>Groceries</GroupHeader>
+                    <div className="overflow-hidden rounded-2xl bg-muted">
+                      {groceries.map((r, i) => (
+                        <div key={r.key} data-scan-item>
+                          {i > 0 && <div className="ml-4 h-px bg-line" />}
+                          <div className="flex min-h-[56px] items-center gap-2 py-2 pl-4 pr-1">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[17px] text-ink">{r.name}</p>
+                              <p className="truncate text-[13px] text-ink-3">
+                                {[
+                                  r.qty > 1 ? `${r.qty} × ${formatRM(Math.round(r.amountSen / r.qty))}` : '',
+                                  r.itemId ? priceChangeNote(tables.purchases, r.itemId, r.amountSen / 100 / (r.qty > 0 ? r.qty : 1)) : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ') || (r.rawName && r.rawName !== r.name ? r.rawName : '')}
+                              </p>
+                            </div>
+                            {priceInput(r)}
+                            <button type="button" onClick={() => setMenuFor(r.key)} aria-label={`More for ${r.name}`} className={roundBtn}>
+                              <MoreHorizontal size={18} />
+                            </button>
+                          </div>
+                          {r.itemId ? (
+                            <button type="button" onClick={() => setPickFor(r.key)} className="flex min-h-11 w-full items-center gap-2 pb-2 pl-4 pr-4 text-left active:opacity-60">
+                              <Check size={15} className="shrink-0 text-ok" aria-hidden="true" />
+                              <span className="min-w-0 flex-1 truncate text-[15px] text-ink-2">Restock {itemName(r.itemId)}</span>
+                              <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <div className="flex min-h-11 items-center gap-2 pb-2 pl-4 pr-4">
+                              <Badge tone="accent">New</Badge>
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={r.addNew}
+                                onClick={() => update(r.key, { addNew: !r.addNew })}
+                                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left active:opacity-60"
+                              >
+                                <span
+                                  className={cx(
+                                    'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2',
+                                    r.addNew ? 'border-accent bg-accent text-accent-ink' : 'border-ink-3',
+                                  )}
+                                  aria-hidden="true"
+                                >
+                                  {r.addNew && <Check size={14} strokeWidth={3} />}
+                                </span>
+                                <span className="truncate text-[15px] text-ink-2">Add to inventory</span>
+                              </button>
+                              <button type="button" onClick={() => setPickFor(r.key)} className="h-11 shrink-0 text-[15px] font-medium text-accent active:opacity-60">
+                                Pick item
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       ))}
                     </div>
                   </>
                 )}
-                <p className="mt-1 px-1 text-[13px] text-ink-3">
-                  {logs ? 'Logged in Food with their prices. Tap the numbers to check them, or add a photo of the dish.' : linked ? '' : 'Turn on Log as meal to add it to Food.'}
-                </p>
-              </>
-            )}
 
-            {/* Other */}
-            {others.length > 0 && (
-              <>
-                <GroupHeader sen={sum(others)}>Other</GroupHeader>
-                <div className="overflow-hidden rounded-2xl bg-muted">
-                  {others.map((r, i) => (
-                    <div key={r.key} data-scan-item>
-                      {i > 0 && <div className="ml-4 h-px bg-line" />}
-                      <div className="flex min-h-[52px] items-center gap-2 py-1 pl-4 pr-1">
-                        <p className="min-w-0 flex-1 truncate text-[17px] text-ink">{r.name}</p>
-                        {priceInput(r)}
-                        <button type="button" onClick={() => setMenuFor(r.key)} aria-label={`More for ${r.name}`} className={roundBtn}>
-                          <MoreHorizontal size={18} />
+                {/* Meals */}
+                {meals.length > 0 && (
+                  <>
+                    <GroupHeader sen={sum(meals)}>Meals</GroupHeader>
+                    {linked && fine.includes(linked) && (
+                      <div className="mb-2 flex min-h-[56px] items-center gap-3 rounded-2xl bg-muted py-2 pl-4 pr-1">
+                        <Link2 size={18} className="shrink-0 text-accent" aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[17px] text-ink">{linked.name}</p>
+                          <p className="truncate text-[13px] text-ink-3">Linked to {linkMeal?.foodName ?? 'your meal'}, {formatRM(linked.amountSen)}</p>
+                        </div>
+                        <button type="button" onClick={() => setLinkAsk(true)} className="h-11 shrink-0 px-3 text-[15px] font-medium text-accent active:opacity-60">
+                          Change
                         </button>
                       </div>
+                    )}
+                    {mealCards.length > 0 && (
+                      <>
+                        <ReceiptMeals rows={mealCards} en={en} onChange={update} onPhoto={(k, f) => void onDishPhoto(k, f)} />
+                        <div className="mt-2 flex flex-wrap gap-x-4 px-1">
+                          {mealCards.map((r) => (
+                            <button key={r.key} type="button" onClick={() => setMenuFor(r.key)} className="h-11 text-[13px] text-accent active:opacity-60">
+                              Move {r.name}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    <p className="mt-1 px-1 text-[13px] text-ink-3">
+                      {logs ? 'Logged in Food with their prices. Tap the numbers to check them, or add a photo of the dish.' : linked ? '' : 'Turn on Log as meal to add it to Food.'}
+                    </p>
+                  </>
+                )}
+
+                {/* Other */}
+                {others.length > 0 && (
+                  <>
+                    <GroupHeader sen={sum(others)}>Other</GroupHeader>
+                    <div className="overflow-hidden rounded-2xl bg-muted">
+                      {others.map((r, i) => (
+                        <div key={r.key} data-scan-item>
+                          {i > 0 && <div className="ml-4 h-px bg-line" />}
+                          <div className="flex min-h-[52px] items-center gap-2 py-1 pl-4 pr-1">
+                            <p className="min-w-0 flex-1 truncate text-[17px] text-ink">{r.name}</p>
+                            {priceInput(r)}
+                            <button type="button" onClick={() => setMenuFor(r.key)} aria-label={`More for ${r.name}`} className={roundBtn}>
+                              <MoreHorizontal size={18} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                <p className="mt-1.5 px-4 text-[13px] text-ink-3">Tax, bags, rounding and services stay on the spend.</p>
-              </>
+                    <p className="mt-1.5 px-4 text-[13px] text-ink-3">Tax, bags, rounding and services stay on the spend.</p>
+                  </>
+                )}
+              </div>
             )}
 
             <p className="mt-5 px-1 text-[13px] text-ink-3">
@@ -857,7 +916,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
           items={items}
           value={pickRow.itemId}
           onPick={(id) => {
-            update(pickRow.key, id ? { itemId: id, confirm: false, learn: true, addNew: false } : { itemId: undefined, confirm: false, learn: false, addNew: true });
+            update(pickRow.key, id ? { itemId: id, confirm: false, checked: true, learn: true, addNew: false } : { itemId: undefined, confirm: false, checked: true, learn: false, addNew: true });
             setPickFor(null);
           }}
           onClose={() => setPickFor(null)}

@@ -6,6 +6,7 @@
 // screen locks, so jobs only progress while the app is open; one that was
 // interrupted reports an error and can be retried.
 import { useSyncExternalStore } from 'react';
+import { play } from './sfx';
 
 export type JobStatus = 'running' | 'done' | 'error';
 
@@ -46,6 +47,11 @@ function update(id: string, patch: Partial<Job>) {
   emit();
 }
 
+/** Heard only when the job is waiting in the tray. A screen that is still open takes its result at once and has its own sounds. */
+function chime(id: string, name: 'done' | 'error') {
+  setTimeout(() => jobs.some((j) => j.id === id) && play(name), 80);
+}
+
 /**
  * Run `work` in the background. `onDone` maps the result to a label shown
  * in the job tray; `review` runs when the user taps it.
@@ -69,6 +75,7 @@ export function startJob<T>(opts: {
     .then((result) => {
       opts.onSuccess?.(result);
       update(id, { status: 'done', result, finishedAt: Date.now(), doneLabel: opts.doneLabel?.(result) });
+      if (opts.review) chime(id, 'done');
       // Silent jobs (no review step) disappear on their own.
       if (!opts.review) setTimeout(() => dismissJob(id), 2500);
     })
@@ -76,6 +83,7 @@ export function startJob<T>(opts: {
       const message = (e as Error)?.message || String(e);
       opts.onError?.(message);
       update(id, { status: 'error', error: message, finishedAt: Date.now() });
+      chime(id, 'error');
     });
   return id;
 }

@@ -2,16 +2,19 @@
 // press and pull its level down to use some.
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, ListPlus, PackageOpen, Plus, ShoppingCart, X } from 'lucide-react';
+import { ArrowRight, Check, ListPlus, PackageOpen, Plus, Shapes, ShoppingCart, X } from 'lucide-react';
 import { useMe, type ItemWithForecast } from '@/app/state';
 import { itemDisplayParts, stockLabel, usedLabel } from '@/lib/format';
 import { tapAmount } from '@/lib/actions';
 import { daysLeftLabel, type Forecast } from '@/lib/predict';
 import { jarFill, pourFor, type Pour } from '@/lib/pour';
+import { shapeOf } from '@/lib/shapes';
 import type { Item } from '@/lib/types';
 import { tapUsed } from '@/pages/food/stockLog';
 import { addItemToList, countUseWithUndo, ItemThumb, NeedsDetailsBadge, StatusBadge, useQuickActions, usesShort } from './ItemCard';
-import { Gauge, type Tone } from './Dots';
+import type { Tone } from './Dots';
+import { ItemPicture, ShapeGauge } from './ItemGauge';
+import { ShapeSheet } from './ShapeSheet';
 import { usePull } from './usePull';
 import { Button, IconButton, cx } from './ui';
 
@@ -80,7 +83,7 @@ const ItemCell = memo(function ItemCell({ item, f, open, onOpen }: ItemWithForec
         pull ? 'z-10 scale-100! opacity-100!' : '',
       )}
     >
-      <Gauge fill={pull ? pull.level : jarFill(item, f)} live={!!pull} tone={gaugeTone(f)} className="h-[72px]" />
+      <ShapeGauge shape={shapeOf(item)} fill={pull ? pull.level : jarFill(item, f)} live={!!pull} tone={gaugeTone(f)} className="h-[72px]" />
       <span className={cx('mt-2.5 line-clamp-2 w-full text-[13px] font-medium leading-4', open && 'text-accent')}>{itemDisplayParts(item).title}</span>
       <span className={cx('mt-0.5 w-full truncate text-xs', tag.tone)}>{tag.text}</span>
       {pull && p && (
@@ -98,7 +101,7 @@ export function PullGauge({ item, f, className }: ItemWithForecast & { className
   const out = item.qty <= 0;
   return (
     <div {...bind} className={cx('shrink-0 touch-none select-none [-webkit-touch-callout:none]', !out && 'cursor-ns-resize', className)}>
-      <Gauge fill={pull ? pull.level : jarFill(item, f)} live={!!pull} cols={7} rows={9} tone={gaugeTone(f)} className="w-full" />
+      <ItemPicture item={item} fill={pull ? pull.level : jarFill(item, f)} live={!!pull} tone={gaugeTone(f)} />
       <p className={cx('mt-2 text-center text-[13px] leading-4', pull?.steps ? 'font-semibold text-accent' : 'text-ink-3')} aria-hidden="true">
         {out ? 'Empty' : pull && pour ? pullText(item, pour, pull.steps) : 'Pull down'}
       </p>
@@ -111,13 +114,14 @@ function ItemDrawer({ item, f, onClose }: ItemWithForecast & { onClose: () => vo
   const navigate = useNavigate();
   const me = useMe();
   const q = useQuickActions();
+  const [shaping, setShaping] = useState(false);
   const out = item.qty <= 0;
   const duration = f.mode === 'duration';
   const { title, sizeLabel } = itemDisplayParts(item);
   const facts = [usesShort(f) || (f.status !== 'out' && f.daysLeft != null ? daysLeftLabel(f).replace('~', 'about ') : ''), item.brand].filter(Boolean);
   return (
     <section aria-label={item.name} className="drawer-in -mx-3 my-2 flex gap-4 border-y border-sep px-4 py-4">
-      <PullGauge item={item} f={f} className="w-20 self-center" />
+      <PullGauge item={item} f={f} className="w-28 self-center" />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start gap-2">
           {item.imageUrl && <ItemThumb item={item} size={36} />}
@@ -163,11 +167,15 @@ function ItemDrawer({ item, f, onClose }: ItemWithForecast & { onClose: () => vo
           <Button size="sm" onClick={() => addItemToList(item, f, me?.id)}>
             <ListPlus size={16} aria-hidden="true" /> To list
           </Button>
+          <Button size="sm" onClick={() => setShaping(true)}>
+            <Shapes size={16} aria-hidden="true" /> Shape
+          </Button>
           <Button size="sm" variant="plain" onClick={() => navigate(`/item/${item.id}`)}>
             Details <ArrowRight size={15} aria-hidden="true" />
           </Button>
         </div>
       </div>
+      {shaping && <ShapeSheet item={item} onClose={() => setShaping(false)} />}
     </section>
   );
 }

@@ -115,6 +115,8 @@ export interface Item {
   needsDetails?: boolean;
   /** Receipt line names confirmed as this item (normalised, e.g. "munchys oatkrunch 208g"), matched exactly on later scans. */
   receiptNames?: string[];
+  /** What it looks like on the shelf (a ShapeName). Empty: picked from its name. */
+  shape?: string;
   /** Optional pack weight / size text shown next to the item name (e.g. "1kg", "500ml"). */
   size?: string;
 }
@@ -160,6 +162,8 @@ export interface Receipt {
   total: number;
   itemCount: number;
   memberId?: string;
+  /** The shop as printed, when the person calls it something else: the next receipt gets their name straight away. */
+  storeRead?: string;
 }
 
 export interface ShoppingEntry {

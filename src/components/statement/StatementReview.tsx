@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DotSpinner } from '@/components/Dots';
 import { Check, FileText, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import { remoteConfig, useApp, useMe } from '@/app/state';
-import { PhotoScanStage, useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
+import { PhotoScanStage, useCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, DateInput, Input, Segmented, Select, Sheet, cx } from '@/components/ui';
 import { AI_SETUP_HINT, api, friendlyAiError } from '@/lib/api';
@@ -142,8 +142,8 @@ export function StatementReview({ initialFile, onClose }: { initialFile?: File; 
 
   const summary = useMemo(() => statementSaveOps(rows, { memberId, scope }), [rows, memberId, scope]);
   const dupCount = rows.filter((r) => r.duplicateOf).length;
-  const animExpSen = useAnimeCountUp(summary.totalExpenseSen, phase === 'review');
-  const animIncSen = useAnimeCountUp(summary.totalIncomeSen, phase === 'review');
+  const animExpSen = useCountUp(summary.totalExpenseSen, phase === 'review');
+  const animIncSen = useCountUp(summary.totalIncomeSen, phase === 'review');
 
   const updateRow = (key: string, patch: Partial<StatementDraftRow>) => {
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -217,7 +217,7 @@ export function StatementReview({ initialFile, onClose }: { initialFile?: File; 
       {phase === 'reading' && (
         <div className="mt-2 overflow-hidden rounded-2xl bg-muted">
           {previewUrl ? (
-            <PhotoScanStage photoUrl={previewUrl} alt="Statement being read" label={`Reading ${fileName || 'statement'}…`} heightClass="h-64" />
+            <PhotoScanStage photoUrl={previewUrl} alt="Statement being read" label={`Reading ${fileName || 'statement'}`} maxHeight={300} />
           ) : (
             <div className="flex h-48 flex-col items-center justify-center gap-3 p-6 text-center">
               <DotSpinner size={26} className="text-accent" />

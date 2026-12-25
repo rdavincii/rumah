@@ -1,6 +1,7 @@
 // Receipt parsing results and matching receipt lines to inventory items.
 // Saving a reviewed receipt lives in ./receiptSave (planReceiptSave).
 import type { Category, Item } from './types';
+import type { Spot } from './dotPhoto';
 import type { ExpenseCategory } from './food/types';
 import { EXPENSE_CATEGORIES } from './food/types';
 // Matching (learned names, barcode, fuzzy), pack sizes, discounts, duplicates, shopping ticks, AI reply reader.
@@ -20,6 +21,17 @@ export interface ReceiptLine {
   barcode?: string;
   /** A discount, promo or "less" line (its total is negative). */
   discount?: boolean;
+  /** Service charge, tax or rounding added on top of the prices. */
+  fee?: boolean;
+  /** Part of the line was hard to read. */
+  unsure?: boolean;
+  /** The household's item the reader says it is. */
+  itemId?: string;
+  /** Where the line is in the photo. */
+  spot?: Spot;
+  /** As the reader sent them: the item's number in the list it was given, and the height of the line. */
+  known?: number;
+  y?: number;
 }
 
 export interface ParsedReceipt {
@@ -58,14 +70,19 @@ export function similarity(line: string, item: Pick<Item, 'name' | 'brand'>): nu
 
 export const MATCH_THRESHOLD = 0.4;
 
-export function matchItem(line: string, items: Item[]): { item: Item; score: number } | null {
+/** `clear`: how far the runner-up is behind (0 when two items fit equally well). */
+export function matchItem(line: string, items: Item[]): { item: Item; score: number; clear: number } | null {
   let best: { item: Item; score: number } | null = null;
+  let next = 0;
   for (const item of items) {
     if (item.archived) continue;
     const score = similarity(line, item);
-    if (!best || score > best.score) best = { item, score };
+    if (!best || score > best.score) {
+      next = best?.score ?? 0;
+      best = { item, score };
+    } else if (score > next) next = score;
   }
-  return best && best.score >= MATCH_THRESHOLD ? best : null;
+  return best && best.score >= MATCH_THRESHOLD ? { ...best, clear: best.score - next } : null;
 }
 
 const CATEGORY_HINTS: [Category, RegExp][] = [

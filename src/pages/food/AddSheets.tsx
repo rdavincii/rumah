@@ -2,15 +2,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChefHat, PencilLine, Plus, RotateCcw, Sparkles } from 'lucide-react';
-import { remoteConfig, useApp } from '@/app/state';
+import { appStore, currentMemberId, remoteConfig, useApp } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
-import { BarcodeScanner } from '@/components/BarcodeScanner';
+import { BarcodeScanner, type ScannerHandle } from '@/components/BarcodeScanner';
+import { DotSpinner } from '@/components/Dots';
 import { LiveCamera } from '@/components/LiveCamera';
 import { PhotoScanStage } from '@/components/ScanAnimation';
+import { ShutterButton } from '@/components/ShutterButton';
+import { usePackPhoto } from '@/components/usePackPhoto';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Empty, Field, Input, Sheet } from '@/components/ui';
-import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError, type RemoteConfig } from '@/lib/api';
+import { AI_SETUP_HINT, friendlyAiError, isRetryableAiError, type RemoteConfig } from '@/lib/api';
+import { cleanCode, ownMatch } from '@/lib/barcode';
 import { scanFoodPhoto } from '@/lib/food/ai';
+import { scanFixes, scanHints } from '@/lib/food/scanMemory';
+import { readLabel } from '@/lib/food/label';
 import { scanToDraft } from '@/lib/food/combined';
 import { useEnergy } from '@/lib/food/energy';
 import type { FoodRef } from '@/lib/food/model';
@@ -19,9 +25,10 @@ import { foodToDraft } from '@/lib/food/scanDrafts';
 import type { FoodRow } from '@/lib/food/types';
 import { lookupBarcode } from '@/lib/food/webFood';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
+import { warmAi } from '@/lib/warm';
 import type { ParsedReceipt } from '@/lib/receipt';
+import { readReceipt } from '@/lib/receiptScan';
 import { buildSampleRecipes } from '@/lib/seed';
-import type { Op } from '@/lib/types';
 import { commit } from '@/app/state';
 import { prepareImage } from '@/lib/photos';
 import { FoodPicker } from './FoodPicker';
@@ -147,79 +154,134 @@ export function SearchSheet({ onClose, onReview, myFoods }: Common) {
 }
 
 export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common & { memberId: string; foodRows: FoodRow[] }) {
+  const { tables, config } = useApp();
+  const cfg = remoteConfig();
+  const canRead = !!cfg && config.hasGemini !== false;
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Not in any database: the camera is waiting for a photo of the nutrition label. */
+  const [unknown, setUnknown] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [eating, setEating] = useState<Item | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const scanner = useRef<ScannerHandle>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
+  /** Kept with its barcode, so the next scan works at once and without a connection. */
+  const keep = (food: FoodRef, c: string) => {
+    commit(saveFoodOps(food, memberId, foodRows).map((o) => (o.t === 'upsert' ? { ...o, row: { ...o.row, barcode: c } } : o)));
+    const review: ReviewState = { drafts: [foodToDraft(food.name, food, 1, Date.now(), TZ)], source: 'manual' };
+    return review;
+  };
+
+  const label = usePackPhoto<{ food: FoodRef | null; code: string }>({
+    label: 'Reading the label',
+    doneLabel: (r) => (r.food ? `Label read: ${r.food.name}` : 'The label could not be read'),
+    maxSide: 1280,
+    work: async (img) => ({ food: await readLabel(cfg!, img, unknown ?? ''), code: unknown ?? '' }),
+    onDone: (r) => {
+      if (r.food) {
+        const review = keep(r.food, r.code);
+        if (open.current) onReview(review);
+        else openOnFood(review);
+      } else {
+        label.clear();
+        setMsg('No calories could be read from that. Try closer, with the whole table in view.');
+      }
+    },
+  });
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
+  const reset = () => {
+    setUnknown(null);
+    setMsg(null);
+    label.clear();
+  };
+
   async function look(raw: string) {
-    const c = raw.replace(/\D/g, '');
+    const c = cleanCode(raw);
     if (busy) return;
+    reset();
     setCode(c);
-    const saved = foodRows.find((f) => f.barcode === c);
-    if (saved) {
-      const ref = toRef(saved);
+    const own = ownMatch(c, tables.items, foodRows);
+    if (own.food) {
+      const ref = toRef(own.food);
       onReview({ drafts: [foodToDraft(ref.name, ref, 1, Date.now(), TZ)], source: 'manual' });
       return;
     }
+    // In the cupboard already: eat it from stock.
+    if (own.item && !own.item.archived && own.item.qty > 0) return setEating(own.item);
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
     setBusy(true);
-    setMsg(null);
     try {
       const food = await lookupBarcode(c, ctl.signal);
-      if (!food) {
-        setMsg("This product isn't in the food database yet. You can enter it yourself.");
-        return;
-      }
-      // Remember it with its barcode so the next scan works offline.
-      const ops: Op[] = saveFoodOps(food, memberId, foodRows).map((o) => (o.t === 'upsert' ? { ...o, row: { ...o.row, barcode: c } } : o));
-      commit(ops);
-      onReview({ drafts: [foodToDraft(food.name, food, 1, Date.now(), TZ)], source: 'manual' });
+      if (food) return onReview(keep(food, c));
+      setUnknown(c);
+      if (canRead) warmAi();
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
-      setMsg((e as Error).message || 'Lookup failed. Try again.');
+      setUnknown(c);
+      setMsg(navigator.onLine ? 'The food database did not answer.' : 'You are offline, so this could not be looked up.');
     } finally {
       setBusy(false);
     }
   }
 
+  if (eating) return <StockMealSheet item={eating} onClose={onClose} />;
   return (
-    <Sheet open onClose={onClose} title="Scan a barcode">
-      <div className="overflow-hidden rounded-2xl bg-black">
-        <BarcodeScanner onDetected={look} paused={busy || !!msg} />
-      </div>
-      <p className="mt-2 text-center text-[13px] text-ink-3">Point the camera at the barcode on the pack.</p>
-      <div className="mt-4 flex items-end gap-2">
-        <div className="flex-1">
-          <Field label="Or type the number">
-            <Input
-              inputMode="numeric"
-              name="barcode"
-              autoComplete="off"
-              enterKeyHint="search"
-              className="tabular-nums"
-              value={code}
-              placeholder="e.g. 9556001234567…"
-              onChange={(e) => { setCode(e.target.value); setMsg(null); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !busy && code.replace(/\D/g, '').length >= 8) void look(code); }}
-            />
-          </Field>
-        </div>
-        <Button variant="primary" className="mb-3 h-11" disabled={busy || code.replace(/\D/g, '').length < 8} onClick={() => look(code)}>
-          {busy ? 'Looking…' : 'Look up'}
-        </Button>
-      </div>
-      {msg && (
-        <div className="rounded-xl bg-muted p-3 text-[15px] text-ink-2">
-          <p role="status">{msg}</p>
-          <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="soft" onClick={() => setMsg(null)}>Scan again</Button>
-            <Button size="sm" variant="primary" onClick={() => onReview({ drafts: [blankDraft(Date.now())], source: 'manual' })}>Enter it myself</Button>
+    <Sheet open onClose={onClose} title={unknown ? 'New food' : 'Scan a barcode'}>
+      {label.busy ? (
+        <PhotoScanStage photoUrl={label.url} alt="Photo of the label in dots" label="Reading the label" maxHeight={300} />
+      ) : (
+        <BarcodeScanner ref={scanner} onDetected={(c) => void look(c)} paused={busy} aim={unknown ? 'pack' : 'code'} />
+      )}
+      {busy && (
+        <p role="status" className="mt-3 flex items-center justify-center gap-2 text-[15px] text-ink-2">
+          <DotSpinner size={16} /> Looking up {code}
+        </p>
+      )}
+      {(msg || label.error) && <p role="alert" className="mt-3 text-center text-[15px] text-warn">{label.error ?? msg}</p>}
+      {unknown && !busy && !label.busy && (
+        <div className="mt-3">
+          <p className="text-center text-[15px] text-ink-2">
+            {canRead ? `${msg ? '' : 'The food database does not have it. '}Take a photo of the nutrition table on the pack and Rumah copies the numbers.` : 'The food database does not have it. Type it in once and Rumah remembers it.'}
+          </p>
+          {canRead && (
+            <div className="mt-3">
+              <ShutterButton label="Photo of the nutrition table" onClick={() => void scanner.current?.snap().then((f) => f && label.read(f))} />
+            </div>
+          )}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {label.retry ? <Button onClick={label.retry}>Try the same photo</Button> : <Button onClick={reset}>Scan another</Button>}
+            <Button onClick={() => onReview({ drafts: [blankDraft(Date.now())], source: 'manual' })}>Enter it myself</Button>
           </div>
         </div>
+      )}
+      {!unknown && !label.busy && (
+        <form
+          className="mt-4 flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy && code.replace(/\D/g, '').length >= 8) void look(code);
+          }}
+        >
+          <div className="flex-1">
+            <Field label="Or type the number under the bars">
+              <Input inputMode="numeric" name="barcode" autoComplete="off" enterKeyHint="search" value={code} placeholder="9556001234567" onChange={(e) => setCode(e.target.value)} />
+            </Field>
+          </div>
+          <Button type="submit" variant="primary" className="mb-3 h-11" disabled={busy || code.replace(/\D/g, '').length < 8}>
+            Look up
+          </Button>
+        </form>
       )}
     </Sheet>
   );
@@ -254,7 +316,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
         doneLabel: (r) => (r.kind === 'receipt' ? 'Receipt ready' : r.kind === 'meal' ? `Meal ready: ${r.review.drafts[0]?.item ?? 'meal'}` : 'No food found. Tap Review to fill it in'),
         // Only used if this sheet was closed while the AI was reading.
         review: (r) => {
-          if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed });
+          if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed, file: r.file });
           else openOnFood(r.kind === 'meal' ? r.review : manualReview(file));
         },
         // The AI failed: "Review" opens the meal form to fill in by hand, with the photo kept.
@@ -296,7 +358,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
       if (r.kind === 'meal') onReview(r.review);
       else if (r.kind === 'receipt') {
         onClose();
-        sheetsRef.current?.openReceipt({ parsed: r.parsed });
+        sheetsRef.current?.openReceipt({ parsed: r.parsed, file: r.file });
       } else setErr("I couldn't see any food or receipt in that photo. Try a closer shot, or type it instead.");
     } else if (job.status === 'error') {
       setErr(friendlyAiError(job.error, 'Photo scan failed. Try again.'));
@@ -331,9 +393,9 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
         <p className="mt-3 rounded-xl bg-muted p-3 text-center text-[13px] text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
       ) : null}
       {busy && (
-        <div className="mx-auto mt-3 max-w-[300px] overflow-hidden rounded-3xl bg-muted text-center text-[15px] text-ink-2">
-          <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="aspect-[3/4] w-full" />
-          <div className="p-2">
+        <div className="mx-auto mt-1 max-w-[320px] text-center">
+          <PhotoScanStage photoUrl={previewUrl} alt="Your photo in dots" label="Reading your photo" maxHeight={400} />
+          <div className="p-1">
             <Button size="sm" variant="ghost" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
               Keep using Rumah
             </Button>
@@ -366,7 +428,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
 
 type ScanResult =
   | { kind: 'meal'; review: ReviewState }
-  | { kind: 'receipt'; parsed: ParsedReceipt }
+  | { kind: 'receipt'; parsed: ParsedReceipt; file: File }
   | { kind: 'none' };
 
 /** An empty meal to fill in by hand, keeping the photo that was taken (for when the AI can't read it). */
@@ -381,13 +443,16 @@ function openOnFood(r: ReviewState) {
 }
 
 /** One AI call decides meal vs receipt; a receipt then gets the full receipt reader. */
-async function scanPhoto(cfg: RemoteConfig, data: string, mime: string, file: Blob, myFoods: FoodRef[]): Promise<ScanResult> {
-  const scan = await scanFoodPhoto(cfg, data, mime);
+async function scanPhoto(cfg: RemoteConfig, data: string, mime: string, file: File, myFoods: FoodRef[]): Promise<ScanResult> {
+  const { meals, items } = appStore.getState().tables;
+  const me = currentMemberId() ?? '';
+  const scan = await scanFoodPhoto(cfg, data, mime, scanHints(meals, me, Date.now()));
   if (scan.kind === 'receipt') {
-    const { receipt } = await api.parseReceipt(cfg, data, mime);
-    return { kind: 'receipt', parsed: receipt };
+    // Small print needs a sharper copy than a plate does.
+    const parsed = await readReceipt(cfg, await prepareImage(file, 1400, 0.75), items);
+    return { kind: 'receipt', parsed, file };
   }
   if (scan.kind === 'none') return { kind: 'none' };
-  const draft = { ...scanToDraft(scan, myFoods, Date.now(), TZ), photo: file };
+  const draft = { ...scanToDraft(scan, myFoods, Date.now(), TZ, scanFixes(meals, me)), photo: file };
   return { kind: 'meal', review: { drafts: [draft], source: 'image', transcript: 'Photo: ' + draft.item } };
 }

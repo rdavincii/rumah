@@ -1,11 +1,12 @@
 // Review what the quick log / search / scan found before saving: a spend and/or a meal per entry.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Figure } from '@/components/Dots';
+import { DotPhoto } from '@/components/DotPhoto';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
-import { useAnimeCountUp, useStaggerScanItems } from '@/components/scanMotion';
+import { useCountUp, useStaggerScanItems } from '@/components/scanMotion';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, SwitchTrack } from '@/components/ui';
+import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, SwitchTrack, cx } from '@/components/ui';
 import { StoreInput } from '@/components/BuySheet';
 import { PaidWithPicker } from './PaidWithField';
 import { PhotoButton } from './PhotoSourceSheet';
@@ -23,6 +24,8 @@ import type { FoodRow, InputSource, SpendScope } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
 import { attachPhotoTo } from '@/lib/photos';
 import { withComponents } from '@/lib/food/combined';
+import { seenKey } from '@/lib/food/scanMemory';
+import { play } from '@/lib/sfx';
 import { draftsStockOps } from '@/lib/food/inventoryParts';
 import { blankItem, mealAsItem } from '@/lib/food/items';
 import { ComponentsEditor } from './ComponentsEditor';
@@ -66,6 +69,20 @@ export function ReviewSheet({
   const anyPhoto = drafts.some((d) => d.photo && d.meal?.eaten);
   const listRef = useRef<HTMLDivElement>(null);
   useStaggerScanItems(listRef, state);
+  const en = useEnergy();
+  /** The draft a photo belongs to: the first meal, else the first entry. */
+  const photoAt = Math.max(0, drafts.findIndex((d) => d.meal?.eaten));
+  const shot = drafts[photoAt];
+  /** Fresh from a photo scan: the photo in dots and the foods come first, the rest of the form after them. */
+  const scanned = !!shot?.scan && !!shot.photo && !!shot.meal?.eaten && !!shot.meal.components;
+  const [openFood, setOpenFood] = useState<number | null>(null);
+  // The total waits until every food is lit, then counts up.
+  const [lit, setLit] = useState(!scanned);
+  useEffect(() => {
+    if (lit) return;
+    const id = window.setTimeout(() => setLit(true), 3500);
+    return () => window.clearTimeout(id);
+  }, [lit]);
 
   const macroTotals = useMemo(() => {
     let kcal = 0;
@@ -84,14 +101,13 @@ export function ReviewSheet({
     }
     return has ? { kcal: Math.round(kcal), p: Math.round(p * 10) / 10, c: Math.round(c * 10) / 10, f: Math.round(f * 10) / 10 } : null;
   }, [drafts]);
-  const animKcal = useAnimeCountUp(macroTotals?.kcal ?? 0, !!macroTotals);
-  const animP = useAnimeCountUp(macroTotals?.p ?? 0, !!macroTotals);
-  const animC = useAnimeCountUp(macroTotals?.c ?? 0, !!macroTotals);
-  const animF = useAnimeCountUp(macroTotals?.f ?? 0, !!macroTotals);
+  const count = !!macroTotals && lit;
+  const animKcal = useCountUp(macroTotals?.kcal ?? 0, count);
+  const animP = useCountUp(macroTotals?.p ?? 0, count);
+  const animC = useCountUp(macroTotals?.c ?? 0, count);
+  const animF = useCountUp(macroTotals?.f ?? 0, count);
 
   const set = (i: number, d: Draft) => setDrafts((all) => all.map((x, j) => (j === i ? d : x)));
-  /** The draft a photo belongs to: the first meal, else the first entry. */
-  const photoAt = Math.max(0, drafts.findIndex((d) => d.meal?.eaten));
 
   function save() {
     const useful = drafts
@@ -119,6 +135,39 @@ export function ReviewSheet({
     onClose();
   }
 
+  const grams = (v: number, whole: number) => `${(Math.round(v * 10) / 10).toFixed(whole % 1 ? 1 : 0)} g`;
+  const totals = macroTotals && (
+    <div className={cx('mb-3 flex items-end justify-between gap-2', scanned ? 'px-1 pt-1' : 'rounded-2xl bg-muted px-4 py-3.5')}>
+      <Figure>{`${Math.round(en.n(animKcal))} ${en.unit}`}</Figure>
+      <dl className="flex items-baseline gap-3 text-[13px] text-ink-2">
+        {(
+          [
+            ['P', animP, macroTotals.p],
+            ['C', animC, macroTotals.c],
+            ['F', animF, macroTotals.f],
+          ] as const
+        ).map(([k, v, whole]) => (
+          <div key={k} className="flex gap-1">
+            <dt className="font-semibold text-ink">{k}</dt>
+            <dd>{grams(v, whole)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+  const spendRow = anySpend && (
+    // Payment method and who the spends belong to share one line, like the Money sheet.
+    <div className="mb-3 flex min-h-11 min-w-0 items-center gap-2">
+      <div className="min-w-0 max-w-[46%] shrink-0">
+        <PaidWithPicker value={paidWith} onChange={setPaidWith} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <Segmented aria-label="Spends go to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
+      </div>
+    </div>
+  );
+  const photoRow = anyPhoto && <Toggle label="Save the photo with the meal" on={keepPhoto} onToggle={setKeepPhoto} />;
+
   return (
     <Sheet
       open
@@ -130,48 +179,50 @@ export function ReviewSheet({
         </Button>
       }
     >
-      <TitleLine
-        text={state.transcript || drafts[0]?.item || ''}
-        photo={drafts[photoAt]?.photo}
-        onPhoto={(file) => {
-          const d = drafts[photoAt];
-          if (!d) return;
-          set(photoAt, { ...d, photo: file ?? undefined, meal: d.meal && file ? { ...d.meal, eaten: true } : d.meal });
-          if (file) setKeepPhoto(true);
-        }}
-      />
+      {scanned && (
+        <FoundPhoto
+          d={shot}
+          open={openFood}
+          onOpen={(i) => {
+            setOpenFood(i);
+            if (i != null) window.setTimeout(() => document.getElementById(`food-row-${i}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+          }}
+          onLit={() => {
+            setLit(true);
+            play('done');
+          }}
+        />
+      )}
+      {!scanned && (
+        <TitleLine
+          text={state.transcript || drafts[0]?.item || ''}
+          photo={shot?.photo}
+          onPhoto={(file) => {
+            if (!shot) return;
+            // A new photo is not the scanned one, so what the scan said about places no longer fits.
+            set(photoAt, { ...shot, scan: undefined, photo: file ?? undefined, meal: shot.meal && file ? { ...shot.meal, eaten: true } : shot.meal });
+            if (file) setKeepPhoto(true);
+          }}
+        />
+      )}
       {empty && state.transcript && <p className="mb-3 text-[15px] text-warn">I couldn’t find a price or a food in that. Add the details below.</p>}
-      {anySpend && (
-        // Payment method and who the spends belong to share one line, like the Money sheet.
-        <div className="mb-3 flex min-h-11 min-w-0 items-center gap-2">
-          <div className="min-w-0 max-w-[46%] shrink-0">
-            <PaidWithPicker value={paidWith} onChange={setPaidWith} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <Segmented aria-label="Spends go to" value={scope} onChange={setScope} options={[{ value: 'personal', label: 'My spend' }, { value: 'household', label: 'Home spend' }]} />
-          </div>
-        </div>
-      )}
-      {anyPhoto && (
-        <Toggle label="Save the photo with the meal" on={keepPhoto} onToggle={setKeepPhoto} />
-      )}
-      {macroTotals && (
-        <div className="mb-3 flex items-end justify-between gap-2 rounded-2xl bg-muted px-4 py-3.5">
-          <Figure>{`${Math.round(animKcal)} kcal`}</Figure>
-          <div className="flex items-center gap-3 text-xs text-ink-2">
-            <span><strong className="font-semibold text-ink">P</strong> {(Math.round(animP * 10) / 10).toFixed(macroTotals.p % 1 ? 1 : 0)}g</span>
-            <span><strong className="font-semibold text-ink">C</strong> {(Math.round(animC * 10) / 10).toFixed(macroTotals.c % 1 ? 1 : 0)}g</span>
-            <span><strong className="font-semibold text-ink">F</strong> {(Math.round(animF * 10) / 10).toFixed(macroTotals.f % 1 ? 1 : 0)}g</span>
-          </div>
-        </div>
-      )}
+      {scanned && totals}
+      {!scanned && spendRow}
+      {!scanned && photoRow}
+      {!scanned && totals}
       <div ref={listRef} className="space-y-3">
         {drafts.map((d, i) => (
-          <div key={d.draftId} data-scan-item>
-            <DraftEditor d={d} myFoods={myFoods} onChange={(x) => set(i, x)} onRemove={drafts.length > 1 ? () => setDrafts((all) => all.filter((_, j) => j !== i)) : undefined} />
+          <div key={d.draftId} data-scan-item={scanned && i === photoAt ? undefined : ''}>
+            <DraftEditor d={d} myFoods={myFoods} {...(scanned && i === photoAt ? { open: openFood, onOpen: setOpenFood } : {})} onChange={(x) => set(i, x)} onRemove={drafts.length > 1 ? () => setDrafts((all) => all.filter((_, j) => j !== i)) : undefined} />
           </div>
         ))}
       </div>
+      {scanned && (
+        <div className="mt-3">
+          {photoRow}
+          {spendRow}
+        </div>
+      )}
       <Button variant="ghost" className="mt-2 w-full" onClick={() => setDrafts((all) => [...all, blankDraft(all[all.length - 1]?.ts ?? Date.now())])}>
         <Plus size={16} /> Add another entry
       </Button>
@@ -187,7 +238,17 @@ const num = (v: string): number | null => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null;
 };
 
-function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: FoodRef[]; onChange: (d: Draft) => void; onRemove?: () => void }) {
+function DraftEditor({
+  d, myFoods, onChange, onRemove, open, onOpen,
+}: {
+  d: Draft;
+  myFoods: FoodRef[];
+  onChange: (d: Draft) => void;
+  onRemove?: () => void;
+  /** Which food is open: only for the draft the photo on top belongs to. */
+  open?: number | null;
+  onOpen?: (i: number | null) => void;
+}) {
   const [amountText, setAmountText] = useState(d.expense && d.expense.amountSen > 0 ? senToInput(d.expense.amountSen) : '');
   const [qtyText, setQtyText] = useState(String(d.meal?.quantity ?? 1));
   const [picking, setPicking] = useState(false);
@@ -248,8 +309,20 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
     });
   }
 
+  const foods = meal?.eaten && meal.components && (
+    <ComponentsEditor
+      card
+      parts={meal.components}
+      myFoods={myFoods}
+      startOpen={addedAt ?? undefined}
+      onChange={(parts) => onChange(withComponents(d, parts))}
+      {...(onOpen ? { notes: d.scan ?? {}, open, onOpen } : {})}
+    />
+  );
+
   return (
     <div className="rounded-2xl bg-muted p-3">
+      {onOpen && foods}
       {/* Meal name takes three of four columns and price the fourth: the same width as the macro
           boxes below, so their edges line up. A price makes it a spend, empty means none. */}
       <div className="grid min-w-0 grid-cols-4 gap-2">
@@ -310,13 +383,13 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
       <Toggle label="I ate this" on={!!meal?.eaten} onToggle={(on) => onChange({ ...d, meal: on ? { ...(meal ?? blankMeal(d.item, d.ts)), eaten: true } : meal ? { ...meal, eaten: false } : null })} />
       {meal?.eaten && meal.components && (
         <div className="mt-2">
-          {photoSrc && (
+          {photoSrc && !onOpen && (
             <img src={photoSrc} alt="" width={96} height={96} className="mb-3 aspect-square w-24 rounded-xl object-cover" />
           )}
           <Group label="Meal">
             <Segmented aria-label="Meal" value={meal.mealType} onChange={(v) => onChange({ ...d, meal: { ...meal, mealType: v } })} options={MEAL_TYPES.map((m) => ({ value: m, label: m }))} />
           </Group>
-          <ComponentsEditor parts={meal.components} myFoods={myFoods} startOpen={addedAt ?? undefined} onChange={(parts) => onChange(withComponents(d, parts))} />
+          {!onOpen && foods}
           {meal.note && <p className="text-[13px] text-ink-3">{meal.note}</p>}
         </div>
       )}
@@ -491,6 +564,26 @@ export function Toggle({ label, on, onToggle }: { label: string; on: boolean; on
       {label}
       <SwitchTrack on={on} />
     </button>
+  );
+}
+
+/** The scanned photo in dots with each food lit up. Tapping a food opens its row. */
+function FoundPhoto({ d, open, onOpen, onLit }: { d: Draft; open: number | null; onOpen: (i: number | null) => void; onLit: () => void }) {
+  const parts = d.meal?.components ?? [];
+  const spots = parts.map((p) => (p.seen ? (d.scan?.[seenKey(p.seen)]?.spot ?? null) : null));
+  return (
+    <DotPhoto
+      src={d.photo}
+      alt={`Your photo in dots. Found: ${parts.map((p) => p.name).filter(Boolean).join(', ')}`}
+      mode="found"
+      round
+      spots={spots}
+      active={open != null && spots[open] ? open : null}
+      onSpot={(i) => onOpen(open === i ? null : i)}
+      onLit={onLit}
+      maxHeight={280}
+      className="mb-2"
+    />
   );
 }
 

@@ -6,6 +6,7 @@ import { Check, Minus, Plus, X } from 'lucide-react';
 import { GaugeRow, useColumns } from '@/components/Shelf';
 import { Button, IconButton, NumberInput, cx } from '@/components/ui';
 import { toast } from '@/lib/me/toast';
+import { play } from '@/lib/sfx';
 import { clearCompletion, completionId, logHabitValue, setCompletion, skipHabit, toggleHabit } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import type { Habit } from '@/lib/me/db';
@@ -82,6 +83,7 @@ function Pot({ habit, data, open, onOpen }: { habit: Habit; data: HabitData; ope
         // An amount opens first, so you can say how much. A yes-or-no habit is ticked by the tap itself.
         if (numeric && !done) return onOpen(open ? null : habit.id);
         navigator.vibrate?.(done ? 6 : 12);
+        play(done ? 'untick' : 'habit');
         toggleHabit(ctx, habit, today);
         onOpen(habit.id);
       }}
@@ -117,7 +119,10 @@ function PotDrawer({ habit, data, onClose }: { habit: Habit; data: HabitData; on
   const unit = habit.target_unit ?? '';
   const step = target ? habitStep(target) : 1;
   const value = t.value ?? 0;
-  const set = (v: number) => logHabitValue(ctx, habit, today, Math.max(0, Math.round(v * 100) / 100));
+  const set = (v: number) => {
+    play(target && v >= target && value < target ? 'habit' : 'step');
+    logHabitValue(ctx, habit, today, Math.max(0, Math.round(v * 100) / 100));
+  };
   const clear = () => {
     const prev = ctx.engine.get('habit_completions', completionId(ctx, habit.id, today));
     clearCompletion(ctx, habit.id, today);

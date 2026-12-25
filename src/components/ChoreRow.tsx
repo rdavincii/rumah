@@ -32,6 +32,7 @@ export function ChoreRow({ chore, onOpen }: { chore: Chore; onOpen?: () => void 
     <div className="flex min-h-14 items-center gap-1 pr-4">
       <button
         type="button"
+        data-sfx="tick"
         onClick={done}
         aria-label={`Mark ${chore.name} done`}
         className="grid size-12 shrink-0 place-items-center rounded-full"

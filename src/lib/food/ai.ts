@@ -2,7 +2,9 @@
 // through the household Sheet's Apps Script proxy, so no API key ever reaches the
 // browser. The parse functions are pure so they can be tested offline.
 import { api, type RemoteConfig } from '@/lib/api';
-import type { FoodRef } from './model';
+import type { Spot } from '@/lib/dotPhoto';
+import type { FoodRef, MealComponent } from './model';
+import type { ScanHints } from './scanMemory';
 
 export interface DetectedFood {
   name: string;
@@ -91,39 +93,86 @@ export async function detectFoods(cfg: RemoteConfig, base64: string, mimeType = 
   return parseDetected(res);
 }
 
+export interface ScannedFood {
+  name: string;
+  servings: number;
+  kcal: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  /** What `servings` counts: "piece", "glass" (unset = servings). */
+  unit?: string;
+  /** Weight of all of it, in grams or ml. */
+  grams?: number;
+  /** Where it is in the photo. */
+  spot?: Spot;
+  unsure?: boolean;
+  /** Other foods it could be, each with its own numbers for the same amount. */
+  alts?: MealComponent[];
+}
+
 /** One AI look at a photo: a meal (with what's in it), a receipt, or neither. */
 export interface PhotoScan {
   kind: 'meal' | 'receipt' | 'none';
   mealName: string;
-  items: { name: string; servings: number; kcal: number | null; proteinG: number | null; carbsG: number | null; fatG: number | null }[];
+  items: ScannedFood[];
   /** Price in sen if one is visible (menu board, price tag, bill), else null. */
   priceSen: number | null;
   merchant?: string;
 }
+
+/** [top, left, bottom, right] in thousandths of the photo -> a spot. Null for anything that cannot be a real place. */
+export function parseSpot(v: unknown): Spot | null {
+  if (!Array.isArray(v) || v.length !== 4) return null;
+  const n = v.map(Number);
+  if (n.some((x) => !Number.isFinite(x) || x < 0 || x > 1000)) return null;
+  const [top, left, bottom, right] = n as [number, number, number, number];
+  const w = (right - left) / 1000;
+  const h = (bottom - top) / 1000;
+  return w < 0.015 || h < 0.015 ? null : { x: left / 1000, y: top / 1000, w, h };
+}
+
+const UNITS = ['piece', 'plate', 'bowl', 'glass', 'cup', 'slice', 'stick'];
 
 /** Model reply -> PhotoScan. Tolerates junk; never throws. */
 export function parsePhotoScan(input: unknown): PhotoScan {
   const o = (toData(input) ?? {}) as Record<string, unknown>;
   const kind = o.kind === 'receipt' ? 'receipt' : o.kind === 'meal' ? 'meal' : 'none';
   const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
-  const items: PhotoScan['items'] = [];
+  const macros = (x: Record<string, unknown>) => {
+    const kcal = num(x.kcal, 3000);
+    return { kcal: kcal == null ? null : Math.round(kcal), proteinG: r1(num(x.proteinG, 300)), carbsG: r1(num(x.carbsG, 500)), fatG: r1(num(x.fatG, 300)) };
+  };
+  const items: ScannedFood[] = [];
   if (Array.isArray(o.items)) {
     for (const x of o.items as Record<string, unknown>[]) {
       const name = typeof x?.name === 'string' ? x.name.trim().slice(0, 80) : '';
       if (!name || items.some((i) => i.name.toLowerCase() === name.toLowerCase())) continue;
       const s = Number(x.servings);
-      const kcal = num(x.kcal, 3000);
+      const unit = typeof x.unit === 'string' ? x.unit.trim().toLowerCase().replace(/(?<=[a-z]{3})s$/, '') : '';
+      const count = UNITS.includes(unit);
+      const grams = num(x.grams, 3000);
+      const spot = parseSpot(x.box);
+      const alts = (Array.isArray(x.alts) ? (x.alts as Record<string, unknown>[]) : [])
+        .map((a) => ({ name: typeof a?.name === 'string' ? a.name.trim().slice(0, 80) : '', ...macros(a ?? {}) }))
+        .filter((a, i, all) => a.name && a.kcal != null && a.name.toLowerCase() !== name.toLowerCase() && all.findIndex((b) => b.name.toLowerCase() === a.name.toLowerCase()) === i)
+        .slice(0, 2);
       items.push({
         name,
-        servings: Number.isFinite(s) && s > 0 ? Math.min(10, Math.max(0.25, s)) : 1,
-        kcal: kcal == null ? null : Math.round(kcal),
-        proteinG: r1(num(x.proteinG, 300)),
-        carbsG: r1(num(x.carbsG, 500)),
-        fatG: r1(num(x.fatG, 300)),
+        servings: Number.isFinite(s) && s > 0 ? Math.min(count ? 40 : 10, Math.max(0.25, s)) : 1,
+        ...macros(x),
+        ...(count ? { unit } : {}),
+        ...(grams ? { grams: Math.round(grams) } : {}),
+        ...(spot ? { spot } : {}),
+        ...(x.unsure === true || alts.length ? { unsure: true } : {}),
+        ...(alts.length ? { alts } : {}),
       });
       if (items.length === 10) break;
     }
   }
+  // The same box for every food: the reader did not really know where they are.
+  const boxes = items.map((i) => JSON.stringify(i.spot)).filter(Boolean);
+  if (boxes.length > 1 && new Set(boxes).size === 1) for (const i of items) delete i.spot;
   const price = num(o.priceRM, 100000);
   const mealName = typeof o.mealName === 'string' && o.mealName.trim() ? o.mealName.trim().slice(0, 80) : '';
   const merchant = typeof o.merchant === 'string' && o.merchant.trim() ? o.merchant.trim().slice(0, 60) : undefined;
@@ -138,6 +187,8 @@ export function parsePhotoScan(input: unknown): PhotoScan {
 
 const r1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
 
+const NUMBERS = { kcal: { type: 'NUMBER' }, proteinG: { type: 'NUMBER' }, carbsG: { type: 'NUMBER' }, fatG: { type: 'NUMBER' } };
+
 const SCAN_SCHEMA = {
   type: 'OBJECT',
   properties: {
@@ -149,11 +200,13 @@ const SCAN_SCHEMA = {
         type: 'OBJECT',
         properties: {
           name: { type: 'STRING' },
+          box: { type: 'ARRAY', items: { type: 'INTEGER' } },
           servings: { type: 'NUMBER' },
-          kcal: { type: 'NUMBER' },
-          proteinG: { type: 'NUMBER' },
-          carbsG: { type: 'NUMBER' },
-          fatG: { type: 'NUMBER' },
+          unit: { type: 'STRING' },
+          grams: { type: 'NUMBER' },
+          ...NUMBERS,
+          unsure: { type: 'BOOLEAN' },
+          alts: { type: 'ARRAY', items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, ...NUMBERS }, required: ['name', 'kcal'] } },
         },
         required: ['name', 'kcal'],
       },
@@ -164,24 +217,36 @@ const SCAN_SCHEMA = {
   required: ['kind'],
 };
 
-/** Reads a photo in one call: is it a meal or a receipt, and for a meal, what's in it with nutrition. */
-export async function scanFoodPhoto(cfg: RemoteConfig, base64: string, mimeType = 'image/jpeg'): Promise<PhotoScan> {
+/** What the person eats and corrected before, as a few extra lines for the reader. */
+export function hintText(h: ScanHints | undefined): string {
+  if (!h) return '';
+  const usual = h.usual.length ? ` This person often eats: ${h.usual.join('; ')}. When one of these is what you see, use exactly that name; never list one that is not in the photo.` : '';
+  const wrong = h.wrong.length ? ` Earlier mistakes on their photos: ${h.wrong.map((w) => `"${w.seen}" was really "${w.name}"`).join('; ')}.` : '';
+  return usual + wrong;
+}
+
+/** Reads a photo in one call: is it a meal or a receipt, and for a meal, what's in it, where, and its nutrition. */
+export async function scanFoodPhoto(cfg: RemoteConfig, base64: string, mimeType = 'image/jpeg', hints?: ScanHints): Promise<PhotoScan> {
   const res = await api.ai<unknown>(cfg, {
     prompt:
       'Look at this photo. kind = "receipt" if it is a printed shop receipt or bill listing several items, "meal" if it shows food or drink to be eaten, otherwise "none". ' +
       'For a meal, treat everything in the photo as ONE meal. mealName = one short name for the whole meal as a Malaysian would say it (e.g. "Nasi lemak ayam goreng with teh tarik", "Roti canai x2 with dhal"). ' +
-      'items = each distinct food or drink as its own line (e.g. "Nasi lemak rice with sambal", "Fried chicken drumstick", "Hard-boiled egg", "Teh tarik"); servings = how many of that item (pieces, plates, glasses; fractions are fine); ' +
+      'items = each distinct food or drink as its own line (e.g. "Nasi lemak rice with sambal", "Fried chicken drumstick", "Hard-boiled egg", "Teh tarik"); box = where it is in the photo as [ymin, xmin, ymax, xmax], each from 0 to 1000, tight around that food; ' +
+      'servings = how many of that item (fractions are fine) and unit = what you counted: piece, stick, slice, plate, bowl, glass or cup; grams = the weight of all of it as served (ml for drinks); ' +
       'kcal, proteinG, carbsG and fatG = totals for the WHOLE amount shown, not per 100 g. ' +
       'Know Malaysian, mamak and hawker food: nasi lemak, nasi kandar, nasi campur / economy rice (estimate each dish on the plate), nasi goreng, roti canai, roti telur, thosai, murtabak, mee goreng mamak, maggi goreng, char kuey teow, laksa, mee rebus, satay, ' +
       'kuih (karipap, kuih lapis, onde-onde, seri muka, pisang goreng), teh tarik, kopi O, Milo ais, sirap bandung. ' +
       'Judge portions from the plate (a standard plate is about 25 cm), bowl, cutlery and hands; a plate of rice is usually 200 to 300 g cooked. Count frying oil, santan (coconut milk), sambal and gravy; ' +
       'assume teh tarik, kopi and Milo are sweetened with condensed milk or sugar unless they look plain. Keep kcal consistent with the macros (4 kcal per g of protein and carbs, 9 per g of fat). ' +
       'If unsure about an item, give your best realistic estimate rather than leaving it out. ' +
-      'priceRM only if a price is clearly visible in the photo (menu, tag, bill), else omit; merchant only if a shop name is visible. For a receipt or none, items can be empty.',
+      'Only when you cannot tell which food an item is: unsure = true and alts = one or two other foods it could be, each with its own kcal, proteinG, carbsG and fatG for the same amount. Otherwise leave unsure and alts out. ' +
+      'priceRM only if a price is clearly visible in the photo (menu, tag, bill), else omit; merchant only if a shop name is visible. For a receipt or none, items can be empty.' +
+      hintText(hints),
     schema: SCAN_SCHEMA,
     image: base64,
     mimeType,
-    level: 'low',
+    // Finding things in a photo works best, and fastest, without long thinking.
+    level: 'minimal',
   });
   return parsePhotoScan(res);
 }

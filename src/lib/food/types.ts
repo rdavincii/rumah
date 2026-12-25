@@ -70,6 +70,8 @@ export interface ExpenseLine {
   itemId?: string;
   /** Meal logged from this line. */
   mealId?: string;
+  /** The line as printed, when it differs from `name`: what was done with it is remembered for the next receipt. */
+  raw?: string;
 }
 
 export interface Meal {
@@ -123,6 +125,12 @@ export interface MealComponent {
   itemId?: string;
   /** The "used" event that took it from stock; '' = nothing was left. Unset = not taken yet. */
   eventId?: string;
+  /** A small or large helping (unset = a normal one). The numbers above already include it. */
+  size?: Exclude<Portion, 'regular'>;
+  /** What the photo scan called this food, so a fix made here is right the next time. */
+  seen?: string;
+  /** The calories were typed by the person. */
+  typed?: boolean;
 }
 
 export interface WeightRow {

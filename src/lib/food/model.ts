@@ -9,6 +9,7 @@ import type {
   MealType,
   Portion,
 } from './types';
+import type { Spot } from '@/lib/dotPhoto';
 
 export type {
   Confidence,
@@ -27,6 +28,19 @@ export type Category = ExpenseCategory;
 
 /** A food from the built-in table, My foods, a recipe or the web. */
 export type FoodRef = Omit<FoodRow, 'id' | 'memberId' | 'barcode'>;
+
+/** What a photo scan knows about one food besides its numbers. */
+export interface ScanNote {
+  /** Where it is in the photo, when the reader said so. */
+  spot?: Spot;
+  /** Weight as shown in the photo, for a normal helping. */
+  grams?: number;
+  /** Other foods it could be, for the same amount. */
+  alts?: MealComponent[];
+  unsure?: boolean;
+  /** Changed because the person changed it last time. */
+  learned?: boolean;
+}
 
 /** A parsed, not-yet-saved entry shown on the review screen. */
 export interface Draft {
@@ -58,6 +72,8 @@ export interface Draft {
   warnings: string[];
   /** The meal photo (kept in memory until saved). */
   photo?: Blob;
+  /** Set on a photo scan: what it said about each food, by the name it gave (seenKey). Only for the review screen, never saved. */
+  scan?: Record<string, ScanNote>;
   /** Pre-set meal id (so a photo upload can find the row). */
   mealId?: string;
 }

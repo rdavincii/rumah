@@ -20,6 +20,7 @@ export function PlanRow({ plan, showDate = false, compact = false, flat = false 
   return (
     <li className={cn('flex items-center gap-1', flat ? 'min-h-14 pr-4' : 'panel pl-1 pr-3', flat ? '' : compact ? 'py-0.5' : 'py-1')}>
       <button type="button" role="checkbox" aria-checked={done} aria-label={`${plan.title}: ${done ? 'completed, tap to reopen' : 'tap to complete'}`}
+        data-sfx="tick"
         onClick={() => setPlanDone(ctx, plan, !done)}
         className="grid size-12 shrink-0 place-items-center rounded-full">
         <Tick on={done} tone={overdue ? 'danger' : 'line'} />

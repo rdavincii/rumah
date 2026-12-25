@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { invertOps } from '@/lib/ops';
+import { play } from '@/lib/sfx';
 import type { Op } from '@/lib/types';
 import { appStore } from '@/app/state';
 
@@ -29,6 +30,7 @@ export function commitWithUndo(ops: Op[], message: string) {
   if (ops.length === 0) return;
   const inverse = invertOps(appStore.getState().tables, ops);
   appStore.commit(ops);
+  play('save');
   toast(message, () => appStore.commit(inverse));
 }
 
@@ -69,6 +71,7 @@ export function Toaster() {
             type="button"
             className="-my-2 -mr-2 min-h-11 px-2 font-semibold text-accent-soft"
             onClick={() => {
+              play('undo');
               view.undo?.();
               current = null;
               emit();

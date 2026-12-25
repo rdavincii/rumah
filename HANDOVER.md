@@ -4,7 +4,7 @@
 - **Local Repo Path:** `C:\dev\rumah`
 - **GitHub Repository:** `https://github.com/rdavincii/rumah.git` (branch: `main`)
 - **Live Production URL:** `https://rdavincii.github.io/rumah/` (deployed automatically via GitHub Actions on push to `main`)
-- **Current Version:** **v1.52** (section 7; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
+- **Current Version:** **v1.54** (section 9; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
 - **Knowledge Graph:** `C:\dev\rumah\graphify-out\graph.json` & `GRAPH_REPORT.md` (run `graphify update .` after modifying code files)
 - **Important Constraint:** Do **not** touch `d:\Google Drive\...\Daywell` or `Daymark` repos; all active work is in `C:\dev\rumah`.
 
@@ -12,7 +12,8 @@
 
 ## 2. Tech Stack & Commands
 - **Frontend:** React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + `vite-plugin-pwa`
-- **Animations:** `animejs` v4 (`src/components/ScanAnimation.tsx`, `src/components/LiveCamera.tsx`, `src/components/BarcodeScanner.tsx`) + Apple HIG spring/ease-out CSS transitions (`src/index.css`)
+- **Animations:** CSS (`src/index.css`) and one canvas for scans (`src/components/DotPhoto.tsx`). No animation library since v1.54.
+- **Barcodes:** `zxing-wasm` (MIT), loaded only when a camera opens and kept offline by the service worker (`src/lib/readBarcode.ts`)
 - **Charts & Icons:** our own dot charts (`src/components/Chart.tsx`, `src/components/Dots.tsx`), `lucide-react`. `recharts` is only imported by `BreakdownDonut.tsx`, which no page uses since v1.53.
 - **Storage & Sync:** Offline-first `IndexedDB` (`idb`) + optimistic operation queue (`Op`: `upsert` | `delete` | `inc`) syncing to a Google Sheet via Google Apps Script (`apps-script/Code.gs`)
 - **AI Backend (`apps-script/Code.gs`):** Proxies vision/text requests with hedged fallback across Gemini Flash → Gemma → GitHub Models (`gpt-4.1-mini` / `gpt-4o-mini`) → Groq (`llama-4-scout` + `gpt-oss-120b` / Whisper for voice)
@@ -28,7 +29,7 @@ git add -A
 git commit -m "v1.XX: <summary>"
 git push origin main
 ```
-*(All 82 test files / 975 unit tests currently pass.)*
+*(All 88 test files / 1,052 unit tests currently pass.)*
 
 ---
 
@@ -130,7 +131,7 @@ Types, tests (929) and build passed before release. `apps-script/Code.gs` change
 ### Load speed
 - `src/app/chunks.ts` lists every on-demand part (Money, Food, Me, Settings, Setup, item form, scan, receipt, statement). `App.tsx` and `src/app/sheets.tsx` load them with `lazy()`; `preloadChunks()` warms them when idle. Main bundle 1,537 kB to about 850 kB.
 - Recharts is no longer on Today (`MonthBars` in `Home.tsx` is plain CSS) and Item detail loads `src/pages/item/PriceChart.tsx` on demand.
-- `src/components/scanMotion.ts` holds the count-up and stagger hooks without Anime.js; Anime.js now loads only with the camera and scan stages.
+- `src/components/scanMotion.ts` holds the count-up and stagger hooks (Anime.js itself was removed in v1.54).
 - `src/lib/theme.ts` holds `getTheme` / `applyTheme` (moved out of Settings so the shell does not load the page).
 
 ### Store and sync (`src/lib/store.ts`, `src/lib/ops.ts`, `src/lib/db.ts`, `apps-script/Code.gs`)
@@ -189,3 +190,18 @@ All six items listed here were fixed in v1.52 (section 7).
 - **Habits (`HabitShelf.tsx`, `Flower.tsx`):** plants in dots. One tap ticks; for counted habits it adds a round step (`habitStep`).
 - **Hot reload:** after editing many files at once the dev page can go blank with "useSheets outside SheetsProvider". It is only the hot reload; reload the page.
 - **No longer used by any page, still in the repo:** `BreakdownDonut.tsx` (and with it `recharts`), `HoldMenuFab.tsx`, `FoodFab.tsx`, `MoneyFab.tsx`, `TodayMeSummary.tsx`, `ProgressRing.tsx`.
+
+## 9. v1.54 (25 Dec 2026): sounds, shapes and scanning
+No change to `Code.gs`: everything goes through its existing `ai`, `parseReceipt` and `identifyProduct` actions. New columns (`items.shape`, `receipts.storeRead`) are added to the Sheet by the script itself.
+
+- **Sounds (`src/lib/sfx.ts`):** made in the browser, no files. `startSfx` listens in one place: switches, choices, tabs and things that open click by themselves, typing ticks softly. A button with its own sound says so with `data-sfx="tick"`; code calls `play('water')`. Several sounds in one moment become the most important one (`RANK`). They follow the phone's silent switch. Setting: `rumah.sfx` on the device, screen in `pages/settings/SoundSettings.tsx`.
+- **Shapes (`src/lib/shapes.ts`):** 39 drawings on an 11 by 14 grid. `guessShape` goes by name (English and Malay), then unit, then kind. `Item.shape` is the person's own pick (`ShapeSheet.tsx`). The opened item uses its photo instead (`ItemGauge.tsx`, `dotPhoto.ts`), if the photo's pixels can be read.
+- **Scan picture (`DotPhoto.tsx`):** `read` = the gold line, `found` = the found places light up. Only places the reader really gave are lit; made-up ones are dropped (`parseSpot`, `lineSpots`).
+- **Meals:** `ai.ts` asks for a place, weight and other possible foods. `scanToDraft` turns them into rows; `portionSize.ts` does Small, Normal and Big without drift. Notes for the screen live in `Draft.scan` and are never saved.
+- **Receipts:** `receiptScan.ts` asks once with short keys, adds the lines up (`receiptGap`, `settle`) and reads again only when they do not make the total. `receiptCheck.ts` decides which lines are worth a look, `ReceiptCheck.tsx` draws them.
+- **Learning, with nothing extra stored:** `scanMemory.ts` reads corrections back from saved meals (`MealComponent.seen` is the name the scan gave), `receiptMemory.ts` from saved receipts (`ExpenseLine.raw`, `Receipt.storeRead`). Order for a receipt line: learned name, barcode, where it went last time, the reader's pick, the closest name.
+- **What is sent to the AI:** the photo, plus the names of up to 220 stock items with a receipt, and the foods this person logs often with a meal photo.
+- **Barcodes (`barcode.ts`, `off.ts`):** four free databases at the same time, answers kept on the device (90 days, one day for "not found"). Unknown codes go to a photo of the pack or of its nutrition table (`food/label.ts`).
+- **Speed:** short requests at the `minimal` level, a backup request after 9 s for photos, and `warm.ts` wakes the script when a camera opens.
+- **Testing scans without a Sheet:** a small local server that answers `ping`, `pull`, `push` and `ai` with fixed replies is enough; connect to it from a fresh `*.localhost` address so no real data is touched.
+- **Not tested here:** a real iPhone camera, a real Sheet with real AI answers, and how the sounds are on the phone's speaker.

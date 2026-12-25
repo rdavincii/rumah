@@ -1,47 +1,65 @@
-// Edit the items inside a meal. Each item is one row: name with its portion in muted text
-// underneath, calories on the right. Tap a row to edit it inline (name, amount, unit, calories);
-// swipe left for Edit, swipe right for Delete (or swipe all the way right to delete, with undo). Typing an item name
-// suggests foods live: your inventory and the local table at once, online results a moment later.
-// The globe button next to the name looks it up online and fills that same row. "From inventory"
-// adds a stock item; saving the meal takes those portions from stock. Totals follow the items.
+// The foods inside a meal. Each one is a row: its name and amount, its calories, Small / Normal / Big, and
+// a button to take it out. Tap the name to swap it for another food or type exact numbers; when a photo
+// scan was not sure, the other foods it could be sit right in the row. Swiping works too: left for Edit,
+// right for Delete (with undo). Typing a name suggests foods live: your inventory and the local table at
+// once, online results a moment later. The globe button looks the name up online and fills that same row.
+// "From inventory" adds a stock item; saving the meal takes those portions from stock. Totals follow the foods.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DotSpinner } from '@/components/Dots';
-import { Globe, Package, Plus, Trash2 } from 'lucide-react';
+import { Globe, Package, Plus, Trash2, X } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
-import { Input } from '@/components/ui';
+import { Chip, ChipRow, Input, Segmented, cx } from '@/components/ui';
 import { SwipeActions } from '@/components/SwipeActions';
 import { toast } from '@/components/toast';
 import { aiEstimator } from '@/lib/food/ai';
 import { useEnergy } from '@/lib/food/energy';
 import { sumComponents } from '@/lib/food/combined';
-import { rememberFood } from '@/lib/food/foods';
+import { PORTION_FACTOR, rememberFood } from '@/lib/food/foods';
 import { inventoryFoods, itemComponent, kcalPerPortion, portionWord } from '@/lib/food/inventoryParts';
 import { bestOnlineMatch, blankItem, foodItem, itemSuggestions, replaceItem } from '@/lib/food/items';
 import { componentToPart, partNutrition, setPartKcal, setPartQty, setPartUnit, unitChoices, type BuilderPart } from '@/lib/food/mealBuilder';
-import type { FoodRef, MealComponent } from '@/lib/food/model';
+import type { FoodRef, MealComponent, Portion, ScanNote } from '@/lib/food/model';
+import { setSize, sizeOf } from '@/lib/food/portionSize';
+import { seenKey } from '@/lib/food/scanMemory';
 import type { FoodRow } from '@/lib/food/types';
 import { searchWebFoods } from '@/lib/food/webFood';
 import type { Item } from '@/lib/types';
 import { InventoryPicker } from './InventoryPicker';
 import { PortionRow, portionText } from './PortionFields';
 
+const SIZES: { value: Portion; label: string }[] = [
+  { value: 'small', label: 'Small' },
+  { value: 'regular', label: 'Normal' },
+  { value: 'large', label: 'Big' },
+];
+
 export function ComponentsEditor({
-  parts, onChange, myFoods, startOpen,
+  parts, onChange, myFoods, startOpen, card, notes, open: openProp, onOpen,
 }: {
   parts: MealComponent[];
   onChange: (parts: MealComponent[]) => void;
   myFoods: FoodRef[];
   /** Open this item for editing straight away (a just-added item). */
   startOpen?: number;
+  /** It sits in a grey card, so what is grey on a sheet turns dark here. */
+  card?: boolean;
+  /** What the photo scan said about each food, by seenKey. */
+  notes?: Record<string, ScanNote>;
+  /** Which row is open, when something outside (the photo) can open one too. */
+  open?: number | null;
+  onOpen?: (i: number | null) => void;
 }) {
   const { tables } = useApp();
   const en = useEnergy();
-  const [open, setOpen] = useState<number | null>(startOpen ?? null);
+  const [openHere, setOpenHere] = useState<number | null>(startOpen ?? null);
+  const open = onOpen ? (openProp ?? null) : openHere;
+  const setOpen = onOpen ?? setOpenHere;
   /** The open item was just added: suggest foods as soon as its name is typed. */
   const [fresh, setFresh] = useState(startOpen != null);
   const [stockOpen, setStockOpen] = useState(false);
   const t = sumComponents(parts);
-  const set = (i: number, c: MealComponent) => onChange(replaceItem(parts, i, c));
+  /** A swapped food keeps the name the scan gave it, so the swap is remembered. */
+  const set = (i: number, c: MealComponent) => onChange(replaceItem(parts, i, parts[i]?.seen ? { ...c, seen: parts[i].seen } : c));
   const close = () => {
     setOpen(null);
     setFresh(false);
@@ -63,54 +81,83 @@ export function ComponentsEditor({
     setStockOpen(false);
     close();
   };
+  const noteOf = (p: MealComponent) => (notes && p.seen ? notes[seenKey(p.seen)] : undefined);
+  /** The other foods it could be, without the one it is now. */
+  const swaps = (p: MealComponent) => (noteOf(p)?.alts ?? []).filter((a) => seenKey(a.name) !== seenKey(p.name));
 
   return (
     <div className="mb-4 min-w-0">
       <span className="mb-1 block text-[13px] font-medium text-ink-2">What’s in it</span>
       <ul className="divide-y divide-line border-y border-line">
-        {parts.map((p, i) => (
-          <li key={i} className="min-w-0">
-            {open === i ? (
-              <PartEditor
-                part={p}
-                index={i}
-                myFoods={myFoods}
-                items={tables.items}
-                foods={tables.foods}
-                fresh={fresh}
-                onChange={(c) => set(i, c)}
-                onPickStock={(item) => set(i, itemComponent(item, tables.foods))}
-                onRemove={() => remove(i)}
-                onDone={close}
-              />
-            ) : (
-              <SwipeActions
-                label={p.name || `item ${i + 1}`}
-                contentClassName="bg-surface"
-                onEdit={() => edit(i)}
-                onDelete={() => remove(i)}
-              >
-                <button
-                  type="button"
-                  onClick={() => edit(i)}
-                  className="flex min-h-14 w-full min-w-0 items-center gap-3 py-2 text-left active:opacity-60"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-medium">{p.name || `Item ${i + 1}`}</span>
-                    <span className="block truncate text-[13px] text-ink-3">
-                      {portionText(p.qty, p.unit) || 'Tap to set portion'}
-                      {p.itemId ? (p.eventId ? ', taken from stock' : ', from stock') : ''}
+        {parts.map((p, i) => {
+          const note = noteOf(p);
+          const grams = note?.grams && seenKey(p.name) === seenKey(p.seen) ? Math.round((note.grams * PORTION_FACTOR[sizeOf(p)]) / 10) * 10 : 0;
+          const label = p.name || `item ${i + 1}`;
+          return (
+            <li key={i} id={notes ? `food-row-${i}` : undefined} className="min-w-0" data-scan-item={notes ? '' : undefined}>
+              {open === i ? (
+                <PartEditor
+                  part={p}
+                  index={i}
+                  myFoods={myFoods}
+                  items={tables.items}
+                  foods={tables.foods}
+                  fresh={fresh}
+                  swaps={swaps(p)}
+                  onChange={(c) => set(i, c)}
+                  onPickStock={(item) => set(i, itemComponent(item, tables.foods))}
+                  onRemove={() => remove(i)}
+                  onDone={close}
+                />
+              ) : (
+                <SwipeActions label={label} contentClassName={card ? 'bg-muted-solid' : 'bg-surface'} onEdit={() => edit(i)} onDelete={() => remove(i)}>
+                  <button
+                    type="button"
+                    onClick={() => edit(i)}
+                    aria-label={`Change ${label}`}
+                    className="flex min-h-13 w-full min-w-0 items-center gap-3 pt-2 pb-1 text-left active:opacity-60"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[17px]">{p.name || `Item ${i + 1}`}</span>
+                      <span className="block truncate text-[13px] text-ink-3">
+                        {[portionText(p.qty, p.unit), grams >= 20 && p.unit !== 'g' && `about ${grams} g`].filter(Boolean).join(', ') || 'Tap to set portion'}
+                        {p.itemId ? (p.eventId ? ', taken from stock' : ', from stock') : ''}
+                        {note?.learned && ', like last time'}
+                      </span>
                     </span>
-                  </span>
-                  <span className="shrink-0 text-right whitespace-nowrap">
-                    <span className={p.kcal == null ? 'text-[15px] text-warn' : 'text-[15px]'}>{p.kcal == null ? '–' : en.s(p.kcal)}</span>
-                    <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
-                  </span>
-                </button>
-              </SwipeActions>
-            )}
-          </li>
-        ))}
+                    <span className="shrink-0 text-right whitespace-nowrap">
+                      <span className={p.kcal == null ? 'text-[17px] text-warn' : 'text-[17px] font-medium'}>{p.kcal == null ? '–' : en.s(p.kcal)}</span>
+                      <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
+                    </span>
+                  </button>
+                  {note?.unsure && swaps(p).length > 0 && (
+                    <div className="pb-2">
+                      <p className="pb-1.5 text-[13px] text-ink-2">Not sure about this one. Is it one of these?</p>
+                      <ChipRow aria-label={`Other foods ${label} could be`}>
+                        {swaps(p).map((a) => (
+                          <Chip key={a.name} className={cx('max-w-full', card && 'bg-surface!')} onClick={() => set(i, a)}>
+                            <span className="truncate">{a.name}</span>
+                          </Chip>
+                        ))}
+                      </ChipRow>
+                    </div>
+                  )}
+                  {/* A stock item counts its own portions, so it has no small or big. */}
+                  {!p.itemId && (
+                    <div className="flex items-center gap-1 pb-2">
+                      <div className={cx('min-w-0 flex-1', card && '[&>div]:bg-surface')}>
+                        <Segmented aria-label={`Portion of ${label}`} value={sizeOf(p)} options={SIZES} onChange={(v) => set(i, setSize(p, v))} />
+                      </div>
+                      <button type="button" aria-label={`Take out ${label}`} onClick={() => remove(i)} className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-3 active:opacity-60">
+                        <X size={18} strokeWidth={1.75} aria-hidden />
+                      </button>
+                    </div>
+                  )}
+                </SwipeActions>
+              )}
+            </li>
+          );
+        })}
         <li className="flex min-w-0 items-center gap-3">
           <button
             type="button"
@@ -142,13 +189,16 @@ export function ComponentsEditor({
           </li>
         )}
       </ul>
-      <p className="flex min-w-0 items-baseline gap-3 pt-2 text-[13px]">
-        <span className="shrink-0 text-ink-2">Total</span>
-        <span className="min-w-0 flex-1 truncate text-right text-ink-3">
-          P {t.proteinG ?? '–'}, C {t.carbsG ?? '–'}, F {t.fatG ?? '–'} g
-        </span>
-        <span className="shrink-0 text-[15px] font-medium text-ink">{t.kcal == null ? '– ' + en.unit : en.fmt(t.kcal)}</span>
-      </p>
+      {/* The review screen shows the total on top, next to the photo. */}
+      {!notes && (
+        <p className="flex min-w-0 items-baseline gap-3 pt-2 text-[13px]">
+          <span className="shrink-0 text-ink-2">Total</span>
+          <span className="min-w-0 flex-1 truncate text-right text-ink-3">
+            P {t.proteinG ?? '–'}, C {t.carbsG ?? '–'}, F {t.fatG ?? '–'} g
+          </span>
+          <span className="shrink-0 text-[15px] font-medium text-ink">{t.kcal == null ? '– ' + en.unit : en.fmt(t.kcal)}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -157,7 +207,7 @@ const ONLINE_DEBOUNCE = 150;
 
 /** One item opened for editing; calories rescale with the amount. */
 function PartEditor({
-  part, index, myFoods, items, foods, fresh, onChange, onPickStock, onRemove, onDone,
+  part, index, myFoods, items, foods, fresh, swaps, onChange, onPickStock, onRemove, onDone,
 }: {
   part: MealComponent;
   index: number;
@@ -165,6 +215,8 @@ function PartEditor({
   items: Item[];
   foods: FoodRow[];
   fresh: boolean;
+  /** Other foods the photo scan said it could be. */
+  swaps: MealComponent[];
   onChange: (c: MealComponent) => void;
   onPickStock: (item: Item) => void;
   onRemove: () => void;
@@ -179,10 +231,10 @@ function PartEditor({
     if (part.kcal !== partNutrition(bp).kcal || part.qty !== bp.qty || part.unit !== bp.unit) setBp(componentToPart(part, myFoods));
     else if (part.name !== bp.name) setBp({ ...bp, name: part.name });
   }
-  const apply = (fn: (x: BuilderPart) => BuilderPart) => {
+  const apply = (fn: (x: BuilderPart) => BuilderPart, typed = part.typed) => {
     const next = fn(bp);
     setBp(next);
-    onChange({ ...part, ...partNutrition(next), qty: next.qty, unit: next.unit });
+    onChange({ ...part, ...partNutrition(next), qty: next.qty, unit: next.unit, ...(typed ? { typed } : {}) });
   };
   const label = part.name || `item ${index + 1}`;
   const n = partNutrition(bp);
@@ -309,6 +361,15 @@ function PartEditor({
           )}
         </button>
       </div>
+      {!showList && swaps.length > 0 && (
+        <ChipRow aria-label={`Other foods ${label} could be`}>
+          {swaps.map((a) => (
+            <Chip key={a.name} className="max-w-full" onClick={() => onChange(a)}>
+              <span className="truncate">{a.name}</span>
+            </Chip>
+          ))}
+        </ChipRow>
+      )}
       {busy && <p role="status" className="sr-only">Searching online…</p>}
       {err && <p role="alert" className="px-1 text-[13px] text-warn">{err}</p>}
       {showList && (
@@ -354,7 +415,7 @@ function PartEditor({
         units={part.itemId ? [bp.unit] : unitChoices(bp)}
         onUnit={(u) => apply((x) => setPartUnit(x, u))}
         kcal={n.kcal}
-        onKcal={(k) => apply((x) => setPartKcal(x, k))}
+        onKcal={(k) => apply((x) => setPartKcal(x, k), true)}
       />
       {part.itemId && part.eventId !== undefined && (
         <p className="px-1 text-[13px] text-ink-3">Already taken from stock. Changing the amount won’t change stock again.</p>

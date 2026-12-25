@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BellOff, Check, ListPlus, PackageOpen, Plus, RotateCcw, ShoppingCart, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
+import { BellOff, Check, ListPlus, PackageOpen, Plus, RotateCcw, Shapes, ShoppingCart, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { ItemThumb, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping, useMissing, useQuickActions } from '@/components/ItemCard';
 import { Figure } from '@/components/Dots';
 import { PageHeader } from '@/components/Layout';
+import { ShapeSheet } from '@/components/ShapeSheet';
 import { PullGauge } from '@/components/Shelf';
 import { missingLabel, needsDetails } from '@/lib/completeness';
 import { Avatar, Badge, Button, Card, Empty, IconButton, NumberInput, SectionTitle } from '@/components/ui';
@@ -62,6 +63,7 @@ export function ItemDetailPage() {
   const entry = forecasts.find((x) => x.item.id === id);
   const [showAll, setShowAll] = useState(false);
   const [zoom, setZoom] = useState(false);
+  const [shaping, setShaping] = useState(false);
   const missingOf = useMissing();
   const q = useQuickActions();
 
@@ -176,7 +178,7 @@ export function ItemDetailPage() {
 
       <Card className="mt-5 p-4">
         <div className="flex gap-5">
-          <PullGauge item={item} f={f} className="w-[104px]" />
+          <PullGauge item={item} f={f} className="w-32" />
           <div className="flex min-w-0 flex-1 flex-col items-start">
             <p className="mb-2.5 text-[13px] text-ink-3">In stock</p>
             <Figure>{portionsOf(item) ? stockLabel(item) : `${fmtQty(item.qty)} ${item.unit}`}</Figure>
@@ -255,8 +257,12 @@ export function ItemDetailPage() {
               <Trash size={16} aria-hidden="true" /> Thrown away
             </Button>
           )}
+          <Button size="sm" className="shrink-0" onClick={() => setShaping(true)}>
+            <Shapes size={16} aria-hidden="true" /> Shape
+          </Button>
         </div>
       </Card>
+      {shaping && <ShapeSheet item={item} onClose={() => setShaping(false)} />}
 
       <SectionTitle>Forecast</SectionTitle>
       <Card className="grid grid-cols-2 gap-px overflow-hidden bg-line">

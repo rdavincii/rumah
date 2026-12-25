@@ -1,5 +1,6 @@
 // Web Speech API dictation (en-MY / ms-MY). iOS Safari exposes webkitSpeechRecognition.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hush } from '@/lib/sfx';
 
 interface RecResult {
   0: { transcript: string };
@@ -67,15 +68,18 @@ export function useVoice(lang: string, onText: (text: string, final: boolean) =>
       );
     };
     rec.onend = () => {
+      hush(false);
       setListening(false);
       recRef.current = null;
       if (text.trim()) cb.current(text.trim(), true);
     };
     recRef.current = rec;
+    hush(true);
     try {
       rec.start();
       setListening(true);
     } catch {
+      hush(false);
       setError('Could not start the microphone.');
     }
   }, [lang]);

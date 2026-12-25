@@ -3,11 +3,15 @@ import { DotSpinner } from '@/components/Dots';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { dismissJob, reviewJob, useJobs, type Job } from '@/lib/jobs';
 
+const QUIET_MS = 5000;
+
 /** Floating list of background jobs (Gemini reads, photo uploads) above the tab bar. */
 export function JobTray() {
-  const jobs = useJobs();
+  const all = useJobs();
   const [, tick] = useState(0);
-  const running = jobs.some((j) => j.status === 'running');
+  const running = all.some((j) => j.status === 'running');
+  // Storing a photo has nothing to review: it only shows when it takes long or fails.
+  const jobs = all.filter((j) => j.review || j.status === 'error' || (j.status === 'running' && Date.now() - j.startedAt > QUIET_MS));
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => tick((n) => n + 1), 1000);

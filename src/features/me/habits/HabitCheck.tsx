@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { play } from '@/lib/sfx';
 import { Check, Minus } from 'lucide-react';
 import { cn } from '@/features/me/ui/cn';
 
@@ -27,7 +28,7 @@ export function HabitCheck({ state, label, onToggle, disabled, color }: {
     <button
       type="button" role="checkbox" aria-checked={done ? true : state === 'progress' ? 'mixed' : false} aria-label={label}
       disabled={disabled}
-      onClick={() => { try { navigator.vibrate?.(done ? 6 : 12); } catch { /* unsupported */ } onToggle(); }}
+      onClick={() => { try { navigator.vibrate?.(done ? 6 : 12); } catch { /* unsupported */ } play(done ? 'untick' : 'habit'); onToggle(); }}
       className={cn(
         'press relative shrink-0 size-11 rounded-full border-2 grid place-items-center transition-colors disabled:opacity-40',
         done ? 'bg-accent border-accent text-accent-ink' : state === 'skipped' ? 'border-line text-ink-2 bg-muted'

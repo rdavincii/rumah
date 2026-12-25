@@ -6,6 +6,7 @@ import { Card } from '@/features/me/ui/Card';
 import { createHabit, logHabitValue } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
 import { toast } from '@/lib/me/toast';
+import { play } from '@/lib/sfx';
 import { useHabitData, type HabitData } from '@/features/me/habits/habitData';
 
 export const WATER = /water|hydrat/i;
@@ -23,7 +24,10 @@ export function useWaterHabit(data: HabitData) {
     state: 'on' as const,
     unit, step: STEP[unit]!, target: habit.target_value!,
     value: data.mapFor(habit.id).get(today)?.value ?? 0,
-    set: (v: number) => logHabitValue(ctx, habit, today, Math.max(0, round(v))),
+    set: (v: number) => {
+      play(v > (data.mapFor(habit.id).get(today)?.value ?? 0) ? 'water' : 'untick');
+      logHabitValue(ctx, habit, today, Math.max(0, round(v)));
+    },
   };
 }
 
@@ -61,7 +65,10 @@ export function WaterGlass({ value, target, unit, step, onSet, className = 'w-24
         if (!r || r.id !== e.pointerId) return;
         const next = value + ((r.y - e.clientY) / r.h) * target;
         if (drag == null && Math.abs(r.y - e.clientY) < 4) return;
-        if (snap(next) !== snap(shown)) navigator.vibrate?.(5);
+        if (snap(next) !== snap(shown)) {
+          navigator.vibrate?.(5);
+          play('step');
+        }
         setDrag(Math.max(0, next));
       }}
       onPointerUp={() => end(true)}

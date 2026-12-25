@@ -35,6 +35,10 @@ If everything is gold, nothing is. One gold thing per card is plenty.
 - `ProgressBar`: one line of dots. `DotSpinner`: loading.
 - `Bars`, `LineGraph`, `Readout`, `useScrub` (`Chart.tsx`): bars are dot columns, a line is thin gold over a field of
   dots. Put a finger anywhere on the plot and the readout above says what is there. Arrow keys work too.
+- `ShapeGauge`: stock in the shape of the thing, on an 11 by 14 grid (`src/lib/shapes.ts`). A new shape is one drawing there,
+  in one piece, readable at 60 px. `ItemPicture` shows the item's photo in dots when it is opened.
+- `DotPhoto`: a photo in dots. `read` while waiting, `found` when the answer is there. Gold is only ever a place that was
+  really found.
 - `Flower`: a habit's plant. It grows with the streak and shows its colour once today is ticked.
 - `.panel`: the card. One hairline edge, corner 18, no shadow. Never a panel inside a panel.
 - A drawer opens under the row you tapped, inside the same panel: `drawer-in border-y border-sep -mx-3`.
@@ -43,7 +47,7 @@ If everything is gold, nothing is. One gold thing per card is plenty.
 
 Always through tokens; no hex in components. `accent` as text is gold in dark and bronze in light, so it passes 4.5:1.
 As a fill it is gold in both, with near-black text (`accent-ink`). `muted` is see-through, so a control looks right on any
-card; never lay it over `line`. For a grid with hairlines, use `gap-px` over `bg-surface` and let the gaps be the lines.
+card; never lay it over `line`, and use `muted-solid` for a row that slides over something. For a grid with hairlines, use `gap-px` over `bg-surface` and let the gaps be the lines.
 
 Colour beyond gold is kept for things that need it: plants, the four skincare actives, member avatars, camera guides.
 No gradients between hues, no glows, no coloured shadows.
@@ -80,6 +84,12 @@ CSS only. Animate `transform`, `opacity` and `clip-path`; the one exception is a
 Gauges light up once when they appear, a row at a time (`--n` steps, so no dot is ever cut in half).
 With reduced motion, slides become a short fade and everything else is simply there. Only loading, listening and
 scanning repeat, and the line in `DotAmount` that shows where typing goes on.
+
+## Sound
+
+Soft and short, never a melody. One place listens (`startSfx` in `src/lib/sfx.ts`); a control needs code only when it means
+more than a click: `data-sfx="tick"` or `play('water')`. One moment, one sound. Always with something to see as well, never
+sound alone. Nothing is louder than a tick except a finished scan and an error.
 
 ## Before a release
 

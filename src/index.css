@@ -69,6 +69,7 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-muted: var(--muted);
+  --color-muted-solid: var(--muted-solid); /* the same grey for a row that has something behind it */
   --color-line: var(--line);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
@@ -113,6 +114,7 @@
   --surface: #ffffff;
   --raised: #ffffff;
   --muted: rgb(20 20 22 / 0.06);
+  --muted-solid: color-mix(in srgb, rgb(20 20 22) 6%, var(--surface));
   --line: #d5d3cd;
   --edge: rgb(20 20 22 / 0.09);
   --sep: rgb(20 20 22 / 0.11);
@@ -160,6 +162,7 @@
   --surface: #151517;
   --raised: #1b1b1e;
   --muted: rgb(255 255 255 / 0.075);
+  --muted-solid: color-mix(in srgb, #ffffff 7.5%, var(--surface));
   --line: #38383c;
   --edge: rgb(255 255 255 / 0.075);
   --sep: rgb(255 255 255 / 0.09);
@@ -325,6 +328,25 @@ input[type='number'] {
 /* A faint field of dots behind a line chart. */
 .dot-field {
   background: radial-gradient(circle, var(--dot) 1.1px, transparent 1.7px) left bottom / 12px 12px;
+}
+
+/* The gold line over the camera. Only transform moves. */
+@keyframes scan-line {
+  from {
+    transform: translateY(-96%);
+  }
+  to {
+    transform: translateY(-2%);
+  }
+}
+.scan-line {
+  animation: scan-line 1.7s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line {
+    animation: none;
+    transform: translateY(-50%);
+  }
 }
 
 /* What is inside a bar settles to its new level. Only transform moves. */

@@ -4,9 +4,13 @@
 // - Dedicated shutter dock OUTSIDE and below the camera field so buttons never cover the preview
 // - Real-time frame analysis that ONLY shows the yellow receipt contour or green plate ring when an actual receipt or plate is detected in the video feed
 import { useEffect, useRef, useState } from 'react';
-import { animate, stagger } from 'animejs';
 import { Camera, ImagePlus } from 'lucide-react';
 import { haptic } from '@/lib/haptics';
+import { play } from '@/lib/sfx';
+import { warmAi } from '@/lib/warm';
+import { Corners } from './BarcodeScanner';
+import { ScanLine } from './ScanLine';
+import { ShutterButton } from './ShutterButton';
 import { cx, motionOff } from './ui';
 
 export type CameraScanTarget = 'receipt' | 'plate';
@@ -221,15 +225,16 @@ export function LiveCamera({
   /** Visual tracking overlay: yellow receipt contour ('receipt') or circular plate ring ('plate'). */
   target?: CameraScanTarget;
 }) {
-  const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const beamRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
   const [quad, setQuad] = useState<ReceiptQuad>(DEFAULT_QUAD);
   const [plate, setPlate] = useState<PlateCircle>(DEFAULT_PLATE);
+
+  // The reader takes a moment to wake up: do that while the photo is being framed.
+  useEffect(() => warmAi(), []);
 
   useEffect(() => {
     let stopped = false;
@@ -319,59 +324,6 @@ export function LiveCamera({
     };
   }, [error, ready, target]);
 
-  // Subtle Anime.js scanning animation inside the centered 3:4 viewfinder
-  useEffect(() => {
-    const stage = stageRef.current;
-    const beam = beamRef.current;
-    if (!stage || motionOff()) return;
-
-    const frameH = Math.max(120, (stage.clientHeight || 360) - 36);
-    const animations: { pause: () => void }[] = [];
-
-    if (beam) {
-      animations.push(
-        animate(beam, {
-          translateY: [0, frameH],
-          duration: 1850,
-          ease: 'inOutSine',
-          alternate: true,
-          loop: true,
-        }),
-      );
-    }
-
-    const corners = stage.querySelectorAll<HTMLElement>('[data-cam-corner]');
-    if (corners.length) {
-      animations.push(
-        animate(corners, {
-          scale: [1, 0.95, 1],
-          opacity: [0.65, 1, 0.65],
-          duration: 1500,
-          ease: 'inOutQuad',
-          loop: true,
-        }),
-      );
-    }
-
-    const dots = stage.querySelectorAll<HTMLElement>('[data-cam-dot]');
-    if (dots.length) {
-      animations.push(
-        animate(dots, {
-          scale: [0.6, 1.15, 0.6],
-          opacity: [0, 0.75, 0],
-          delay: stagger(320),
-          duration: 1600,
-          ease: 'outSine',
-          loop: true,
-        }),
-      );
-    }
-
-    return () => {
-      animations.forEach((a) => a.pause());
-    };
-  }, [ready, target]);
-
   const snap = async () => {
     const video = videoRef.current;
     if (!video || !ready || disabled) {
@@ -379,12 +331,9 @@ export function LiveCamera({
       return;
     }
     haptic(15);
+    play('shutter');
     if (flashRef.current && !motionOff()) {
-      animate(flashRef.current, {
-        opacity: [0.85, 0],
-        duration: 220,
-        ease: 'outQuad',
-      });
+      flashRef.current.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 220, easing: 'ease-out' });
     }
     // Crop/capture to match the 3:4 portrait viewfinder
     const vw = video.videoWidth || 1200;
@@ -419,7 +368,6 @@ export function LiveCamera({
     <div className="flex flex-col items-center space-y-3">
       {/* Centered portrait 3:4 (vertical 4:3) camera viewfinder — no buttons inside */}
       <div
-        ref={stageRef}
         className="relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-3xl bg-black"
       >
         <video ref={videoRef} className="h-full w-full object-cover" playsInline muted aria-label="Live camera preview" />
@@ -499,48 +447,10 @@ export function LiveCamera({
           </span>
         </div>
 
-        {/* Clean corner brackets + subtle scan line inside the 3:4 frame */}
-        <div className="pointer-events-none absolute inset-3.5" aria-hidden="true">
-          <span
-            data-cam-corner
-            className={cx(
-              'absolute left-0 top-0 h-5 w-5 rounded-tl-xl border-l-2 border-t-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
-            )}
-          />
-          <span
-            data-cam-corner
-            className={cx(
-              'absolute right-0 top-0 h-5 w-5 rounded-tr-xl border-r-2 border-t-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
-            )}
-          />
-          <span
-            data-cam-corner
-            className={cx(
-              'absolute bottom-0 left-0 h-5 w-5 rounded-bl-xl border-b-2 border-l-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
-            )}
-          />
-          <span
-            data-cam-corner
-            className={cx(
-              'absolute bottom-0 right-0 h-5 w-5 rounded-br-xl border-b-2 border-r-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
-            )}
-          />
-          <span data-cam-dot className="absolute left-[28%] top-[36%] h-1.5 w-1.5 rounded-full bg-cam opacity-0" />
-          <span data-cam-dot className="absolute right-[26%] top-[54%] h-1.5 w-1.5 rounded-full bg-cam opacity-0" />
-          <span data-cam-dot className="absolute left-[46%] bottom-[28%] h-1.5 w-1.5 rounded-full bg-cam opacity-0" />
-          <div
-            ref={beamRef}
-            className={cx(
-              'absolute inset-x-2 top-1 h-[1.5px] rounded-full transition-colors duration-200',
-              target === 'receipt' && locked
-                ? 'bg-cam'
-                : 'bg-cam/85',
-            )}
-          />
+        {/* Corners in dots, gold once a receipt or plate is really seen, and the scanning line */}
+        <div className="pointer-events-none absolute inset-4" aria-hidden="true">
+          <Corners tone={locked ? 'text-cam' : 'text-white'} />
+          {ready && <ScanLine />}
         </div>
       </div>
 
@@ -558,23 +468,7 @@ export function LiveCamera({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void snap()}
-          disabled={(!ready && !onNativeCamera) || disabled}
-          aria-label="Take photo"
-          className={cx(
-            'mx-auto flex h-16 w-16 items-center justify-center rounded-full border-[3.5px] p-1 transition-transform duration-100 ease-out active:scale-92 disabled:opacity-40',
-            target === 'receipt' && locked ? 'border-cam' : 'border-ink/80 dark:border-white',
-          )}
-        >
-          <span
-            className={cx(
-              'h-full w-full rounded-full shadow-sm transition-colors duration-150',
-              target === 'receipt' && locked ? 'bg-cam' : 'bg-ink',
-            )}
-          />
-        </button>
+        <ShutterButton label="Take photo" onClick={() => void snap()} disabled={(!ready && !onNativeCamera) || disabled} ready={target === 'receipt' && locked} />
 
         <div className="flex justify-end">
           {onNativeCamera && (

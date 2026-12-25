@@ -1,6 +1,7 @@
 // Eating from stock: tapping "Used" on a food item can also log a meal.
 // Pure helpers (plus a tiny localStorage preference); the UI commits the ops.
 import { consumeItem, type Ctx } from '@/lib/actions';
+import { sameCode } from '@/lib/barcode';
 import { newId } from '@/lib/ops';
 import { macrosForUnits, unitMacros } from '@/lib/itemNutrition';
 import type { Category as ItemCategory, Item, ItemEvent, Op } from '@/lib/types';
@@ -51,7 +52,7 @@ export function itemFood(item: Pick<Item, 'name' | 'barcode'>, foods: FoodRow[])
     return { ...rest, aliases: Array.isArray(rest.aliases) ? rest.aliases : [] };
   };
   if (code) {
-    const hit = foods.find((f) => barcodeDigits(f.barcode) === code);
+    const hit = foods.find((f) => sameCode(f.barcode, code));
     if (hit) return strip(hit);
   }
   const name = item.name.trim().toLowerCase();
@@ -65,7 +66,7 @@ export function itemFood(item: Pick<Item, 'name' | 'barcode'>, foods: FoodRow[])
 /** A foods row (shared) that stores a barcode lookup so it is fetched only once. */
 export function barcodeFoodRow(food: FoodRef, barcode: string, existing: FoodRow[]): FoodRow {
   const code = barcodeDigits(barcode);
-  const prev = existing.find((f) => barcodeDigits(f.barcode) === code);
+  const prev = existing.find((f) => sameCode(f.barcode, code));
   return { ...food, aliases: food.aliases ?? [], id: prev?.id ?? `bc-${code}`, barcode: code };
 }
 

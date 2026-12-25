@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { pourFor, pourLevel, pourSteps, type Pour } from '@/lib/pour';
+import { play } from '@/lib/sfx';
 import type { ItemWithForecast } from '@/app/state';
 
 const HOLD_MS = 240;
@@ -76,7 +77,10 @@ export function usePull({ item, f, hold, onTake }: ItemWithForecast & { hold?: b
           begin();
         }
         const steps = pourSteps(dy, r.travel, r.pour.max);
-        if (steps !== r.steps) navigator.vibrate?.(5);
+        if (steps !== r.steps) {
+          navigator.vibrate?.(5);
+          play('step');
+        }
         r.steps = steps;
         setPull({ steps, level: pourLevel(r.pour, dy, r.travel) });
       },

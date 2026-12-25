@@ -84,7 +84,7 @@ async function call<T>(
  */
 export function hedged<T>(
   run: (extra: Record<string, unknown>) => Promise<T>,
-  delayMs = 15_000,
+  delayMs = aiTiming(true).hedgeMs,
   signal?: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -150,7 +150,7 @@ export function isCancelled(e: unknown): boolean {
  * up after ~20 s), so the backup request starts sooner and the wait is shorter than for photos.
  */
 export function aiTiming(hasImage: boolean): { timeoutMs: number; hedgeMs: number } {
-  return hasImage ? { timeoutMs: 75_000, hedgeMs: 15_000 } : { timeoutMs: 40_000, hedgeMs: 10_000 };
+  return hasImage ? { timeoutMs: 75_000, hedgeMs: 9_000 } : { timeoutMs: 40_000, hedgeMs: 7_000 };
 }
 
 /** True when an AI error is temporary (timeout, model busy / overloaded / rate-limited), so retrying the same photo makes sense. */
@@ -196,7 +196,7 @@ export const api = {
     );
   },
   parseReceipt: (cfg: RemoteConfig, image: string, mimeType: string) =>
-    hedged((x) => call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType, ...x }, 90_000), 20_000).then(
+    hedged((x) => call<{ ok: true; receipt: ParsedReceipt }>(cfg, 'parseReceipt', { image, mimeType, ...x }, 90_000), 14_000).then(
       // Tolerant read: string amounts, DD/MM dates, discount lines, older replies without the new fields.
       (r) => ({ ...r, receipt: normaliseParsedReceipt(r.receipt) }),
     ),

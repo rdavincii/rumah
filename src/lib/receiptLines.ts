@@ -1,7 +1,8 @@
 // Pure helpers for scanned receipt lines: matching to inventory (learned names, barcode, fuzzy),
 // pack sizes, discount spreading, duplicate receipts, shopping ticks and a tolerant reader for
 // the AI reply. Re-exported from ./receipt, so import them from '@/lib/receipt'.
-import { isFeeLine, matchItem, type ParsedReceipt, type ReceiptLine } from './receipt';
+import { isFeeLine, matchItem, similarity, MATCH_THRESHOLD, type ParsedReceipt, type ReceiptLine } from './receipt';
+import { codeKey } from './barcode';
 import { dayKey } from './food/time';
 import type { Item, Op, ShoppingEntry, Tables } from './types';
 
@@ -30,42 +31,63 @@ function namesOf(item: Item): string[] {
   return Array.isArray(item.receiptNames) ? item.receiptNames.filter((n): n is string => typeof n === 'string' && !!n) : [];
 }
 
-const digits = (s: string | undefined | null) => String(s ?? '').replace(/\D/g, '').replace(/^0+/, '');
-
-export type MatchHow = 'learned' | 'barcode' | 'fuzzy';
+/** `reader`: the receipt reader picked it from the household's own list. */
+export type MatchHow = 'learned' | 'barcode' | 'reader' | 'fuzzy';
 
 export interface ReceiptMatch {
   item: Item;
   /** 0..1 (1 for learned and barcode hits). */
   score: number;
   how: MatchHow;
-  /** Ask "Is this …?" before restocking: true for every fuzzy guess, false for learned names and barcodes. */
+  /** Ask "Is this …?" before restocking: only when the name leaves room for doubt. */
   confirm: boolean;
+}
+
+/** A name this close, with nothing else near it, is the item: no need to ask. */
+const SURE = 0.85;
+const CLEAR = 0.15;
+
+/** Both have a printed size and it is not the same one: Milo 1kg is not Milo 400g. */
+function otherSize(line: { name: string; rawName?: string }, item: Item): boolean {
+  const a = parsePackSize(line.rawName) ?? parsePackSize(line.name);
+  const b = parsePackSize(item.name);
+  const x = a?.grams ?? a?.ml;
+  const y = b?.grams ?? b?.ml ?? item.packG;
+  return !!x && !!y && (x / y > 1.1 || x / y < 0.9);
 }
 
 /**
  * Which inventory item a receipt line is. In order: a receipt name confirmed before (exact, normalised),
- * the barcode when the line has one, then the fuzzy name match. Archived items are skipped.
+ * the barcode when the line has one, the item the same line went to last time (`beforeId`), the item the reader pointed
+ * at, then the closest name. Archived items are skipped.
  */
-export function matchReceiptLine(line: { name: string; rawName?: string; barcode?: string }, items: Item[]): ReceiptMatch | null {
+export function matchReceiptLine(line: { name: string; rawName?: string; barcode?: string; itemId?: string; beforeId?: string }, items: Item[]): ReceiptMatch | null {
   const active = items.filter((i) => !i.archived);
   const keys = [...new Set([line.rawName, line.name].map(normaliseReceiptName).filter(Boolean))];
   if (keys.length) {
     const learned = active.find((i) => namesOf(i).some((n) => keys.includes(normaliseReceiptName(n))));
     if (learned) return { item: learned, score: 1, how: 'learned', confirm: false };
   }
-  const code = digits(line.barcode);
-  if (code.length >= 6) {
-    const hit = active.find((i) => digits(i.barcode) === code);
+  const code = codeKey(line.barcode);
+  if (/^(shop)?\d{6,}$/.test(code)) {
+    const hit = active.find((i) => codeKey(i.barcode) === code);
     if (hit) return { item: hit, score: 1, how: 'barcode', confirm: false };
   }
-  let best: { item: Item; score: number } | null = null;
+  const before = line.beforeId ? active.find((i) => i.id === line.beforeId) : undefined;
+  if (before) return { item: before, score: 1, how: 'learned', confirm: false };
+  const read = line.itemId ? active.find((i) => i.id === line.itemId) : undefined;
+  const readScore = read ? Math.max(similarity(line.name, read), line.rawName ? similarity(line.rawName, read) : 0) : 0;
+  // Two opinions, the reader's and the name itself: when they agree there is nothing to ask.
+  if (read && readScore >= MATCH_THRESHOLD) return { item: read, score: readScore, how: 'reader', confirm: otherSize(line, read) };
+  let best: ReturnType<typeof matchItem> = null;
   for (const n of [line.name, line.rawName]) {
     if (!n) continue;
     const m = matchItem(n, active);
     if (m && (!best || m.score > best.score)) best = m;
   }
-  return best ? { ...best, how: 'fuzzy', confirm: true } : null;
+  // The reader pointed at something the name does not support: a real name match wins, otherwise its pick is asked about.
+  if (read && !best) return { item: read, score: readScore, how: 'reader', confirm: true };
+  return best ? { item: best.item, score: best.score, how: 'fuzzy', confirm: best.score < SURE || best.clear < CLEAR || otherSize(line, best.item) } : null;
 }
 
 /** Most receipt names kept per item (newest first). */
@@ -198,8 +220,9 @@ export function packGSuggestion(item: Pick<Item, 'packG' | 'name'>, name?: strin
 /** A discount that belongs to the whole bill (voucher, member points), spread over every line. */
 const BILL_DISCOUNT = /\b(bill|total|sub ?total|voucher|coupon|member(ship)?|points?|redeem(ed|ption)?|rebate|cashback|staff)\b/i;
 
-export function isDiscountLine(l: Pick<ReceiptLine, 'total' | 'discount'>): boolean {
-  return l.discount === true || Number(l.total) < 0;
+export function isDiscountLine(l: Pick<ReceiptLine, 'total' | 'discount' | 'fee'>): boolean {
+  // Rounding can go down a few sen: it stays a line of its own.
+  return !l.fee && (l.discount === true || Number(l.total) < 0);
 }
 
 export interface SpreadResult {
@@ -234,7 +257,7 @@ export function spreadDiscounts(lines: ReceiptLine[]): SpreadResult {
       }
       continue;
     }
-    out.push({ line: l, sen: Math.max(0, toSen(l.total)), fee: isFeeLine(l.name ?? '') });
+    out.push({ line: l, sen: l.fee ? toSen(l.total) : Math.max(0, toSen(l.total)), fee: l.fee || isFeeLine(l.name ?? '') });
   }
   if (pool > 0) {
     const targets = out.filter((o) => !o.fee && o.sen > 0);
@@ -278,6 +301,21 @@ export function normaliseStore(s: string | undefined | null): string {
     .replace(/\((m|malaysia)\)/g, ' ')
     .replace(/\b(sdn\.?\s*bhd\.?|berhad|bhd|stores?|supermarket|hypermarket|mart)\b/g, ' ')
     .replace(/[^a-z0-9]/g, '');
+}
+
+/** "LOTUS'S STORES (M) SDN BHD" -> "Lotus's Stores"; a shop the household already uses keeps their name for it. */
+export function tidyStore(read: string | undefined | null, known: readonly string[] = []): string {
+  const s = String(read ?? '').trim();
+  const mine = known.find((k) => normaliseStore(k) && normaliseStore(k) === normaliseStore(s));
+  if (mine) return mine;
+  const bare = s
+    .replace(/\((m|malaysia|\d[\w-]*)\)/gi, ' ')
+    .replace(/\b(sdn\.?\s*bhd\.?|berhad|bhd\.?)(?=\s|$)/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s,.-]+$/, '')
+    .trim();
+  if (!bare) return s;
+  return /[a-z]/.test(bare) ? bare : bare.toLowerCase().replace(/(^|[\s(/&-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase());
 }
 
 export interface DuplicateReceipt {
@@ -401,7 +439,9 @@ export function normaliseParsedReceipt(raw: unknown): ParsedReceipt {
     let unitPrice = num(o.unitPrice ?? o.price);
     if (total === undefined && unitPrice !== undefined) total = unitPrice * qty;
     if (total === undefined) total = 0;
-    const discount = o.discount === true || o.discount === 'true' || total < 0 || (unitPrice ?? 0) < 0;
+    const yes = (v: unknown) => v === true || v === 'true';
+    const fee = yes(o.fee);
+    const discount = !fee && (yes(o.discount) || yes(o.off) || total < 0 || (unitPrice ?? 0) < 0);
     if (discount) total = -Math.abs(total || Math.abs(unitPrice ?? 0) * qty);
     if (unitPrice === undefined || (discount && unitPrice > 0)) unitPrice = total / qty;
     if (!name && !total) continue;
@@ -412,11 +452,17 @@ export function normaliseParsedReceipt(raw: unknown): ParsedReceipt {
       unitPrice: Math.round(unitPrice * 100) / 100,
       total: Math.round(total * 100) / 100,
     };
-    const category = str(o.category);
+    const category = str(o.category ?? o.cat);
     if (category) line.category = category;
     if (rawName && rawName !== line.name) line.rawName = rawName;
     if (/^[\dA-Za-z-]{6,20}$/.test(code)) line.barcode = code;
     if (discount) line.discount = true;
+    if (fee) line.fee = true;
+    if (yes(o.unsure)) line.unsure = true;
+    const known = num(o.item);
+    if (known && Number.isInteger(known) && known > 0) line.known = known;
+    const y = num(o.y);
+    if (y !== undefined) line.y = y;
     items.push(line);
   }
   const out: ParsedReceipt = { items };

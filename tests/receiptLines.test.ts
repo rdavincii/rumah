@@ -62,9 +62,8 @@ describe('matchReceiptLine', () => {
     expect(matchReceiptLine({ name: 'Something else', barcode: '0 9556001234567' }, items)).toMatchObject({ item: { id: 'milk' }, how: 'barcode', confirm: false });
   });
 
-  it('then a fuzzy guess that needs confirming, skipping archived items', () => {
-    expect(matchReceiptLine({ name: 'Nestle Milo 1kg' }, items)).toMatchObject({ item: { id: 'milo' }, how: 'fuzzy', confirm: true });
-    expect(matchReceiptLine({ name: 'Milo 2kg' }, items)?.item.id).toBe('milo');
+  it('then the closest name, asking only when there is doubt, skipping archived items', () => {
+    expect(matchReceiptLine({ name: 'Nestle Milo 1kg' }, items)).toMatchObject({ item: { id: 'milo' }, how: 'fuzzy', confirm: false });
     expect(matchReceiptLine({ name: 'Kicap manis' }, items)).toBeNull();
   });
 });

@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.54',
+    date: '2026-12-25',
+    items: [
+      'Rumah has soft sounds: switching tabs, typing, scanning, water, habits, ticking the list, saving and undo. Turn them off or change how loud they are in Settings, under Sounds.',
+      'Stock is drawn in the shape of the thing: a bottle, an egg, a loaf, a packet. Rumah guesses from the name. Tap an item, then Shape, to pick another.',
+      'Open an item that has a photo and you see the photo itself in dots, filled to what is left.',
+      'When you scan, a gold line turns your photo into dots. What was found lights up in gold, then the total counts up.',
+      'After a meal photo, every food has its own row. Tap Small, Normal or Big, take one out, or pick another food when Rumah is not sure. The calories follow at once.',
+      'After a receipt photo you only see the lines worth a look, each with its piece of the receipt. The rest is folded away.',
+      'Rumah adds up the receipt and tells you if it matches the printed total. If not, it reads the photo again by itself.',
+      'Rumah remembers what you fix: food names, portions, which item a receipt line is, the shop and how you paid there.',
+      'Barcodes are read faster and in more ways: at an angle, slightly blurred or upside down.',
+      'A barcode nobody knows? Take one photo of the pack, or of its nutrition table, and Rumah fills in the rest. Next time it knows the code.',
+    ],
+  },
+  {
     version: '1.53',
     date: '2026-12-25',
     items: [

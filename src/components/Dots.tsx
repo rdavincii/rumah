@@ -52,21 +52,22 @@ export function CountFigure({ value, format = (n) => String(Math.round(n)), size
 }
 
 export type Tone = 'lit' | 'hot' | 'bad' | 'quiet';
-const TONE: Record<Tone, string> = { lit: 'text-lit', hot: 'text-hot', bad: 'text-danger', quiet: 'text-ink-3' };
+export const TONE: Record<Tone, string> = { lit: 'text-lit', hot: 'text-hot', bad: 'text-danger', quiet: 'text-ink-3' };
 
 /**
  * A level as lit dots. It stands and fills upwards (`up`), or lies down and fills along (`right`).
  * `live`: it follows a finger, so nothing eases. Without it a change counts through the dots.
  * `edge`: that many of the last lit dots are gold, to show where the level is now.
+ * `cells`: the dots of a shape, in the order they fill, instead of a full block of `cols` by `rows`.
  */
-export function Gauge({ fill, cols = 5, rows = 8, dir = 'up', tone = 'lit', edge = 0, live, className }: { fill: number; cols?: number; rows?: number; dir?: 'up' | 'right'; tone?: Tone; edge?: number; live?: boolean; className?: string }) {
-  const order = useMemo(() => gridOrder(cols, rows, dir), [cols, rows, dir]);
+export function Gauge({ fill, cols = 5, rows = 8, cells, dot = D, dir = 'up', tone = 'lit', edge = 0, live, className }: { fill: number; cols?: number; rows?: number; cells?: readonly Cell[]; dot?: number; dir?: 'up' | 'right'; tone?: Tone; edge?: number; live?: boolean; className?: string }) {
+  const order = useMemo(() => cells ?? gridOrder(cols, rows, dir), [cells, cols, rows, dir]);
   const eased = useCountTo(fill);
   const n = litCount(live ? fill : eased, order.length);
   const off = useMemo(() => dotPath(order), [order]);
   const on = useMemo(() => dotPath(order.slice(0, Math.max(0, n - edge))), [order, n, edge]);
   const now = useMemo(() => (edge ? dotPath(order.slice(Math.max(0, n - edge), n)) : ''), [order, n, edge]);
-  const box = { viewBox: `0 0 ${cols} ${rows}`, fill: 'none', stroke: 'currentColor', strokeWidth: D, strokeLinecap: 'round' as const };
+  const box = { viewBox: `0 0 ${cols} ${rows}`, fill: 'none', stroke: 'currentColor', strokeWidth: dot, strokeLinecap: 'round' as const };
   return (
     <span className={cx('relative block', className)} style={{ aspectRatio: `${cols} / ${rows}` }} aria-hidden="true">
       <svg {...box} className="absolute inset-0 size-full text-dot">

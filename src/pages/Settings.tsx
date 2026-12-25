@@ -16,6 +16,7 @@ import { ImportOldApps } from '@/components/ImportOldApps';
 import { TabOrderSheet } from '@/components/TabOrderSheet';
 import { WhatsNewSheet } from '@/components/WhatsNew';
 import { DefaultPaymentSheet } from './money/DefaultPaymentSheet';
+import { SoundSettings } from './settings/SoundSettings';
 import { useMoneyPrefs } from './money/prefs';
 import { defaultPaymentLabel } from '@/lib/moneyForm';
 import { useUnitPrefs } from '@/lib/units';
@@ -186,6 +187,9 @@ export function SettingsPage() {
         </button>
       </Card>
       {tabOrder && <TabOrderSheet onClose={() => setTabOrder(false)} />}
+
+      <Heading>Sounds</Heading>
+      <SoundSettings />
 
       <CollapsibleSection
         id="settings.household"

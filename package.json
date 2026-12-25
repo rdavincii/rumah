@@ -21,15 +21,13 @@
   "dependencies": {
     "@fontsource-variable/familjen-grotesk": "^5.3.1",
     "@lucasmarkes/hairline": "0.5.1",
-    "@zxing/browser": "^0.2.1",
-    "@zxing/library": "^0.23.0",
-    "animejs": "^5.1.0",
     "idb": "^8.0.4",
     "lucide-react": "^1.61.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.4",
-    "recharts": "^3.10.1"
+    "recharts": "^3.10.1",
+    "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

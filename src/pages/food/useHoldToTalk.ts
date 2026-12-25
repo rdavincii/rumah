@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { api, type RemoteConfig } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
+import { hush } from '@/lib/sfx';
 import {
   MAX_AUDIO_BYTES, MAX_CLIP_MS, baseMime, chooseTranscript, isCancelGesture, langCandidates, liveText, mergeTranscript, pickMimeType,
   releaseOutcome, splitResults,
@@ -267,6 +268,7 @@ export function useHoldToTalk(opts: {
     stopTick();
     tick.current = window.setInterval(() => setElapsed(performance.now() - s.startAt), 200);
     s.maxTimer = window.setTimeout(() => void release('max'), MAX_CLIP_MS);
+    hush(true);
     // Recognition first: iOS only allows it to start inside the user gesture.
     startRecognition(s);
     void startRecorder(s);
@@ -389,6 +391,12 @@ export function useHoldToTalk(opts: {
     setPhase('idle');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Taps stay silent while the microphone is open.
+  useEffect(() => {
+    hush(phase === 'recording');
+    return () => hush(false);
+  }, [phase]);
 
   useEffect(
     () => () => {

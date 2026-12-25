@@ -9,12 +9,15 @@ import { deviceTimeZone, isValidTimeZone, minutesNowIn, todayIn, type DateFormat
 import { MemberEngine, PROFILE_DEFAULTS } from './engine';
 import { MemberVault } from './vault';
 import { setToastSink } from './toast';
+import { play } from '../sfx';
 import type { Ctx } from './actions';
 import type { Profile, TableMap, TableName } from './db';
 
 export { PROFILE_DEFAULTS };
 
 setToastSink((text, opts) => {
+  if (opts.kind === 'success' || opts.kind === 'reward') play(opts.kind === 'reward' ? 'done' : 'save');
+  else if (opts.kind === 'error') play('error');
   const msg = opts.detail ? `${text}. ${opts.detail}` : text;
   rumahToast(msg, opts.action?.run, opts.ms ?? (opts.action ? 6000 : 3200));
 });

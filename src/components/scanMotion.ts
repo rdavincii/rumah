@@ -1,6 +1,5 @@
 // Small reveal motions for scan results (count a number up, stagger rows in).
-// Plain browser APIs, so screens that only show results do not load the animation library
-// (the camera and scanning stages in ScanAnimation.tsx still use Anime.js).
+// Plain browser APIs: no animation library.
 import { useEffect, useRef, useState } from 'react';
 import { motionOff } from './ui';
 
@@ -10,7 +9,7 @@ const outQuart = (t: number) => 1 - (1 - t) ** 4;
  * Counts a number up from 0 -> target (ease-out quart) the first time `active` is true,
  * then tracks live edits immediately.
  */
-export function useAnimeCountUp(target: number, active = true, duration = 680): number {
+export function useCountUp(target: number, active = true, duration = 680): number {
   const [shown, setShown] = useState(() => (motionOff() ? target : 0));
   const hasRun = useRef(false);
 

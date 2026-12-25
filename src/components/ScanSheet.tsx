@@ -1,21 +1,24 @@
 import { useRef, useState } from 'react';
-import { DotSpinner } from '@/components/Dots';
-import { Camera, PenLine, Plus, ScanBarcode } from 'lucide-react';
+import { PenLine, Plus, ScanBarcode } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useApp } from '@/app/state';
+import { commit, useApp } from '@/app/state';
 import { sheetsRef, useSheets } from '@/app/sheets';
-import { AI_SETUP_HINT, api, friendlyAiError, isRetryableAiError } from '@/lib/api';
+import { DotSpinner } from '@/components/Dots';
+import { AI_SETUP_HINT, api } from '@/lib/api';
+import { cleanCode, ownMatch } from '@/lib/barcode';
 import { CATEGORIES } from '@/lib/categories';
-import { startJob } from '@/lib/jobs';
 import { lookupBarcode } from '@/lib/off';
-import { prepareImage } from '@/lib/photos';
 import { guessCategory } from '@/lib/receipt';
 import { portionsOf, stockLabel, usedLabel } from '@/lib/format';
 import { tapAmount } from '@/lib/actions';
+import { warmAi } from '@/lib/warm';
 import type { Category, Item } from '@/lib/types';
-import { BarcodeScanner } from './BarcodeScanner';
+import { BarcodeScanner, type ScannerHandle } from './BarcodeScanner';
 import { ItemThumb, useQuickActions } from './ItemCard';
+import { PhotoScanStage } from './ScanAnimation';
+import { ShutterButton } from './ShutterButton';
 import { toast } from './toast';
+import { usePackPhoto } from './usePackPhoto';
 import { Button, Input, Sheet } from './ui';
 
 export function ScanSheet({ onClose }: { onClose: () => void }) {
@@ -27,135 +30,128 @@ export function ScanSheet({ onClose }: { onClose: () => void }) {
   const [found, setFound] = useState<Item | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  /** Barcode that no product database knows. */
+  /** Barcode that no product database knows: the camera is waiting for a photo of the pack. */
   const [unknown, setUnknown] = useState<string | null>(null);
-  const photoRef = useRef<HTMLInputElement>(null);
+  const scanner = useRef<ScannerHandle>(null);
   const canIdentify = config.mode === 'sheets' && !!config.url && config.hasGemini !== false;
 
-  const handle = async (raw: string) => {
-    const code = raw.trim();
-    if (!code || busy) return;
-    setMessage(null);
-    setUnknown(null);
-    const existing = tables.items.find((i) => i.barcode === code && !i.archived);
-    if (existing) {
-      setFound(existing);
-      return;
-    }
+  const pack = usePackPhoto<{ name: string; brand?: string; category: Category; barcode: string }>({
+    label: 'Reading the pack',
+    doneLabel: (d) => `Found: ${d.name || 'product'}`,
+    work: async (img) => {
+      const barcode = unknown ?? '';
+      const { product: p } = await api.identifyProduct({ url: config.url, passcode: config.passcode }, img.data, img.mime);
+      const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
+      const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
+      return { name, brand: p.brand || undefined, category, barcode };
+    },
+    onDone: (d, file) => {
+      onClose();
+      sheetsRef.current?.openItemForm({ draft: { ...d, photo: file } });
+    },
+  });
+
+  const reset = () => {
     setFound(null);
-    setBusy(`Looking up ${code}…`);
+    setUnknown(null);
+    setMessage(null);
+    pack.clear();
+  };
+
+  const handle = async (raw: string) => {
+    const code = cleanCode(raw);
+    if (!code || busy) return;
+    reset();
+    const own = ownMatch(code, tables.items, tables.foods);
+    if (own.item) return setFound(own.item);
+    if (own.food) {
+      // Eaten before but never kept in stock: its name and photo are known already.
+      onClose();
+      return openItemForm({ draft: { name: own.food.name, category: guessCategory(own.food.name), imageUrl: own.food.photoUrl, barcode: code } });
+    }
+    setBusy(code);
     try {
       const info = await lookupBarcode(code);
       if (!info) {
         setUnknown(code);
+        if (canIdentify) warmAi();
         return;
       }
       onClose();
-      openItemForm({
-        draft: { name: info.name, brand: info.brand, imageUrl: info.imageUrl, category: info.category, barcode: code },
-      });
+      openItemForm({ draft: { name: info.name, brand: info.brand, imageUrl: info.imageUrl, category: info.category, barcode: code } });
     } catch {
-      setMessage('Lookup failed. You can still add the item manually.');
+      setUnknown(code);
+      setMessage('No product database could be reached, so this one was not looked up.');
     } finally {
       setBusy(null);
     }
   };
 
-  const identify = async (file: File | undefined) => {
-    if (!file || !unknown) return;
-    const barcode = unknown;
-    setMessage(null);
-    try {
-      const img = await prepareImage(file, 1024, 0.75);
-      const cfg = { url: config.url, passcode: config.passcode };
-      const run = () =>
-        startJob<{ name: string; brand?: string; category: Category } | { failed: string }>({
-          label: 'Reading product photo',
-          work: async () => {
-            try {
-              const { product: p } = await api.identifyProduct(cfg, img.data, img.mime);
-              const name = [p.name, p.size && !p.name.includes(p.size) ? p.size : ''].filter(Boolean).join(' ').trim();
-              const category = (CATEGORIES.some((c) => c.id === p.category) ? p.category : guessCategory(name)) as Category;
-              return { name, brand: p.brand || undefined, category };
-            } catch (e) {
-              const msg = (e as Error)?.message;
-              // Busy / timed out: finish as a "try again" entry that re-sends the same photo.
-              if (isRetryableAiError(msg)) return { failed: msg };
-              throw new Error(friendlyAiError(msg));
-            }
-          },
-          doneLabel: (d) => ('failed' in d ? 'The AI is busy. Tap to try again with the same photo' : `Found: ${d.name || 'product'}`),
-          review: (d) => {
-            if ('failed' in d) {
-              run();
-              toast('Trying the same photo again…');
-            } else sheetsRef.current?.openItemForm({ draft: { ...d, barcode, photo: file } });
-          },
-        });
-      run();
-      toast('Reading the packaging in the background. Keep using Rumah.');
-      onClose();
-    } catch (e) {
-      setMessage((e as Error).message || 'Could not read the photo.');
-    }
+  const live = found ? tables.items.find((i) => i.id === found.id) ?? found : null;
+  const typeIn = () => {
+    onClose();
+    openItemForm({ draft: { barcode: unknown ?? undefined } });
   };
 
-  const live = found ? tables.items.find((i) => i.id === found.id) ?? found : null;
-
   return (
-    <Sheet open onClose={onClose} title="Scan barcode">
-      <BarcodeScanner onDetected={handle} paused={!!busy || !!live || !!unknown} />
+    <Sheet open onClose={onClose} title={unknown ? 'New product' : 'Scan barcode'}>
+      {pack.busy ? (
+        <>
+          <PhotoScanStage photoUrl={pack.url} alt="Photo of the pack in dots" label="Reading the pack" maxHeight={300} />
+          <Button
+            variant="ghost"
+            className="w-full"
+            onClick={() => {
+              toast('Reading in the background. Keep using Rumah.');
+              onClose();
+            }}
+          >
+            Keep using Rumah
+          </Button>
+        </>
+      ) : (
+        <BarcodeScanner ref={scanner} onDetected={(c) => void handle(c)} paused={!!busy || !!live} aim={unknown ? 'pack' : 'code'} />
+      )}
       {busy && (
-        <p className="mt-3 flex items-center gap-2 text-sm text-ink-2" role="status">
-          <DotSpinner size={16} /> {busy}
+        <p className="mt-3 flex items-center justify-center gap-2 text-[15px] text-ink-2" role="status">
+          <DotSpinner size={16} /> Looking up {busy}
         </p>
       )}
-      {message && <p className="mt-3 text-sm text-danger" role="alert">{message}</p>}
+      {(message || pack.error) && (
+        <p className="mt-3 text-[15px] text-warn" role="alert">
+          {pack.error ?? message}
+        </p>
+      )}
 
-      {unknown && !busy && (
-        <div className="mt-3 rounded-2xl bg-muted p-4">
-          <p className="font-medium">New product</p>
-          <p className="mt-0.5 text-xs text-ink-3">
-            Barcode <span className="tabular-nums">{unknown}</span> isn’t in the free product databases (common for local brands). The barcode is
-            saved with the item, so next time it opens straight away.
-          </p>
-          <input
-            ref={photoRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => {
-              void identify(e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
+      {unknown && !busy && !pack.busy && (
+        <div className="mt-3">
+          {canIdentify ? (
+            <>
+              <p className="text-center text-[15px] text-ink-2">
+                {message ? 'Take' : 'The free databases do not have it. Take'} a photo of the front of the pack and Rumah fills in the rest.
+              </p>
+              <div className="mt-3 flex items-center justify-center">
+                <ShutterButton label="Photo of the pack" onClick={() => void scanner.current?.snap().then((f) => f && pack.read(f))} />
+              </div>
+            </>
+          ) : (
+            <p className="text-center text-[15px] text-ink-2">The free databases do not have it. Reading it from a photo needs a connected Google Sheet. {AI_SETUP_HINT}</p>
+          )}
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <Button
-              variant="primary"
-              disabled={!canIdentify}
-              onClick={() => photoRef.current?.click()}
-              title={canIdentify ? undefined : 'Needs a connected Google Sheet with AI scanning set up'}
-            >
-              <Camera size={16} /> Photo of product
-            </Button>
-            <Button
-              onClick={() => {
-                onClose();
-                openItemForm({ draft: { barcode: unknown } });
-              }}
-            >
-              <PenLine size={16} /> Type it in
+            {pack.retry ? (
+              <Button onClick={pack.retry}>Try the same photo</Button>
+            ) : (
+              <Button onClick={reset}>
+                <ScanBarcode size={16} aria-hidden="true" /> Scan another
+              </Button>
+            )}
+            <Button onClick={typeIn}>
+              <PenLine size={16} aria-hidden="true" /> Type it in
             </Button>
           </div>
-          {!canIdentify && (
-            <p className="mt-2 text-xs text-ink-3">
-              Reading the product from a photo needs a connected Google Sheet with AI scanning. {AI_SETUP_HINT}
-            </p>
-          )}
-          <button type="button" className="mt-1 w-full py-2.5 text-center text-xs text-ink-3" onClick={() => setUnknown(null)}>
-            Scan another
-          </button>
+          <p className="mt-3 text-center text-[13px] text-ink-3">
+            {unknown} is saved with it, so the next scan opens it at once.
+          </p>
         </div>
       )}
 
@@ -165,9 +161,7 @@ export function ScanSheet({ onClose }: { onClose: () => void }) {
             <ItemThumb item={live} />
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{live.name}</p>
-              <p className="text-xs text-ink-3">
-                {stockLabel(live)} in stock
-              </p>
+              <p className="text-[13px] text-ink-3">{live.archived ? 'You put this away before' : `${stockLabel(live)} in stock`}</p>
             </div>
             <Button
               size="sm"
@@ -181,57 +175,66 @@ export function ScanSheet({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => q.used(live)} disabled={live.qty <= 0}>
-              {portionsOf(live) ? `Used ${usedLabel(live, tapAmount(live))}` : 'Used 1'}
-            </Button>
+            {live.archived ? (
+              <Button onClick={reset}>Not this</Button>
+            ) : (
+              <Button onClick={() => q.used(live)} disabled={live.qty <= 0}>
+                {portionsOf(live) ? `Used ${usedLabel(live, tapAmount(live))}` : 'Used 1'}
+              </Button>
+            )}
             <Button
               variant="primary"
               onClick={() => {
                 onClose();
+                if (live.archived) commit([{ t: 'upsert', table: 'items', row: { id: live.id, archived: false } }]);
                 q.bought(live);
               }}
             >
-              Bought
+              {live.archived ? 'Bought it again' : 'Bought'}
             </Button>
           </div>
-          <button type="button" className="mt-1 w-full py-2.5 text-center text-xs text-ink-3" onClick={() => setFound(null)}>
+          <button type="button" className="mt-1 min-h-11 w-full text-center text-[13px] text-ink-3" onClick={reset}>
             Scan another
           </button>
         </div>
       )}
 
-      <form
-        className="mt-4 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handle(manual);
-        }}
-      >
-        <Input
-          value={manual}
-          onChange={(e) => setManual(e.target.value)}
-          placeholder="Or type a barcode…"
-          aria-label="Barcode number"
-          name="barcode"
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          inputMode="numeric"
-        />
-        <Button type="submit" variant="soft" className="h-11 shrink-0" aria-label="Look up barcode">
-          <ScanBarcode size={18} />
-        </Button>
-      </form>
-      <Button
-        variant="ghost"
-        className="mt-2 w-full"
-        onClick={() => {
-          onClose();
-          openItemForm();
-        }}
-      >
-        <Plus size={16} /> Add item without barcode
-      </Button>
+      {!unknown && !pack.busy && (
+        <>
+          <form
+            className="mt-4 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handle(manual);
+            }}
+          >
+            <Input
+              value={manual}
+              onChange={(e) => setManual(e.target.value)}
+              placeholder="Or type the number under the bars"
+              aria-label="Barcode number"
+              name="barcode"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              inputMode="numeric"
+            />
+            <Button type="submit" variant="soft" className="h-11 shrink-0" aria-label="Look up barcode" disabled={!manual.trim() || !!busy}>
+              <ScanBarcode size={18} aria-hidden="true" />
+            </Button>
+          </form>
+          <Button
+            variant="ghost"
+            className="mt-2 w-full"
+            onClick={() => {
+              onClose();
+              openItemForm();
+            }}
+          >
+            <Plus size={16} aria-hidden="true" /> Add item without barcode
+          </Button>
+        </>
+      )}
     </Sheet>
   );
 }

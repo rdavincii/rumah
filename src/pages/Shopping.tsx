@@ -294,10 +294,10 @@ function ListItem({ r, open, onTick, onBuy, onMore, onRemove, onSkip }: { r: Row
       trailing={r.item ? [{ label: 'Skip next shopping', tone: 'grey', icon: <SkipForward size={18} strokeWidth={1.75} aria-hidden />, onPress: onSkip }] : []}
     >
       <div className="flex min-h-15 items-center gap-1 pr-1">
-        <button type="button" onClick={r.item ? onTick : tick} aria-expanded={r.item ? open : undefined} aria-label={r.item ? `Bought ${r.name}` : `Got ${r.name}`} className="grid size-13 shrink-0 place-items-center rounded-full">
+        <button type="button" data-sfx={r.item ? 'switch' : 'tick'} onClick={r.item ? onTick : tick} aria-expanded={r.item ? open : undefined} aria-label={r.item ? `Bought ${r.name}` : `Got ${r.name}`} className="grid size-13 shrink-0 place-items-center rounded-full">
           <Tick on={open || ticked} className="size-7" />
         </button>
-        <button type="button" onClick={r.item ? onTick : tick} tabIndex={-1} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left">
+        <button type="button" data-sfx={r.item ? 'switch' : 'tick'} onClick={r.item ? onTick : tick} tabIndex={-1} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left">
           {r.item && <ItemThumb item={r.item} size={38} />}
           <span className={cx('min-w-0 flex-1', ticked && 'text-ink-3 line-through')}>
             <span className="block truncate text-[15px] font-medium">{r.name}</span>

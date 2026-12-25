@@ -15,8 +15,11 @@ import {
   shoppingTickOps,
   spreadDiscounts,
   type ParsedReceipt,
+  type ReceiptLine,
 } from './receipt';
-import { normaliseReceiptName } from './receiptLines';
+import type { Spot } from './dotPhoto';
+import { normaliseReceiptName, type MatchHow } from './receiptLines';
+import type { ReceiptMemory } from './receiptMemory';
 import type { Category, Item, Op, Purchase, ShoppingEntry } from './types';
 import { estimateLineMeal, isEatenFood, mealTypeAtHour, namesNote, type ReceiptMealLine } from './food/fromReceipt';
 import type { FoodRef } from './food/model';
@@ -65,9 +68,17 @@ export interface DraftLine extends ReceiptMealLine {
   kind: ReceiptGroup;
   /** Matched / picked inventory item. */
   itemId?: string;
-  how?: 'learned' | 'barcode' | 'fuzzy';
-  /** A first-time fuzzy match: ask "Is X your Y?" before trusting it. */
+  how?: MatchHow;
+  /** A match with room for doubt: ask "Is X your Y?" before trusting it. */
   confirm?: boolean;
+  /** Part of the line was hard to read. */
+  unsure?: boolean;
+  /** The printed price of one (sen), when quantity times that is not the line total. */
+  odd?: number;
+  /** The person looked at it and said it is right. */
+  checked?: boolean;
+  /** Where the line is in the photo. */
+  spot?: Spot;
   /** Remember the printed name on the item when saving. */
   learn?: boolean;
   /** Not in inventory: add it as a new item ("Add to inventory" tick). */
@@ -76,22 +87,35 @@ export interface DraftLine extends ReceiptMealLine {
   linkMealId?: string;
 }
 
+/** The printed quantity and price do not make the printed line total (weighed goods round to a sen or two). */
+function isOdd(l: ReceiptLine): boolean {
+  if (l.fee || l.discount || !(l.qty > 0) || !(l.unitPrice > 0) || !(l.total > 0)) return false;
+  return Math.abs(l.qty * l.unitPrice - l.total) > Math.max(0.025, l.total * 0.01);
+}
+
+/** Rounding this small is never worth a question. */
+const ROUNDING_SEN = 2;
+
 /**
  * Review lines for a parsed receipt: discounts spread into the items' net prices (an unplaced discount
- * stays an Other line), each line matched (learned name, barcode, then fuzzy) and put in a group,
- * meals with an instant calorie estimate from the food list.
+ * stays an Other line), each line matched (learned name, barcode, the reader's pick, then the closest name) and put in a group,
+ * meals with an instant calorie estimate from the food list. `memory` is what was done with the same lines before.
  */
-export function buildDraftLines(parsed: ParsedReceipt, items: Item[], foods: FoodRef[], newIdFn: () => string = defaultNewId): DraftLine[] {
-  const { lines, leftoverRM } = spreadDiscounts(parsed.items ?? []);
+export function buildDraftLines(parsed: ParsedReceipt, items: Item[], foods: FoodRef[], newIdFn: () => string = defaultNewId, memory?: Pick<ReceiptMemory, 'line'>): DraftLine[] {
+  const { lines, leftoverRM } = spreadDiscounts((parsed.items ?? []).map((l) => (isOdd(l) ? { ...l, odd: Math.round(l.unitPrice * 100) } : l)));
   const out: DraftLine[] = [];
   for (const l of lines) {
     const name = (l.name ?? '').trim();
     if (!name) continue;
     const qty = Number(l.qty) > 0 ? Number(l.qty) : 1;
     const total = Number.isFinite(Number(l.total)) && Number(l.total) !== 0 ? Number(l.total) : qty * (Number(l.unitPrice) || 0);
-    const m = isFeeLine(name) ? null : matchReceiptLine({ name, rawName: l.rawName, barcode: l.barcode }, items);
-    const kind = receiptGroup(name, l.category, !!m);
-    const est = kind === 'meal' ? estimateLineMeal(name, qty, foods) : null;
+    const fee = l.fee || isFeeLine(name);
+    const before = fee ? undefined : memory?.line(l.rawName, name);
+    const found = fee ? null : matchReceiptLine({ name, rawName: l.rawName, barcode: l.barcode, itemId: l.itemId, beforeId: before?.itemId }, items);
+    // It was put in another group last time, so a name that only looks like an item does not pull it back into stock.
+    const m = found && before && before.kind !== 'grocery' && found.how !== 'learned' && found.how !== 'barcode' ? null : found;
+    const kind = fee ? 'other' : m && (m.how === 'learned' || m.how === 'barcode') ? 'grocery' : (before?.kind ?? receiptGroup(name, l.category, !!m));
+    const est = kind !== 'meal' ? null : before?.meal?.kcal != null ? mealAgain(before.meal, qty) : estimateLineMeal(name, qty, foods);
     const packG = kind === 'grocery' ? packGSuggestion(m?.item ?? { name }, l.rawName || name) : undefined;
     out.push({
       key: newIdFn(),
@@ -106,9 +130,12 @@ export function buildDraftLines(parsed: ParsedReceipt, items: Item[], foods: Foo
       how: m?.how,
       confirm: kind === 'grocery' && !!m?.confirm,
       learn: false,
-      addNew: kind === 'grocery' && !m,
+      addNew: kind === 'grocery' && !m && !before?.notStocked,
       packG,
-      on: kind === 'meal',
+      ...(l.unsure ? { unsure: true } : {}),
+      ...((l as ReceiptLine & { odd?: number }).odd ? { odd: (l as ReceiptLine & { odd?: number }).odd } : {}),
+      ...(l.spot ? { spot: l.spot } : {}),
+      on: kind === 'meal' && !before?.notLogged,
       servingLabel: est?.servingLabel ?? '1 serving',
       kcal: est?.kcal ?? null,
       proteinG: est?.proteinG ?? null,
@@ -121,7 +148,29 @@ export function buildDraftLines(parsed: ParsedReceipt, items: Item[], foods: Foo
   }
   const left = Math.round(leftoverRM * 100);
   if (left !== 0) out.push(otherLine(newIdFn(), 'Discount', left));
+  const off = parsed.total && parsed.total > 0 ? Math.round(parsed.total * 100) - linesSen(out) : 0;
+  if (off !== 0 && Math.abs(off) <= ROUNDING_SEN && out.length) out.push(otherLine(newIdFn(), 'Rounding', off));
   return out;
+}
+
+export const SAME_AS_LAST = 'The same numbers as last time.';
+
+/** The numbers a line was logged with last time, for this quantity. */
+function mealAgain(meal: Meal, qty: number): ReturnType<typeof estimateLineMeal> {
+  const k = qty / (meal.quantity > 0 ? meal.quantity : 1);
+  const n1 = (v: number | undefined) => (v == null ? undefined : Math.round(v * k * 10) / 10);
+  return {
+    foodName: meal.foodName,
+    servingLabel: meal.servingLabel || '1 serving',
+    quantity: qty,
+    kcal: meal.kcal == null ? undefined : Math.round(meal.kcal * k),
+    proteinG: n1(meal.proteinG),
+    carbsG: n1(meal.carbsG),
+    fatG: n1(meal.fatG),
+    nutritionSource: meal.nutritionSource,
+    confidence: meal.confidence,
+    note: SAME_AS_LAST,
+  };
 }
 
 /** A plain Other line (tax, rounding, adjustment, unplaced discount). */
@@ -203,6 +252,8 @@ export interface ReviewLine {
 export interface ReceiptSaveInput {
   lines: ReviewLine[];
   store: string;
+  /** The shop as the receipt prints it. */
+  storeRead?: string;
   /** YYYY-MM-DD */
   date: string;
   /** HH:MM when known (printed on the receipt or picked). */
@@ -327,6 +378,7 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
   const id = input.newId ?? defaultNewId;
   const now = input.now ?? Date.now();
   const store = input.store.trim();
+  const storeRead = input.storeRead?.trim();
   const { memberId, date, tz } = input;
   const paymentMethod = input.paymentMethod?.trim() || undefined;
   const receiptId = id();
@@ -352,7 +404,8 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
   for (const l of lines) {
     const name = l.name.trim();
     const qty = l.qty > 0 ? l.qty : 1;
-    const out: ExpenseLine = { name, qty, totalSen: Math.round(l.totalSen), kind: l.kind };
+    const raw = l.rawName?.trim();
+    const out: ExpenseLine = { name, qty, totalSen: Math.round(l.totalSen), kind: l.kind, ...(raw && raw !== name ? { raw } : {}) };
 
     if (l.kind === 'grocery') {
       let item = l.itemId ? knownItems.find((i) => i.id === l.itemId) : undefined;
@@ -456,7 +509,7 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
     lines: outLines,
   };
   ops.unshift(
-    { t: 'upsert', table: 'receipts', row: strip({ id: receiptId, store, date, total: r2(amountSen / 100), itemCount: outLines.length, memberId }) },
+    { t: 'upsert', table: 'receipts', row: strip({ id: receiptId, store, date, total: r2(amountSen / 100), itemCount: outLines.length, memberId, storeRead: storeRead && storeRead !== store ? storeRead : undefined }) },
     { t: 'upsert', table: 'expenses', row: strip(e) },
   );
   return { ops, receiptId, expenseId, amountSen, mealIds, itemIds, restocked, already, added, meals, lines: outLines };

@@ -1,6 +1,6 @@
-// Barcode lookup via Open Food Facts, falling back to Open Beauty Facts
-// (skincare / bath) and Open Products Facts (household). Free, no key.
+// Barcode lookup in the free Open Facts databases (food, beauty, household, pet food), all at once. No key.
 import type { Category } from './types';
+import { codeKey, codeVariants, isShopCode } from './barcode';
 import { guessCategory } from './receipt';
 
 export interface ProductInfo {
@@ -17,11 +17,13 @@ const SOURCES: { host: string; label: string; fallback: Category }[] = [
   { host: 'world.openfoodfacts.org', label: 'Open Food Facts', fallback: 'pantry' },
   { host: 'world.openbeautyfacts.org', label: 'Open Beauty Facts', fallback: 'skincare' },
   { host: 'world.openproductsfacts.org', label: 'Open Products Facts', fallback: 'household' },
+  { host: 'world.openpetfoodfacts.org', label: 'Open Pet Food Facts', fallback: 'other' },
 ];
 
 interface OffProduct {
   product_name?: string;
   product_name_en?: string;
+  product_name_ms?: string;
   generic_name?: string;
   brands?: string;
   image_front_small_url?: string;
@@ -29,37 +31,87 @@ interface OffProduct {
   quantity?: string;
 }
 
-export async function lookupBarcode(barcode: string, signal?: AbortSignal): Promise<ProductInfo | null> {
-  const code = barcode.replace(/\D/g, '');
-  if (!code) return null;
-  for (const src of SOURCES) {
-    try {
-      const res = await fetch(
-        `https://${src.host}/api/v2/product/${code}.json?fields=product_name,product_name_en,generic_name,brands,image_front_small_url,image_url,quantity`,
-        { signal },
-      );
-      if (!res.ok) continue;
-      const data = (await res.json()) as { status?: number; product?: OffProduct };
-      const p = data.product;
-      if (data.status !== 1 || !p) continue;
-      const name = (p.product_name_en || p.product_name || p.generic_name || '').trim();
-      if (!name) continue;
-      const brand = p.brands?.split(',')[0]?.trim();
-      const guessed = guessCategory(name);
-      return {
-        barcode: code,
-        name: p.quantity && !name.includes(p.quantity) ? `${name} ${p.quantity}` : name,
-        brand,
-        imageUrl: p.image_front_small_url || p.image_url,
-        quantity: p.quantity,
-        category: guessed === 'other' ? src.fallback : guessed,
-        source: src.label,
-      };
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') throw e;
-    }
+const FIELDS = 'product_name,product_name_en,product_name_ms,generic_name,brands,image_front_small_url,image_url,quantity';
+/** A database that has not answered by now is left out. */
+const LOOKUP_MS = 5000;
+
+/** One product database: the product, or null when it does not have it. Throws when it cannot be reached. */
+async function askSource(src: (typeof SOURCES)[number], code: string, signal?: AbortSignal): Promise<ProductInfo | null> {
+  const ctl = new AbortController();
+  const stop = () => ctl.abort();
+  signal?.addEventListener('abort', stop);
+  const timer = setTimeout(stop, LOOKUP_MS);
+  try {
+    const res = await fetch(`https://${src.host}/api/v2/product/${code}.json?fields=${FIELDS}`, { signal: ctl.signal });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`${src.label} returned ${res.status}`);
+    const data = (await res.json()) as { status?: number; product?: OffProduct };
+    const p = data.product;
+    const name = (p?.product_name_en || p?.product_name_ms || p?.product_name || p?.generic_name || '').trim();
+    if (data.status !== 1 || !p || !name) return null;
+    const guessed = guessCategory(name);
+    return {
+      barcode: code,
+      name: p.quantity && !name.includes(p.quantity) ? `${name} ${p.quantity}` : name,
+      brand: p.brands?.split(',')[0]?.trim(),
+      imageUrl: p.image_front_small_url || p.image_url,
+      quantity: p.quantity,
+      category: guessed === 'other' ? src.fallback : guessed,
+      source: src.label,
+    };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
   }
-  return null;
+}
+
+const SEEN_KEY = 'rumah.products';
+const DAY = 86_400_000;
+type Seen = Record<string, { at: number; info: ProductInfo | null }>;
+
+/** What a scan found before: known products for three months, unknown ones for a day (someone may have added them). */
+function readSeen(): Seen {
+  try {
+    return (JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}') as Seen) ?? {};
+  } catch {
+    return {};
+  }
+}
+function writeSeen(key: string, info: ProductInfo | null) {
+  try {
+    const rows = Object.entries({ ...readSeen(), [key]: { at: Date.now(), info } }).sort((a, b) => b[1].at - a[1].at);
+    localStorage.setItem(SEEN_KEY, JSON.stringify(Object.fromEntries(rows.slice(0, 150))));
+  } catch {
+    /* storage is full or off: it is only a shortcut */
+  }
+}
+
+/**
+ * A barcode in the free product databases, all asked at the same time.
+ * Null when none of them has it; throws when none could be reached.
+ */
+export async function lookupBarcode(barcode: string, signal?: AbortSignal): Promise<ProductInfo | null> {
+  const codes = codeVariants(barcode);
+  if (!codes.length || isShopCode(codes[0]!)) return null;
+  const key = codeKey(codes[0]!);
+  const seen = readSeen()[key];
+  if (seen && Date.now() - seen.at < (seen.info ? 90 * DAY : DAY)) return seen.info;
+  let failed = 0;
+  const first = SOURCES.map((s) =>
+    askSource(s, codes[0]!, signal).catch(() => {
+      failed++;
+      return null;
+    }),
+  );
+  let info: ProductInfo | null = null;
+  // In this order, but none waits for the one before it to start.
+  for (const p of first) if ((info = await p)) break;
+  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+  if (!info && failed === SOURCES.length) throw new Error('No product database could be reached.');
+  // The same pack under another way of writing its code.
+  for (const c of codes.slice(1, 4)) info ??= await askSource(SOURCES[0]!, c, signal).catch(() => null);
+  if (info || !failed) writeSeen(key, info);
+  return info;
 }
 
 export interface ProductPhotoResult {

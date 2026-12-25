@@ -1,3 +1,4 @@
+import { codeKey, codeVariants, sameCode } from '@/lib/barcode';
 import { rememberFood, similarity } from './foods';
 import { getKey } from './keys';
 import type { FoodRef } from './model';
@@ -145,19 +146,42 @@ export async function searchWebFoods(query: string, signal?: AbortSignal, estima
   return foods;
 }
 
-/** Barcode -> food. Open Food Facts first, then USDA branded foods (exact GTIN match). null = not found; throws when offline. */
+/** A database gets this long to answer for a barcode. */
+const BARCODE_MS = 5000;
+const within = (signal?: AbortSignal): AbortSignal => {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), BARCODE_MS);
+  signal?.addEventListener('abort', () => (clearTimeout(timer), ctl.abort()));
+  return ctl.signal;
+};
+
+/** Barcode -> food. Open Food Facts first, then USDA branded foods (exact GTIN match) for American codes. null = not found; throws when offline. */
 export async function lookupBarcode(code: string, signal?: AbortSignal): Promise<FoodRef | null> {
   const digits = code.replace(/\D/g, '');
   if (digits.length < 8 || digits.length > 14) throw new Error('A barcode has 8 to 14 digits.');
   let offErr: unknown = null;
+  for (const c of [...new Set([digits, ...codeVariants(digits)])].slice(0, 3)) {
+    try {
+      const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${c}.json?fields=code,product_name,brands,nutriments,serving_size,serving_quantity`, { signal: within(signal) });
+      // 404 is how it says "not here".
+      if (!res.ok && res.status !== 404) throw new Error(`Food database returned ${res.status}`);
+      const d = (await res.json()) as { status?: number; product?: OffProduct };
+      const f = d.status === 1 && d.product ? offToFood({ code: digits, ...d.product }, true) : null;
+      if (f) { rememberFood(f); return f; }
+    } catch (e) {
+      offErr = e;
+      break;
+    }
+  }
+  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+  // The American list only has American packs: a longer code is never in it.
+  if (codeKey(digits).length > 12) {
+    if (offErr) throw offErr;
+    return null;
+  }
   try {
-    const d = await getJson(`https://world.openfoodfacts.org/api/v2/product/${digits}.json?fields=code,product_name,brands,nutriments,serving_size,serving_quantity`, signal);
-    const f = d.status === 1 && d.product ? offToFood({ code: digits, ...d.product }, true) : null;
-    if (f) { rememberFood(f); return f; }
-  } catch (e) { offErr = e; }
-  try {
-    const d = await getJson(fdcUrl(digits, 'Branded'), signal);
-    const hit = (d.foods ?? []).find((x: FdcFood) => x.gtinUpc && x.gtinUpc.replace(/^0+/, '') === digits.replace(/^0+/, ''));
+    const d = await getJson(fdcUrl(digits, 'Branded'), within(signal));
+    const hit = (d.foods ?? []).find((x: FdcFood) => sameCode(x.gtinUpc, digits));
     const f = hit ? mapFdcFoods({ foods: [hit] }, hit.description, 1)[0] ?? null : null;
     if (f) { rememberFood(f); return f; }
     if (offErr) throw offErr;

@@ -193,6 +193,7 @@ export function Layout() {
           if (!e.defaultPrevented && on) toTop();
         }}
         aria-description="Long-press to arrange tabs"
+        data-sfx="tab"
         className={cx(
           'relative flex h-15 select-none flex-col items-center justify-center gap-0.5 text-xs [-webkit-touch-callout:none]',
           on ? 'font-semibold text-accent' : 'font-medium text-ink-3',
@@ -224,7 +225,7 @@ export function Layout() {
       <nav aria-label="Tabs" className="tab-fade pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(calc(env(safe-area-inset-bottom)-6px),12px)] pt-6 md:hidden">
         <div className="panel pointer-events-auto mx-auto grid max-w-md grid-cols-[1fr_1fr_64px_1fr_1fr] items-center rounded-3xl bg-raised shadow-[0_10px_30px_var(--shade)]">
           {tabs.slice(0, 2).map(tabLink)}
-          <button type="button" aria-label="Add" onClick={openAdd} className="mx-auto grid size-12 place-items-center rounded-full bg-pop text-pop-ink">
+          <button type="button" aria-label="Add" data-sfx="tab" onClick={openAdd} className="mx-auto grid size-12 place-items-center rounded-full bg-pop text-pop-ink">
             <Plus size={26} strokeWidth={2.2} aria-hidden="true" />
           </button>
           {tabs.slice(2).map(tabLink)}
@@ -276,13 +277,14 @@ function SideMenu({ tabs, tab, pathname, shoppingCount, onArrange }: { tabs: typ
           const on = tab === t && !subs?.some((x) => pathname.startsWith(x.to));
           return (
             <div key={t}>
-              <Link to={to} aria-current={on ? 'page' : undefined} className={cx(row, on ? 'bg-accent-soft font-semibold text-accent' : tab === t ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-muted')}>
+              <Link to={to} data-sfx="tab" aria-current={on ? 'page' : undefined} className={cx(row, on ? 'bg-accent-soft font-semibold text-accent' : tab === t ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-muted')}>
                 <Icon size={18} strokeWidth={1.9} aria-hidden="true" /> {label}
               </Link>
               {subs?.map((x) => (
                 <NavLink
                   key={x.to}
                   to={x.to}
+                  data-sfx="tab"
                   className={({ isActive }) => cx(row, 'ml-7 h-9', isActive ? 'bg-accent-soft font-semibold text-accent' : 'text-ink-2 hover:bg-muted')}
                 >
                   {x.label}
