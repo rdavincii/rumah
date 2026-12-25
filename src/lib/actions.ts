@@ -62,16 +62,22 @@ export interface BuyInput {
   receiptId?: string;
 }
 
+/** The "bought" history entry of a purchase: same id with a suffix, so deleting one can find the other. */
+export const boughtEventId = (purchaseId: string) => `${purchaseId}-b`;
+/** Units a receipt added on top of a purchase that was tapped "Bought" first. */
+export const moreEventId = (purchaseId: string) => `${purchaseId}-m`;
+
 /** "Bought" - add stock, log the purchase, clear it off the shopping list. */
 export function buyItem(item: Item, input: BuyInput, ctx: Ctx, shopping: ShoppingEntry[] = []): Op[] {
   const qty = round(Math.max(0, input.qty));
   const date = input.date ?? isoDate(ctx.now ?? new Date());
+  const purchaseId = newId();
   const ops: Op[] = [
     {
       t: 'upsert',
       table: 'purchases',
       row: {
-        id: newId(),
+        id: purchaseId,
         itemId: item.id,
         name: item.name,
         category: item.category,
@@ -84,7 +90,7 @@ export function buyItem(item: Item, input: BuyInput, ctx: Ctx, shopping: Shoppin
         memberId: ctx.memberId,
       },
     },
-    { t: 'upsert', table: 'events', row: { id: newId(), itemId: item.id, type: 'bought', qty, memberId: ctx.memberId, at: at(ctx) } },
+    { t: 'upsert', table: 'events', row: { id: boughtEventId(purchaseId), itemId: item.id, type: 'bought', qty, memberId: ctx.memberId, at: at(ctx) } },
     { t: 'inc', table: 'items', id: item.id, field: 'qty', delta: qty },
   ];
   const patch: { id: string } & Record<string, unknown> = { id: item.id, snoozeUntil: '', skipTripAt: '' };

@@ -16,6 +16,7 @@ import { Avatar, Badge, Button, Card, ProgressBar, cx } from './ui';
 import { SwipeActions } from './SwipeActions';
 import { commitWithUndo, toast } from './toast';
 import { tapUsed } from '@/pages/food/stockLog';
+import { askConfirm } from '@/features/me/ui/Confirm';
 
 export function ItemThumb({ item, size = 48 }: { item: Item; size?: number }) {
   const cat = categoryInfo(item.category);
@@ -90,8 +91,8 @@ export function useQuickActions() {
   const ctx = { memberId: me?.id };
   return {
     used: (item: Item) => tapUsed(item, me?.id),
-    finished: (item: Item) => {
-      if (item.qty > tapAmount(item) && !confirm(`Mark all ${stockLabel(item)} of ${item.name} as finished?`)) return;
+    finished: async (item: Item) => {
+      if (item.qty > tapAmount(item) && !(await askConfirm({ title: `Finished all of ${item.name}?`, message: `You still have ${stockLabel(item)}. It will all be marked as finished.`, confirmLabel: 'All finished' }))) return;
       commitWithUndo(finishItem(item, ctx), `${item.name} finished. Added to shopping.`);
     },
     /** Days-in-use items: start a new one. */
@@ -262,8 +263,9 @@ function ItemRowImpl({ item, f, location, owner }: ItemWithForecast & { location
 
 /**
  * Circular SVG donut badge (32x32) showing open-pack percentage in the center:
- * 100% = solid green circle with high-contrast text (white in light mode, black in dark mode);
- * <100% = donut ring: Yellow (>60%), Orange (26–60%), Red (<=25% or low/out).
+ * 100% = solid green circle; under 100% = donut ring: yellow (over 60%), orange (26–60%),
+ * red (25% or less, or low/out). The ring carries the colour, the number stays in ink so it is
+ * readable at 11px, and the "%" is left to the label for screen readers (it does not fit).
  */
 export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
   const pct = openPackPercent(item, f);
@@ -272,15 +274,14 @@ export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
     return (
       <span
         aria-label="100% left"
-        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm dark:bg-emerald-400 dark:text-zinc-950"
+        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok text-white shadow-sm dark:text-black"
       >
-        <span className="text-[9px] font-bold leading-none tracking-tighter tabular-nums">100%</span>
+        <span className="text-[11px] font-semibold leading-none tabular-nums">100</span>
       </span>
     );
   }
   const level = pct <= 25 || f.status === 'out' || f.status === 'low' ? 'low' : pct <= 60 ? 'mid' : 'high';
-  const strokeCls = level === 'low' ? 'text-red-500' : level === 'mid' ? 'text-orange-500' : 'text-yellow-400';
-  const textCls = level === 'low' ? 'text-red-500 dark:text-red-400' : level === 'mid' ? 'text-orange-500 dark:text-orange-400' : 'text-yellow-600 dark:text-yellow-300';
+  const strokeCls = level === 'low' ? 'text-level-low' : level === 'mid' ? 'text-level-mid' : 'text-level-high';
   const r = 13;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
@@ -306,7 +307,7 @@ export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
           />
         )}
       </svg>
-      <span className={cx('relative text-[9px] font-bold leading-none tracking-tighter tabular-nums', textCls)}>{pct}%</span>
+      <span className="relative text-[11px] font-semibold leading-none text-ink tabular-nums">{pct}</span>
     </span>
   );
 }

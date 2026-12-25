@@ -4,7 +4,7 @@
 - **Local Repo Path:** `C:\dev\rumah`
 - **GitHub Repository:** `https://github.com/rdavincii/rumah.git` (branch: `main`)
 - **Live Production URL:** `https://rdavincii.github.io/rumah/` (deployed automatically via GitHub Actions on push to `main`)
-- **Current Version:** **v1.51** (51 commits total; see section 6 for what it changed; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
+- **Current Version:** **v1.52** (section 7; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
 - **Knowledge Graph:** `C:\dev\rumah\graphify-out\graph.json` & `GRAPH_REPORT.md` (run `graphify update .` after modifying code files)
 - **Important Constraint:** Do **not** touch `d:\Google Drive\...\Daywell` or `Daymark` repos; all active work is in `C:\dev\rumah`.
 
@@ -157,9 +157,22 @@ Types, tests (929) and build passed before release. `apps-script/Code.gs` change
 - Swipe tips corrected (left = Shopping list / Edit, right = Delete). Duplicate `ConfirmHost` removed from To-do. Garbled "goal reached" text fixed.
 
 ### Known, not done
-- Buying from the Shopping list and then scanning the same receipt still counts the purchase twice.
-- Deleting a meal does not give stock back; deleting a receipt spend leaves the stock it added.
-- Today "Groceries this month" sums purchases only, so it can differ from Money.
-- A paused (irritated skin) night still counts the retinol product on tick.
-- Two open tabs can overwrite each other's unsent queue.
-- Design-rule misses listed by the review: 9 px donut text, raw colour classes in `ItemCard.tsx`, browser `confirm()` in several places, the header pencil that repeats the round button on Item detail, a few touch targets under 44 px in Money and Settings.
+All six items listed here were fixed in v1.52 (section 7).
+
+## 7. v1.52 (25 Dec 2026)
+- **Buy, then scan:** `receiptSave.ts` takes `purchases` and claims a same-day hand-ticked purchase (no `receiptId`) for the receipt; only units beyond it are added to stock. Stock events of a purchase have fixed ids (`boughtEventId`, `moreEventId` in `actions.ts`).
+- **Deleting gives stock back:** receipt spends (`receiptSpendDeleteOps` in `pages/money/model.ts`) and meals (`mealStockBackOps` in `lib/food/inventoryParts.ts`). A meal made by a "Used" tap asks first in `MealSheet`.
+- **Today groceries** use `spendEntries`, the same source as Money.
+- **Resting skin:** `restingItemIds` in `skincareUsage.ts`; the night that stung still counts.
+- **Two tabs:** the unsent queue is merged with the one on disk in one transaction (`db.ts`), and only one tab syncs at a time (`syncLock`, Web Locks).
+- **Dialogs:** never use `confirm()` or `alert()`; use `await askConfirm({...})` from `features/me/ui/Confirm.tsx`.
+- **Empty screens:** `<Empty figure="basket|drawer|plot">` draws a Hairline figure (`@lucasmarkes/hairline`, MIT, own 10 kB chunk). Only for a whole tab that is empty.
+- **Looked at and left out:** Astryx (`@astryxdesign/core`). One Button is 66 kB of JS plus 54 kB of CSS (gzip), and it would replace our own design system.
+
+### Known, not done
+- Deleting a single purchase (not a receipt) in Money leaves the stock it added.
+- Local-only mode (no Sheet) with two tabs open: the last tab to save wins.
+- Changing a habit's linked item after ticking it: un-ticking does not give back what the old item lost.
+- A second toast replaces the first, so the first Undo is gone.
+- "New location" in the item form still uses the browser's `prompt()`.
+- `FoodHome` re-renders on every key typed in the quick-add box.

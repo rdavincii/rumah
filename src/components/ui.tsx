@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { markRouteChange } from '@/lib/motion';
 import { ChevronRight } from 'lucide-react';
+import { EmptyFigure, type EmptyFigureName } from './EmptyFigure';
 import { DateTimeField } from '@/components/DateTimeField';
 import { isoDate } from '@/lib/dates';
 import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/decimal';
@@ -165,8 +166,8 @@ export function ProgressBar({ value, tone = 'accent' }: { value: number; tone?: 
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
       <div
-        className={cx('h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none', tone === 'accent' && 'bg-accent', tone === 'warn' && 'bg-warn', tone === 'danger' && 'bg-danger')}
-        style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }}
+        className={cx('h-full w-full rounded-full transition-transform duration-(--duration-base) ease-out motion-reduce:transition-none', tone === 'accent' && 'bg-accent', tone === 'warn' && 'bg-warn', tone === 'danger' && 'bg-danger')}
+        style={{ transform: `translateX(${Math.round(Math.max(0, Math.min(1, value)) * 100) - 100}%)` }}
       />
     </div>
   );
@@ -194,10 +195,11 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
   );
 }
 
-export function Empty({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
+/** `figure` swaps the icon for a line drawing: only for a whole tab with nothing in it yet. */
+export function Empty({ icon, figure, title, body, action }: { icon?: ReactNode; figure?: EmptyFigureName; title: string; body?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center px-6 py-10 text-center">
-      {icon && <div className="mb-3 text-ink-3">{icon}</div>}
+    <div className={cx('flex flex-col items-center px-6 text-center', figure ? 'pb-8 pt-5' : 'py-10')}>
+      {figure ? <EmptyFigure name={figure} fallback={icon} /> : icon && <div className="mb-3 text-ink-3">{icon}</div>}
       <p className="font-medium">{title}</p>
       {body && <p className="mt-1 max-w-xs text-sm text-ink-3">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -653,7 +655,7 @@ export function ComboSelect({
             if (!value.trim()) onChange(list[0] && !emptyLabel ? list[0] : '');
             setTyping(false);
           }}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-medium text-accent"
+          className="absolute inset-y-0 right-0 px-3.5 text-xs font-medium text-accent"
         >
           {value.trim() ? 'Done' : 'Cancel'}
         </button>

@@ -9,6 +9,7 @@ import { Button, Group, ListRow } from '@/components/ui';
 import { toast } from '@/components/toast';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
+import { askConfirm } from '@/features/me/ui/Confirm';
 import { SHORTCUT_NAME, SHORTCUT_REVIEW_LABEL, newShareToken, rememberShareToken, savedShareToken } from '@/lib/shareShortcut';
 
 async function copy(text: string, what: string) {
@@ -44,7 +45,7 @@ export function ShortcutSetupPage() {
 
   async function makeToken() {
     if (!cfg || !memberId) return;
-    if (token && !window.confirm('Make a new token? The Shortcut stops working until you paste the new one into it.')) return;
+    if (token && !(await askConfirm({ title: 'Make a new token?', message: 'The Shortcut stops working until you paste the new one into it.', confirmLabel: 'New token' }))) return;
     setBusy(true);
     const next = newShareToken();
     try {
@@ -62,7 +63,7 @@ export function ShortcutSetupPage() {
 
   async function removeToken() {
     if (!cfg || !memberId) return;
-    if (!window.confirm('Turn off the Shortcut? It stops logging meals until you make a new token.')) return;
+    if (!(await askConfirm({ title: 'Turn off the Shortcut?', message: 'It stops logging meals until you make a new token.', confirmLabel: 'Turn off', danger: true }))) return;
     setBusy(true);
     try {
       await api.setShareToken(cfg, memberId, '');

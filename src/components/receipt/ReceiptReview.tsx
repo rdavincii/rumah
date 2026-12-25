@@ -391,9 +391,11 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
       paymentMethod: payment,
       items: tables.items,
       shopping: tables.shopping,
+      purchases: tables.purchases,
     });
     const parts = [`Saved ${formatRM(plan.amountSen)}`];
     if (plan.restocked - plan.added > 0) parts.push(`${plan.restocked - plan.added} restocked`);
+    if (plan.already) parts.push(`${plan.already} already in stock`);
     if (plan.added) parts.push(`${plan.added} new item${plan.added === 1 ? '' : 's'}`);
     if (plan.meals) parts.push(`${plan.meals} meal${plan.meals === 1 ? '' : 's'} logged`);
     const alert = checkBudget({ add: { id: plan.expenseId, ts: Date.now(), amountSen: plan.amountSen, category: pickedCat, scope, memberId } });

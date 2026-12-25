@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BellOff, ChevronLeft, ListPlus, Pencil, Plus, RotateCcw, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
+import { BellOff, ChevronLeft, ListPlus, Plus, RotateCcw, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { ItemThumb, QuickActions, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping, useMissing } from '@/components/ItemCard';
@@ -19,6 +19,7 @@ import type { EventType, Item } from '@/lib/types';
 import { PACKS_AVERAGED, usesLeftLabel } from '@/lib/uses';
 import { EatLogToggle } from '@/pages/food/EatLogToggle';
 import { removeUse } from '@/pages/food/stockLog';
+import { askConfirm } from '@/features/me/ui/Confirm';
 
 // The chart library is large: load it only when an item has a price history to draw.
 const PriceChart = lazy(() => import('@/pages/item/PriceChart').then((m) => ({ default: m.PriceChart })));
@@ -120,14 +121,6 @@ export function ItemDetailPage() {
         >
           <ChevronLeft size={26} strokeWidth={2} aria-hidden />
           Back
-        </button>
-        <button
-          type="button"
-          aria-label="Edit item"
-          onClick={() => openItemForm({ itemId: item.id })}
-          className="-mr-1 flex h-11 w-11 items-center justify-end text-accent active:opacity-60"
-        >
-          <Pencil size={20} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
 
@@ -276,8 +269,8 @@ export function ItemDetailPage() {
               size="sm"
               variant="outline"
               className="shrink-0 px-2.5 text-xs"
-              onClick={() => {
-                if (confirm(`Throw away the remaining ${stockLabel(item)}? It will be counted as waste.`))
+              onClick={async () => {
+                if (await askConfirm({ title: `Throw away ${stockLabel(item)}?`, message: 'It will be counted as waste.', confirmLabel: 'Throw away', danger: true }))
                   commitWithUndo(expireItem(item, { memberId: me?.id }), `${item.name} thrown away`);
               }}
             >
@@ -422,14 +415,14 @@ export function ItemDetailPage() {
         {events.length > 0 && (
           <button
             type="button"
-            onClick={() => {
-              if (!confirm(`Clear all ${events.length} history entr${events.length === 1 ? 'y' : 'ies'} for ${item.name}? Your stock will stay the same.`)) return;
+            onClick={async () => {
+              if (!(await askConfirm({ title: 'Clear the history?', message: `${events.length} entr${events.length === 1 ? 'y' : 'ies'} for ${item.name} will go. Your stock stays the same.`, confirmLabel: 'Clear', danger: true }))) return;
               commitWithUndo(
                 events.map((e) => ({ t: 'delete' as const, table: 'events' as const, id: e.id })),
                 `Cleared history for ${item.name}`,
               );
             }}
-            className="mb-1.5 inline-flex items-center gap-1 text-xs font-medium text-danger active:opacity-60"
+            className="hit-44 mb-1.5 inline-flex items-center gap-1 text-xs font-medium text-danger active:opacity-60"
           >
             <RotateCcw size={13} aria-hidden />
             Reset

@@ -88,7 +88,7 @@ type PricedMeal = Pick<Meal, 'id' | 'expenseId' | 'priceSen'>;
 export function cameFromReceipt(m: Pick<Meal, 'source' | 'expenseId'>): boolean {
   return m.source === 'receipt' || !!m.expenseId;
 }
-type LinkedSpend = Pick<Expense, 'id' | 'amountSen' | 'lines'> & { paymentMethod?: string };
+type LinkedSpend = Pick<Expense, 'id' | 'amountSen' | 'lines' | 'receiptId'> & { paymentMethod?: string };
 
 const validSen = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 
@@ -177,6 +177,14 @@ function removeMealLine(meal: PricedMeal, expense: LinkedSpend, o: { unlink: boo
       ? { t: 'delete', table: 'expenses', id: expense.id }
       : { t: 'upsert', table: 'expenses', row: { id: expense.id, amountSen: amount, ...(lines.length ? { lines: rest } : {}), ...(o.pay ?? {}) } },
   ];
+  // The receipt row follows its spend, so it never points at a spend that is gone or an old total.
+  if (expense.receiptId && lines.length) {
+    ops.push(
+      empty
+        ? { t: 'delete', table: 'receipts', id: expense.receiptId }
+        : { t: 'upsert', table: 'receipts', row: { id: expense.receiptId, total: Math.round(amount) / 100, itemCount: rest.length } },
+    );
+  }
   if (o.unlink) ops.push({ t: 'upsert', table: 'meals', row: { id: meal.id, expenseId: '', priceSen: '' } });
   return ops;
 }

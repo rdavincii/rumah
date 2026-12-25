@@ -19,6 +19,7 @@ import { QuickAdd } from '@/features/me/planner/QuickAdd';
 import { usePlans } from '@/features/me/planner/planData';
 import { applyOrder, useListOrder } from '@/lib/order';
 import { SortToggle } from '@/components/Arrange';
+import { askConfirm } from '@/features/me/ui/Confirm';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 
 type View = 'today' | 'due' | 'all' | 'history';
@@ -229,7 +230,7 @@ export function ChoresPage() {
           {section('Overdue', groups.overdue, planGroups.overdue, 'text-danger', true)}
           {section('Today', groups.today, planGroups.today, 'text-accent')}
           {todayCount > 0 && (groups.week.length > 0 || planGroups.week.length > 0) && (
-            <button type="button" onClick={() => setView('due')} className="mb-5 text-sm font-medium text-accent">
+            <button type="button" onClick={() => setView('due')} className="hit-44 mb-5 text-sm font-medium text-accent">
               See what is coming up this week
             </button>
           )}
@@ -486,8 +487,8 @@ function ChoreForm({ chore, onClose }: { chore?: Chore; onClose: () => void }) {
     onClose();
   };
 
-  const remove = () => {
-    if (!chore || !confirm(`Delete "${chore.name}"?`)) return;
+  const remove = async () => {
+    if (!chore || !(await askConfirm({ title: `Delete ${chore.name}?`, confirmLabel: 'Delete', danger: true }))) return;
     commit([{ t: 'upsert', table: 'chores', row: { id: chore.id, archived: true } }]);
     toast(`Deleted ${chore.name}`, () => commit([{ t: 'upsert', table: 'chores', row: { id: chore.id, archived: false } }]));
     onClose();

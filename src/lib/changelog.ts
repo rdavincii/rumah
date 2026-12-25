@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.52',
+    date: '2026-12-25',
+    items: [
+      'Ticking something off the Shopping list and then scanning its receipt on the same day now counts it once.',
+      'Deleting a meal puts its food back in stock. If you logged it by tapping Used, Rumah asks first.',
+      'Deleting a receipt in Money also takes its items back out of stock.',
+      '"Groceries this month" on Today now shows the same total as Money.',
+      'On nights when your skin is resting from irritation, retinol and acids no longer count as used.',
+      'With Rumah open in two tabs, changes waiting to sync are no longer lost.',
+      'Questions like "Delete this?" now open as a sheet inside the app, not a browser pop-up.',
+      'The "how much is left" ring on item tiles is easier to read, and small buttons are easier to tap.',
+      'Empty Shopping, Inventory and Money pages have a small drawing that moves when you touch it.',
+      'The water card settles after a few seconds instead of moving all the time.',
+    ],
+  },
+  {
     version: '1.51',
     date: '2026-12-25',
     items: [

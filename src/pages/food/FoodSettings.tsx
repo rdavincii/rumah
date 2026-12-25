@@ -11,6 +11,7 @@ import { DEFAULT_TARGETS } from '@/lib/food/model';
 import { bmr, calculateSuggestedTargetDate, suggestedCalories, suggestMacros } from '@/lib/food/stats';
 import type { ActivityLevel, FoodProfile, Gender, WeightGoal } from '@/lib/food/types';
 import { useFood } from './useFood';
+import { askConfirm } from '@/features/me/ui/Confirm';
 import { useEnergy } from '@/lib/food/energy';
 import { bodyWeightLabel, KJ_PER_KCAL, kgTo, toKg, useUnitPrefs } from '@/lib/units';
 
@@ -21,8 +22,8 @@ export function FoodSettings() {
   const [fdc, setFdc] = useState(getKey('fdc'));
   const [initial] = useState(() => JSON.stringify({ ...(profile ?? {}), id: memberId }) + '|' + getKey('fdc'));
   const dirty = JSON.stringify(p) + '|' + fdc !== initial;
-  const back = () => {
-    if (dirty && !confirm('Discard your unsaved changes?')) return;
+  const back = async () => {
+    if (dirty && !(await askConfirm({ title: 'Discard your changes?', message: 'They have not been saved.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true }))) return;
     nav('/food');
   };
   const set = (patch: Partial<FoodProfile>) => setP((x) => ({ ...x, ...patch }));

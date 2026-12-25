@@ -15,7 +15,8 @@ export function weekDaily(rows: Pick<TxRow, 'day' | 'sen'>[], start: string): nu
   }
   return daily;
 }
-import type { Op, Purchase, Receipt } from '@/lib/types';
+import { boughtEventId, moreEventId } from '@/lib/actions';
+import type { Item, ItemEvent, Op, Purchase, Receipt } from '@/lib/types';
 
 export type View = 'both' | 'household' | 'mine';
 
@@ -134,18 +135,53 @@ export function spendEntries(purchases: Purchase[], expenses: Expense[], tz: str
 }
 
 /**
+ * Take purchases back out of stock: the amount (never below zero, some may be used already) and
+ * their "bought" history entries. Older entries have no link to the purchase, so they go only when
+ * exactly one fits.
+ */
+export function unbuyOps(purchases: Purchase[], items: Pick<Item, 'id' | 'qty'>[], events: ItemEvent[]): Op[] {
+  const ops: Op[] = [];
+  const back = new Map<string, number>();
+  const gone = new Set<string>();
+  for (const p of purchases) {
+    if (!p.itemId || !(p.qty > 0) || !items.some((i) => i.id === p.itemId)) continue;
+    back.set(p.itemId, (back.get(p.itemId) ?? 0) + p.qty);
+    const linked = events.filter((e) => e.id === boughtEventId(p.id) || e.id === moreEventId(p.id));
+    const fits = linked.length
+      ? linked
+      : events.filter((e) => e.type === 'bought' && e.itemId === p.itemId && e.qty === p.qty && !gone.has(e.id) && !/-[bm]$/.test(e.id) && e.at.slice(0, 10) >= p.date.slice(0, 10));
+    if (!linked.length && fits.length !== 1) continue;
+    for (const e of fits) {
+      gone.add(e.id);
+      ops.push({ t: 'delete', table: 'events', id: e.id });
+    }
+  }
+  for (const [id, qty] of back) {
+    const take = Math.min(qty, Math.max(0, items.find((i) => i.id === id)!.qty));
+    if (take > 0) ops.push({ t: 'inc', table: 'items', id, field: 'qty', delta: -Math.round(take * 10000) / 10000 });
+  }
+  return ops;
+}
+
+/** Did these ops change stock? For the toast. */
+export const movesStock = (ops: Op[]) => ops.some((o) => o.t === 'inc' && o.table === 'items');
+
+/**
  * Deleting a receipt spend with lines: its grocery purchases and receipt row go too (they're the
- * same money, and would otherwise pop back into Money). Stock and meals aren't touched here.
+ * same money, and would otherwise pop back into Money), and the stock they added is taken back.
+ * Meals aren't touched here.
  */
 export function receiptSpendDeleteOps(
   expense: Pick<Expense, 'id' | 'receiptId' | 'lines'> | undefined,
-  tables: { purchases: Pick<Purchase, 'id' | 'receiptId'>[]; receipts: Pick<Receipt, 'id'>[]; expenses: Pick<Expense, 'id' | 'receiptId'>[] },
+  tables: { purchases: Purchase[]; receipts: Pick<Receipt, 'id'>[]; expenses: Pick<Expense, 'id' | 'receiptId'>[]; items: Pick<Item, 'id' | 'qty'>[]; events: ItemEvent[] },
 ): Op[] {
   const rid = expense?.receiptId;
   if (!rid || !Array.isArray(expense.lines) || !expense.lines.length) return [];
   // Another spend still on this receipt (older split saves): leave the receipt alone.
   if (tables.expenses.some((e) => e.id !== expense.id && e.receiptId === rid)) return [];
-  const ops: Op[] = tables.purchases.filter((p) => p.receiptId === rid).map((p) => ({ t: 'delete', table: 'purchases', id: p.id }));
+  const bought = tables.purchases.filter((p) => p.receiptId === rid);
+  const ops: Op[] = bought.map((p) => ({ t: 'delete', table: 'purchases', id: p.id }));
+  ops.push(...unbuyOps(bought, tables.items, tables.events));
   if (tables.receipts.some((r) => r.id === rid)) ops.push({ t: 'delete', table: 'receipts', id: rid });
   return ops;
 }

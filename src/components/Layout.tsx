@@ -490,7 +490,7 @@ export function MemberSwitch({ always }: { always?: boolean }) {
         type="button"
         aria-label={me ? `Profile: ${me.name}` : 'Profile'}
         onClick={() => setOpen(true)}
-        className="ml-0.5 grid size-10 shrink-0 place-items-center rounded-full transition-opacity active:opacity-60"
+        className="ml-0.5 grid size-11 shrink-0 place-items-center rounded-full transition-opacity active:opacity-60"
       >
         {me ? <Avatar member={me} size={32} /> : <User size={20} className="text-ink-2" />}
       </button>

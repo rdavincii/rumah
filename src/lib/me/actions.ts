@@ -5,8 +5,8 @@
  */
 import type { MemberEngine as SyncEngine } from './engine';
 import { uuid, stableId } from './uuid';
-import { IRRITATED_NOTE, parseSkincare } from './skincare';
-import { parseRoutines, stepsOn, type Routines } from './skincareRoutine';
+import { IRRITATED_NOTE, parseSkincare, pausedNow } from './skincare';
+import { isHarsh, parseRoutines, stepsOn, type Routines } from './skincareRoutine';
 import { countUsageOn, skincareCountOps, skincareUsageOps } from './skincareUsage';
 import { consumeItem } from '@/lib/actions';
 import { eatLogPref, isFoodItem, itemFood, mealFromUse } from '@/lib/food/stockMeals';
@@ -175,6 +175,18 @@ export function clearCompletion(ctx: Ctx, habitId: string, date: LocalDate): voi
 }
 
 /**
+ * Dates skin was marked irritated before this routine: earlier days, or this morning for tonight.
+ * The routine being ticked now does not count, because its products were already on the skin.
+ */
+function irritatedBefore(ctx: Ctx, raw: { am_habit?: string | null; pm_habit?: string | null; bath_habit?: string | null } | undefined, period: 'am' | 'pm', date: LocalDate): LocalDate[] {
+  const ids = [raw?.am_habit, raw?.pm_habit, raw?.bath_habit].filter(Boolean);
+  return ctx.engine.rows('habit_completions')
+    .filter(c => c.status === 'done' && ids.includes(c.habit_id) && c.note?.includes(IRRITATED_NOTE)
+      && (c.local_date < date || (c.local_date === date && period === 'pm' && c.habit_id === raw?.am_habit)))
+    .map(c => c.local_date);
+}
+
+/**
  * If this habit is the morning / night skincare routine and the member counts product usage,
  * log (or undo) one use of each product scheduled for that slot. Safe to call repeatedly.
  */
@@ -184,8 +196,15 @@ function syncSkincareUsage(ctx: Ctx, habitId: string, date: LocalDate, done: boo
   if (!period || typeof ctx.engine.householdTables !== 'function') return;
   const t = ctx.engine.householdTables();
   const steps = parseRoutines(raw?.routines)?.[period] ?? [];
-  const linkedItemIds = stepsOn(steps, weekdayOf(date)).map(s => s.itemId).filter((id): id is string => !!id);
-  const input = { items: t.items ?? [], events: t.events ?? [], memberId: ctx.userId, period, date, done, today: ctx.today, linkedItemIds } as const;
+  const items = t.items ?? [];
+  // Skin was irritated before this routine: retinol and acids rest (as the skincare page shows), so they are not counted.
+  const paused = period !== 'bath' && pausedNow(irritatedBefore(ctx, raw, period, date), date);
+  const linkedItemIds = stepsOn(steps, weekdayOf(date), paused).map(s => s.itemId).filter((id): id is string => !!id);
+  const restingItemIds = !paused ? [] : [
+    ...steps.filter(isHarsh).map(s => s.itemId),
+    ...items.filter(i => i.category === 'skincare' && isHarsh({ id: i.id, title: i.name, kind: 'other' })).map(i => i.id),
+  ].filter((id): id is string => !!id && !linkedItemIds.includes(id));
+  const input = { items, events: t.events ?? [], memberId: ctx.userId, period, date, done, today: ctx.today, linkedItemIds, restingItemIds } as const;
   const ops = countUsageOn(raw) ? skincareUsageOps(input) : [];
   ops.push(...skincareCountOps(input));
   if (ops.length) ctx.engine.commitRaw(ops);

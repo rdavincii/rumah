@@ -69,6 +69,8 @@ export interface UsageInput {
   now?: Date;
   /** Items linked directly from the user's custom skincare routine steps for this day. */
   linkedItemIds?: readonly string[];
+  /** Products resting while irritated skin settles (retinol, acids): scheduled, but not used. */
+  restingItemIds?: readonly string[];
 }
 
 /** Ops that make the products' usage match the routine tick. Pure. */
@@ -97,7 +99,8 @@ export function skincareUsageOps(input: UsageInput): Op[] {
     return ops;
   }
 
-  const scheduled = routineItems(items, memberId, period, date);
+  const resting = new Set(input.restingItemIds ?? []);
+  const scheduled = routineItems(items, memberId, period, date).filter(i => !resting.has(i.id));
   const seen = new Set(scheduled.map(i => i.id));
   const activeItems = [...scheduled];
   for (const item of items) {
@@ -155,7 +158,8 @@ export function skincareCountOps(input: UsageInput & { linkedItemIds: readonly s
     return ops;
   }
   const linked = new Set(input.linkedItemIds);
-  for (const i of routineItems(items, memberId, period, date)) linked.add(i.id);
+  const resting = new Set(input.restingItemIds ?? []);
+  for (const i of routineItems(items, memberId, period, date)) if (!resting.has(i.id)) linked.add(i.id);
   const when = usageTime(date, period, today, input.now ?? new Date()).toISOString();
   for (const item of items) {
     if (!linked.has(item.id) || !item.countUses || item.archived) continue;

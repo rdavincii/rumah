@@ -18,7 +18,7 @@ import { BillsSection } from './money/Bills';
 import { BreakdownDonut, type Part } from './money/BreakdownDonut';
 import { budgetName, periodWord } from './money/BudgetsSheet';
 import { useCatStyle } from './money/catIcons';
-import { entryToSpend, incomeDay, inView, moneyCSV, pct, receiptSpendDeleteOps, receiptSyncOps, shiftMonth, sumSen, totalsBy, type CsvRow, type Entry, type View } from './money/model';
+import { entryToSpend, incomeDay, inView, moneyCSV, movesStock, pct, receiptSpendDeleteOps, receiptSyncOps, shiftMonth, sumSen, totalsBy, type CsvRow, type Entry, type View } from './money/model';
 import { MoneySheets, type MoneySheetsApi } from './money/MoneySheets';
 import { SpendChart } from './money/SpendChart';
 import { AccountingRM, EntryRow, titleCaseWords } from './money/rows';
@@ -208,11 +208,11 @@ export function SpendingPage() {
         return;
       }
       const linked = tables.meals.some((m) => m.expenseId === e.id);
-      // A receipt spend with lines also takes its grocery purchases and receipt row (stock stays).
+      // A receipt spend with lines also takes its grocery purchases, their stock and the receipt row.
       const ops = [...deleteExpenseOps(e.id, tables.meals, false), ...receiptSpendDeleteOps(tables.expenses.find((x) => x.id === e.id), tables)];
-      commitWithUndo(ops, linked ? 'Spend deleted (meal kept)' : 'Spend deleted');
+      commitWithUndo(ops, `${linked ? 'Spend deleted (meal kept)' : 'Spend deleted'}${movesStock(ops) ? '. Stock taken back.' : ''}`);
     },
-    [tables.purchases, tables.receipts, tables.meals, tables.expenses],
+    [tables],
   );
   const onEditIncome = useCallback((i: Income) => sheets.current?.editIncome(i), []);
   const onDeleteIncome = useCallback((i: Income) => commitWithUndo([{ t: 'delete', table: 'incomes', id: i.id }], 'Income deleted'), []);
@@ -409,6 +409,7 @@ export function SpendingPage() {
         <Card className="mt-4">
           <Empty
             icon={<Wallet size={28} />}
+            figure="plot"
             title="No spending this month"
             body={view === 'mine' ? 'Add a spend with the + button or log it from the Food tab, e.g. “teh tarik 2.50”.' : 'Purchases are recorded when you tap Bought or scan a receipt. Add other spends with the + button.'}
           />

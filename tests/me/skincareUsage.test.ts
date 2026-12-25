@@ -137,6 +137,40 @@ describe('ticking the skincare habit logs usage', () => {
     expect(A.toggleHabit(ctx(), pm, TODAY)).toBe('cleared');
     expect(server.tables.events).toHaveLength(0);
   });
+  describe('while irritated skin settles', () => {
+    const add = (o: Partial<Item>) => server.commit([{ t: 'upsert', table: 'items', row: { ...item({ qty: 1, ...o }) } }]);
+    const usedOn = (id: string) => server.tables.events.filter(e => e.itemId === id && e.type === 'used').length;
+    beforeEach(() => {
+      add({ id: 'ret', name: 'Retinol 0.3% serum', routine: 'pm' });
+      add({ id: 'cream', name: 'Moisturiser', routine: 'pm' });
+    });
+    it('a paused night does not count the retinol, but counts the rest', () => {
+      A.logSkincare(ctx(), 'am', TODAY, 'irritated');
+      A.logSkincare(ctx(), 'pm', TODAY, 'done');
+      expect(usedOn('ret')).toBe(0);
+      expect(usedOn('cream')).toBe(1);
+      A.logSkincare(ctx(), 'pm', TODAY, 'none');
+      expect(server.tables.items.map(i => i.qty)).toEqual([1, 1]);
+    });
+    it('two nights later is still paused, three is not', () => {
+      A.logSkincare(ctx(), 'pm', '2026-10-19', 'irritated');
+      A.logSkincare(ctx(), 'pm', '2026-10-21', 'done');
+      expect(usedOn('ret')).toBe(1); // only the 19th, the night that stung
+      A.logSkincare(ctx(), 'pm', TODAY, 'done');
+      expect(usedOn('ret')).toBe(2);
+    });
+    it('the night that stung did use the retinol', () => {
+      A.logSkincare(ctx(), 'pm', TODAY, 'irritated');
+      expect(usedOn('ret')).toBe(1);
+    });
+    it('a retinol step linked to a product rests too', () => {
+      add({ id: 'linked', name: 'Night serum', routine: undefined, countUses: true });
+      A.setSkincareRoutines(ctx(), { am: [], pm: [{ id: 's1', title: 'Retinol', kind: 'treatment', active: 'retinol', itemId: 'linked' }], bath: [] });
+      A.logSkincare(ctx(), 'am', TODAY, 'irritated');
+      A.logSkincare(ctx(), 'pm', TODAY, 'done');
+      expect(server.tables.events.filter(e => e.itemId === 'linked')).toEqual([]);
+    });
+  });
   it('other habits never log usage', () => {
     server.commit([{ t: 'upsert', table: 'items', row: { ...item({ id: 'x', qty: 1 }) } }]);
     const h = A.createHabit(ctx(), { name: 'Read', category: 'learning', icon: 'book-open', frequency_type: 'daily' });

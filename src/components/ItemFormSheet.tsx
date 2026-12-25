@@ -27,6 +27,7 @@ import { Button, Sheet, cx } from './ui';
 import { NumericDateInput } from './DateTimeField';
 import { useKnownStores } from './BuySheet';
 import { commitWithUndo, toast } from './toast';
+import { askConfirm } from '@/features/me/ui/Confirm';
 
 const UNITS = ['pcs', 'pack', 'bottle', 'box', 'bag', 'can', 'jar', 'tube', 'roll', 'carton', 'bar', 'sachet', 'tablet strip', 'kg', 'g', 'L', 'ml', 'egg', 'loaf', 'piece', 'stick', 'tub'];
 const PAO_OPTIONS = [3, 6, 9, 12, 18, 24, 36];
@@ -457,9 +458,9 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
     navigate('/inventory');
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!existing) return;
-    if (!confirm(`Delete “${existing.name}” and all its history? Purchases stay in spending.`)) return;
+    if (!(await askConfirm({ title: `Delete ${existing.name}?`, message: 'All its history goes too. Purchases stay in Money.', confirmLabel: 'Delete', danger: true }))) return;
     commitWithUndo(deleteItemOps(existing, tables), `Deleted ${existing.name}`);
     onClose();
     navigate('/inventory');
@@ -1719,7 +1720,7 @@ function ProductPhotoPickerSheet({
                     <img src={r.url} alt={r.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
                   </div>
                   <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-tight text-ink">{r.title}</p>
-                  <p className="mt-0.5 truncate text-[10px] text-ink-3">{r.source}</p>
+                  <p className="mt-0.5 truncate text-[11px] text-ink-3">{r.source}</p>
                 </button>
               );
             })}

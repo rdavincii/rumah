@@ -51,11 +51,20 @@ export interface Saved {
   tables?: Tables;
 }
 
+export type MergeQueue = (disk: Op[]) => Op[];
+
+/** Runs `job` while no other tab is syncing. */
+export type Lock = (job: () => Promise<boolean>) => Promise<boolean>;
+
 export interface Persistence {
   load(): Promise<Saved>;
-  save(data: Required<Pick<Saved, 'base' | 'queue'>> & Pick<Saved, 'since' | 'lastFull'>): Promise<void>;
+  /**
+   * `merge` turns the queue on disk into the one to write, in the same step, so two open tabs never
+   * overwrite each other's unsent changes. Resolves with the queue that was written.
+   */
+  save(data: Required<Pick<Saved, 'base' | 'queue'>> & Pick<Saved, 'since' | 'lastFull'>, merge?: MergeQueue): Promise<Op[] | void>;
   /** Optional fast path: write only the unsent changes (the confirmed data on disk is unchanged). */
-  saveQueue?(queue: Op[]): Promise<void>;
+  saveQueue?(queue: Op[], merge?: MergeQueue): Promise<Op[] | void>;
   clear(): Promise<void>;
   loadConfig(): Config | null;
   saveConfig(c: Config): void;
@@ -100,13 +109,17 @@ export class Store {
   private again = false;
   /** True while the confirmed data on disk is the same as `base`, so only the queue needs writing. */
   private baseSaved = false;
+  /** Ids of changes this tab knows the Sheet has. */
+  private sent = new Set<string>();
+  /** Ids of changes this tab has seen on disk. One that is gone from there was sent by another tab. */
+  private onDisk = new Set<string>();
   /** Failed syncs in a row, to wait longer between retries. */
   private fails = 0;
 
   constructor(
     private persist: Persistence,
     private remote: Remote,
-    private opts: { flushDelayMs?: number; retryMs?: number } = {},
+    private opts: { flushDelayMs?: number; retryMs?: number; lock?: Lock } = {},
   ) {
     this.state = {
       ready: false,
@@ -139,9 +152,10 @@ export class Store {
       const base = this.base;
       const queue = this.state.queue;
       if (this.state.config.mode === 'sheets' && this.baseSaved && this.persist.saveQueue) {
-        await this.persist.saveQueue(queue);
+        this.wrote(await this.persist.saveQueue(queue, this.mergeQueue(queue)));
       } else {
-        await this.persist.save({ base, queue, since: this.since, lastFull: this.lastFull });
+        const merge = this.state.config.mode === 'sheets' ? this.mergeQueue(queue) : undefined;
+        this.wrote(await this.persist.save({ base, queue, since: this.since, lastFull: this.lastFull }, merge));
         if (this.base === base) this.baseSaved = true;
       }
       if (this.state.storageError) this.set({ storageError: undefined });
@@ -149,6 +163,45 @@ export class Store {
       this.baseSaved = false;
       if (!this.state.storageError) this.set({ storageError: STORAGE_ERROR });
     }
+  }
+
+  /** Another tab's unsent changes stay on disk; what either tab has sent already goes. */
+  private mergeQueue(mine: Op[]): MergeQueue {
+    return (disk) => {
+      const there = new Set(disk.map((o) => o.oid));
+      const own = new Set(mine.map((o) => o.oid));
+      const keep = mine.filter((o) => !o.oid || !(this.sent.has(o.oid) || (this.onDisk.has(o.oid) && !there.has(o.oid))));
+      const others = disk.filter((o) => o.oid && !own.has(o.oid) && !this.sent.has(o.oid));
+      return [...others, ...keep];
+    };
+  }
+
+  private wrote(queue: Op[] | void) {
+    for (const o of queue ?? []) if (o.oid) this.onDisk.add(o.oid);
+  }
+
+  /**
+   * Before sending (one tab at a time): drop what another tab has sent meanwhile, and take over what
+   * another tab left unsent, e.g. because it was closed. The Sheet skips a change that arrives twice.
+   */
+  private async shareQueue(): Promise<void> {
+    if (!this.persist.saveQueue) return;
+    let written: Op[] | void;
+    const mine = this.state.queue;
+    try {
+      written = await this.persist.saveQueue(mine, this.mergeQueue(mine));
+    } catch {
+      return; // storage trouble is reported by save()
+    }
+    this.wrote(written);
+    if (!written) return;
+    const before = new Set(mine);
+    // Changes made while we were reading are not in `written` yet.
+    const queue = [...written, ...this.state.queue.filter((o) => !before.has(o))];
+    if (queue.length === this.state.queue.length && queue.every((o, i) => o.oid === this.state.queue[i]!.oid)) return;
+    const known = new Set(this.state.queue.map((o) => o.oid));
+    const taken = queue.filter((o) => !known.has(o.oid));
+    this.set({ queue, tables: taken.length ? applyOps(this.state.tables, taken) : this.state.tables });
   }
 
   private setBase(base: Tables) {
@@ -171,6 +224,7 @@ export class Store {
       storageError = STORAGE_ERROR;
     }
     const queue = saved.queue ?? [];
+    this.wrote(queue);
     if (saved.base) {
       this.base = { ...emptyTables(), ...saved.base };
       this.since = saved.since;
@@ -221,7 +275,7 @@ export class Store {
       let ok: boolean;
       do {
         this.again = false;
-        ok = await this.doSync();
+        ok = await (this.opts.lock ? this.opts.lock(() => this.doSync()) : this.doSync());
       } while (ok && this.again);
     })().finally(() => {
       this.inflight = null;
@@ -239,6 +293,7 @@ export class Store {
     }
     this.set({ sync: { ...this.state.sync, status: 'syncing', error: undefined } });
     let progressed = false;
+    await this.shareQueue();
     try {
       let rounds = 0;
       const wantFull = this.since === undefined || !this.lastFull || Date.now() - this.lastFull > FULL_EVERY_MS;
@@ -251,7 +306,9 @@ export class Store {
         this.absorb(res);
         // Later rounds only need what changed since this response.
         if (res.now) since = Math.max(0, res.now - OVERLAP_MS);
-        this.state = { ...this.state, queue: this.state.queue.slice(batch.length) };
+        const gone = new Set(batch);
+        for (const o of batch) if (o.oid) this.sent.add(o.oid);
+        this.state = { ...this.state, queue: this.state.queue.filter((o) => !gone.has(o)) };
         progressed = true;
         // Write each confirmed batch down at once: if the next one fails, or the app is closed,
         // this one is not sent a second time.
@@ -320,6 +377,8 @@ export class Store {
     this.since = undefined;
     this.lastFull = undefined;
     this.fails = 0;
+    this.sent.clear();
+    this.onDisk.clear();
     this.set({ config: { ...DEFAULT_CONFIG }, tables: emptyTables(), queue: [], sync: { status: 'idle' } });
   }
 }

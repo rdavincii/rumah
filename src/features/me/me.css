@@ -62,9 +62,10 @@
 
 @keyframes dm-wave { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @keyframes dm-bubble { from { transform: translateY(0); opacity: 0; } 20% { opacity: 0.7; } to { transform: translateY(-34px); opacity: 0; } }
-.dm-wave { animation: dm-wave 3.2s linear infinite; }
-.dm-wave-slow { animation: dm-wave 5.5s linear infinite reverse; }
-.dm-bubble { animation: dm-bubble 3s ease-in infinite; }
+/* The water moves for a few seconds when the page opens, then rests (each cycle ends where it began). */
+.dm-wave { animation: dm-wave 3.2s linear 4; }
+.dm-wave-slow { animation: dm-wave 5.5s linear 2 reverse; }
+.dm-bubble { animation: dm-bubble 3s ease-in 3; }
 .dm-water-level { transition: transform 700ms var(--ease-out); }
 
 @media (prefers-reduced-motion: reduce) {

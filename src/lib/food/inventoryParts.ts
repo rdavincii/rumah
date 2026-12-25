@@ -6,7 +6,7 @@ import { macrosPerPortion } from '@/lib/itemNutrition';
 import type { Item, ItemEvent, Op } from '@/lib/types';
 import type { Draft } from './model';
 import { isFoodItem, itemFood, stockNutrition } from './stockMeals';
-import type { FoodRow, MealComponent } from './types';
+import type { FoodRow, Meal, MealComponent } from './types';
 
 /** Portions in one unit (14 slices in a loaf), or 1 when the item isn't split. */
 export const portionsPerUnit = (item: Pick<Item, 'usesPerUnit'>) => (item.usesPerUnit && item.usesPerUnit > 1 ? item.usesPerUnit : 1);
@@ -95,6 +95,31 @@ export function stockUseOps(
     if (units > 0) ops.push({ t: 'inc', table: 'items', id: c.itemId, field: 'qty', delta: Math.round(units * 10000) / 10000 });
   }
   return { parts: out, ops, used };
+}
+
+type StockTables = { items: Item[]; events: ItemEvent[]; meals: Pick<Meal, 'id' | 'eventId' | 'components'>[] };
+
+/** Is this usage entry also behind another logged meal? Then deleting one meal must not undo it. */
+const sharedUse = (eventId: string, mealId: string, meals: StockTables['meals']) =>
+  meals.some((m) => m.id !== mealId && (m.eventId === eventId || m.components?.some((c) => c.eventId === eventId)));
+
+/**
+ * Deleting a meal: put back the stock its foods took. A usage entry that is gone already (removed on
+ * the item page, which gave the stock back) or that another meal also counts is left alone.
+ */
+export function mealStockBackOps(meal: Pick<Meal, 'id' | 'components'>, t: StockTables): Op[] {
+  const took = (meal.components ?? []).filter(
+    (c) => c.itemId && c.eventId && t.events.some((e) => e.id === c.eventId) && !sharedUse(c.eventId, meal.id, t.meals),
+  );
+  return took.length ? stockUseOps([], took, t.items, {}, t.events).ops : [];
+}
+
+/** The "Used" tap that logged this meal, when it took stock and no other meal counts it. */
+export function mealUse(meal: Pick<Meal, 'id' | 'eventId'>, t: StockTables): { event: ItemEvent; item: Item } | null {
+  const event = meal.eventId ? t.events.find((e) => e.id === meal.eventId) : undefined;
+  const item = event && t.items.find((i) => i.id === event.itemId);
+  if (!event || !item || event.type !== 'used' || !(event.qty > 0) || sharedUse(event.id, meal.id, t.meals)) return null;
+  return { event, item };
 }
 
 /** stockUseOps for new drafts about to be saved (eaten meals only). */

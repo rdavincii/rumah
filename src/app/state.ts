@@ -1,13 +1,13 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { api, type RemoteConfig } from '@/lib/api';
-import { idbPersistence } from '@/lib/db';
+import { idbPersistence, syncLock } from '@/lib/db';
 import { forecast, type Forecast } from '@/lib/predict';
 import { purchaseTimes } from '@/lib/shoppingTrip';
 import { Store, type State } from '@/lib/store';
 import { isoDate } from '@/lib/dates';
 import type { Item, ItemEvent, Op } from '@/lib/types';
 
-export const appStore = new Store(idbPersistence, api);
+export const appStore = new Store(idbPersistence, api, { lock: syncLock });
 
 export function useApp() {
   return useSyncExternalStore(appStore.subscribe, appStore.getState);

@@ -271,6 +271,7 @@ export function InventoryPage() {
           {forecasts.length === 0 ? (
             <Empty
               icon={<Package size={28} />}
+              figure="drawer"
               title="Nothing tracked yet"
               body="Add the things you buy regularly, or scan a barcode or receipt to get started."
               action={

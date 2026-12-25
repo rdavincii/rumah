@@ -58,7 +58,8 @@ import { AccountChips, PAY_ICONS, PaymentChips, paymentList } from './EntryChips
 import { ArrangeSheet } from '@/components/Arrange';
 import { useListOrder } from '@/lib/order';
 import { amountFontPx, buildBillRow } from './entryHelpers';
-import { adjustmentLine, markBillPaidOps, receiptSpendDeleteOps } from './model';
+import { adjustmentLine, markBillPaidOps, movesStock, receiptSpendDeleteOps } from './model';
+import { mealStockBackOps } from '@/lib/food/inventoryParts';
 import { useMoneyPrefs, usePaymentExtras, useUsedAccounts } from './prefs';
 import { ReceiptLinesCard } from './ReceiptLinesCard';
 import { TZ, useBudgetCheck, withAlert } from './shared';
@@ -281,8 +282,9 @@ export function MoneyEntrySheet({
 
   function remove(alsoMeals: boolean) {
     if (expense?.id) {
-      const ops = [...deleteExpenseOps(expense.id, tables.meals, alsoMeals), ...receiptSpendDeleteOps(savedExpense, tables)];
-      commitWithUndo(ops, alsoMeals ? 'Spend and meal deleted' : 'Spend deleted');
+      const mealStock = alsoMeals ? tables.meals.filter((m) => m.expenseId === expense.id).flatMap((m) => mealStockBackOps(m, tables)) : [];
+      const ops = [...deleteExpenseOps(expense.id, tables.meals, alsoMeals), ...mealStock, ...receiptSpendDeleteOps(savedExpense, tables)];
+      commitWithUndo(ops, `${alsoMeals ? 'Spend and meal deleted' : 'Spend deleted'}${movesStock(ops) ? '. Stock updated.' : ''}`);
     } else if (income?.id) commitWithUndo([{ t: 'delete', table: 'incomes', id: income.id }], 'Income deleted');
     else if (bill?.id) commitWithUndo([{ t: 'delete', table: 'bills', id: bill.id }], 'Bill deleted');
     onClose();
@@ -621,7 +623,7 @@ export function MoneyEntrySheet({
                 role="radio"
                 aria-checked={scope === o.value}
                 onClick={() => setScope(o.value)}
-                className={cx('h-7 rounded-[7px] px-3 text-[13px] font-medium', scope === o.value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink')}
+                className={cx('hit-44 h-7 rounded-[7px] px-3 text-[13px] font-medium', scope === o.value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink')}
               >
                 {o.label}
               </button>

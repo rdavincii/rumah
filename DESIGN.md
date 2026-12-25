@@ -151,7 +151,11 @@ Patterns:
   delete runs; swipe rows settle on `--ease-spring` after release.
 - **Controls**: segmented thumbs slide, switch knobs ease, done checkmarks draw (`check-draw`, `dm-check`).
 - **Reduced motion**: slides and scales become a short fade; everything else jumps to the end state.
-  Only the loading spinner loops. No haptics.
+  Only loading, listening and scanning states loop; decoration plays a few cycles and rests. No haptics.
+- Questions before an action use `askConfirm` (a sheet), never the browser's `confirm()`.
+- `--level-high/mid/low` colour the "how much is left" ring only. They are too light for text.
+- A tab with nothing in it yet may show one Hairline drawing (`<Empty figure>`), in our own ink and
+  surface colours. It moves only under the finger. Filtered or searched lists keep the plain icon.
 
 ## Rules
 

@@ -14,6 +14,7 @@ import { endTripOps, purchaseTimes, tripFinished } from '@/lib/shoppingTrip';
 import type { Item, ShoppingEntry } from '@/lib/types';
 import { applyOrder, useListOrder } from '@/lib/order';
 import { SortToggle } from '@/components/Arrange';
+import { askConfirm } from '@/features/me/ui/Confirm';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 
 interface Row {
@@ -127,9 +128,9 @@ export function ShoppingPage() {
 
   const skip = (r: Row) => r.item && skipNextShopping(r.item);
 
-  const clearManual = () => {
+  const clearManual = async () => {
     const manual = tables.shopping.filter((s) => !s.itemId);
-    if (!manual.length || !confirm(`Remove ${manual.length} free-text item${manual.length === 1 ? '' : 's'} from the list?`)) return;
+    if (!manual.length || !(await askConfirm({ title: `Remove ${manual.length} item${manual.length === 1 ? '' : 's'} you typed in?`, message: 'Items that run low stay on the list.', confirmLabel: 'Remove', danger: true }))) return;
     commit([...manual.map((s) => ({ t: 'delete' as const, table: 'shopping' as const, id: s.id })), ...endIfEmpty(manual.length)]);
   };
 
@@ -177,6 +178,7 @@ export function ShoppingPage() {
         <Card>
           <Empty
             icon={<ShoppingBasket size={28} />}
+            figure="basket"
             title="Nothing to buy"
             body="Items that run low are added here automatically. You can also type things above."
           />

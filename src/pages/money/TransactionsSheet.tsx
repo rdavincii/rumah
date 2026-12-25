@@ -133,7 +133,7 @@ export function TransactionsSheet(p: TxSheetProps) {
                 {filter.minSen != null ? formatRM(filter.minSen) : formatRM(0)} – {filter.maxSen != null ? formatRM(filter.maxSen) : 'any'}
               </span>
             )}
-            <button type="button" onClick={() => setFilter({})} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-ink-3">
+            <button type="button" onClick={() => setFilter({})} className="hit-44 inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-ink-3">
               <X size={12} /> Clear
             </button>
           </div>

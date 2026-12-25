@@ -3,6 +3,7 @@ import { ArrowUpDown, Check, Eye, EyeOff } from 'lucide-react';
 import { sectionSlot, type SectionLayout } from '@/lib/order';
 import { SORT_ITEM, SortableList } from './Sortable';
 import { Button, Card, IconButton, Sheet, cx } from './ui';
+import { askConfirm } from '@/features/me/ui/Confirm';
 
 export interface ArrangeEntry {
   key: string;
@@ -48,7 +49,7 @@ export function ArrangeSheet({
       footer={
         <div className="flex gap-2">
           {onReset && (
-            <Button variant="outline" onClick={() => confirm('Go back to the default order?') && onReset()}>
+            <Button variant="outline" onClick={async () => (await askConfirm({ title: 'Go back to the default order?', confirmLabel: 'Reset' })) && onReset()}>
               Reset
             </Button>
           )}

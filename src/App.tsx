@@ -15,6 +15,7 @@ import { ShoppingPage } from '@/pages/Shopping';
 import { ChoresPage } from '@/pages/Chores';
 import { applyTheme, getTheme } from '@/lib/theme';
 import { chunks, preloadChunks } from '@/app/chunks';
+import { askConfirm, ConfirmHost } from '@/features/me/ui/Confirm';
 import { markRouteChange } from '@/lib/motion';
 // A page that had to be fetched appears a moment after the tap: mark that moment, so its list rows
 // are drawn as a page (no per-row insert animation).
@@ -131,14 +132,15 @@ function SyncError({ message }: { message?: string }) {
         <Button variant="filled" className="px-5" onClick={() => void appStore.sync()}>
           Try again
         </Button>
-        <Button variant="tinted" className="px-5" onClick={() => {
-            if (confirm('Start over? This disconnects this phone and drops any changes not yet synced. Data already in your Google Sheet stays safe.')) void appStore.reset();
+        <Button variant="tinted" className="px-5" onClick={async () => {
+            if (await askConfirm({ title: 'Start over?', message: 'This disconnects this phone and drops any changes not yet synced. Data already in your Google Sheet stays safe.', confirmLabel: 'Start over', danger: true })) void appStore.reset();
           }}
         >
           Start over
         </Button>
       </div>
       <Toaster />
+      <ConfirmHost />
     </div>
   );
 }

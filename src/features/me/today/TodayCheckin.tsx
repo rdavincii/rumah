@@ -52,7 +52,7 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
           <NotebookPen size={16} className="shrink-0 text-accent" aria-hidden /> {journal ? 'Journal' : 'Check-in'}
           <ChevronRight size={16} className="ml-auto shrink-0 text-ink-2" aria-hidden />
         </Link>
-        <p className="my-auto py-1 text-center text-xs italic leading-snug text-ink-2">
+        <p className="my-auto py-1 text-center text-xs leading-snug text-ink-2">
           “{quote}”
         </p>
         <CompactRows>
@@ -71,7 +71,7 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
           {morning && evening ? 'All done today' : isEvening ? 'How did today go?' : 'Set your focus for today'}
         </p>
       </div>
-      <p className="py-1 text-center text-xs italic leading-snug text-ink-2">
+      <p className="py-1 text-center text-xs leading-snug text-ink-2">
         “{quote}”
       </p>
       <div className="flex gap-2">

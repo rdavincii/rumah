@@ -112,6 +112,7 @@ describe('Store', () => {
     await s.sync(); // let the startup pull settle
     s.commit([add('a')]);
     const p = s.sync();
+    await new Promise((r) => setTimeout(r, 0)); // the push has gone out and is waiting
     s.commit([add('b')]); // arrives mid-flight
     remote.gate = null;
     release();

@@ -157,12 +157,14 @@ export function parseRoutines(raw: unknown): Routines | null {
   return { am: list(r.am), pm: list(r.pm), bath: Array.isArray(r.bath) ? list(r.bath) : defaultBathSteps() };
 }
 
+/** Retinol and acids: what a night off after irritated skin leaves out. */
+export const isHarsh = (s: CustomStep): boolean => { const a = stepActive(s); return a === 'retinol' || a === 'aha_bha'; };
+
 /** Steps for one weekday. When `paused` (skin recently irritated) retinol and acids are skipped and niacinamide steps fill in. */
 export function stepsOn(steps: readonly CustomStep[], weekday: number, paused = false): CustomStep[] {
   if (!paused) return steps.filter(s => runsOn(s, weekday));
-  const harsh = (s: CustomStep) => { const a = stepActive(s); return a === 'retinol' || a === 'aha_bha'; };
-  const skipped = steps.some(s => runsOn(s, weekday) && harsh(s));
-  return steps.filter(s => !harsh(s) && (runsOn(s, weekday) || (skipped && stepActive(s) === 'niacinamide')));
+  const skipped = steps.some(s => runsOn(s, weekday) && isHarsh(s));
+  return steps.filter(s => !isHarsh(s) && (runsOn(s, weekday) || (skipped && stepActive(s) === 'niacinamide')));
 }
 
 /** The active to highlight for a routine on a weekday: retinol, then acids, vitamin C, niacinamide. */

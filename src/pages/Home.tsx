@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ClipboardCheck, Hourglass, Sparkles } from 'lucide-react';
+import { ArrowDown, ClipboardCheck, Hourglass, Package } from 'lucide-react';
 import { useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { PageHeader } from '@/components/Layout';
@@ -18,6 +18,8 @@ import { monthKey, monthLabel } from '@/lib/dates';
 import { rm } from '@/lib/format';
 import { TodayCheckin, TodayMeSummary, TodaySkincare, TodayWater, TodayWorkout, QuickAddAll } from '@/features/me/today';
 import { TodayFoodCard, TodayKcalWidget } from '@/pages/food/TodayFoodCard';
+import { inView, spendEntries } from '@/pages/money/model';
+import { TZ } from '@/pages/food/useFood';
 
 export function HomePage() {
   const { tables } = useApp();
@@ -47,12 +49,14 @@ export function HomePage() {
     const keys: string[] = [];
     for (let i = 5; i >= 0; i--) keys.push(monthKey(new Date(now.getFullYear(), now.getMonth() - i, 1)));
     const totals = new Map(keys.map((k) => [k, 0]));
-    for (const p of tables.purchases) {
-      const k = p.date.slice(0, 7);
-      if (totals.has(k)) totals.set(k, totals.get(k)! + (p.total || 0));
+    // The same entries as Money: each receipt once, plus groceries typed in as a spend.
+    for (const e of spendEntries(tables.purchases, tables.expenses, TZ)) {
+      if (e.category !== 'Groceries' || !inView(e, 'both', me?.id ?? '')) continue;
+      const k = e.day.slice(0, 7);
+      if (totals.has(k)) totals.set(k, totals.get(k)! + e.sen);
     }
-    return keys.map((k) => ({ key: k, label: monthLabel(k), total: Math.round(totals.get(k)! * 100) / 100 }));
-  }, [tables.purchases]);
+    return keys.map((k) => ({ key: k, label: monthLabel(k), total: totals.get(k)! / 100 }));
+  }, [tables.purchases, tables.expenses, me?.id]);
   const thisMonth = months[months.length - 1]!;
 
   const [layout, saveLayout] = useTodayLayout(me?.id ?? '');
@@ -93,7 +97,7 @@ export function HomePage() {
             action={
               <div className="flex items-center gap-2">
                 {attention.length > lowCount && (
-                  <button className="text-sm font-medium text-accent" onClick={() => navigate('/inventory?filter=low')}>
+                  <button className="hit-44 text-sm font-medium text-accent" onClick={() => navigate('/inventory?filter=low')}>
                     See all <span className="tabular-nums">{attention.length}</span>
                   </button>
                 )}
@@ -158,7 +162,7 @@ export function HomePage() {
         <div>
           <SectionTitle
             action={
-              <button className="text-sm font-medium text-accent" onClick={() => navigate('/chores')}>
+              <button className="hit-44 text-sm font-medium text-accent" onClick={() => navigate('/chores')}>
                 All chores
               </button>
             }
@@ -204,7 +208,8 @@ export function HomePage() {
       {tables.items.length === 0 && (
         <Card className="mb-4">
           <Empty
-            icon={<Sparkles size={28} />}
+            icon={<Package size={28} />}
+            figure="drawer"
             title="Nothing tracked yet"
             body="Add the things you buy regularly, or scan a barcode or receipt to get started."
             action={

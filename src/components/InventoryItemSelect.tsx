@@ -49,7 +49,7 @@ export function InventoryPickerTile({
         )}
         <span
           className={cx(
-            'absolute right-1 top-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-3.5 tabular-nums shadow-xs backdrop-blur-md',
+            'absolute right-1 top-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-3.5 tabular-nums shadow-xs backdrop-blur-md',
             out ? 'bg-danger-soft text-danger' : 'bg-surface/90 text-ink',
           )}
         >
@@ -65,9 +65,9 @@ export function InventoryPickerTile({
         <p className={cx('line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[12px] font-medium leading-[1.25] break-words', out && 'text-ink-3')}>
           {title}
         </p>
-        {sizeLabel && <span className="shrink-0 pt-0.5 text-[10px] text-ink-3 tabular-nums">{sizeLabel}</span>}
+        {sizeLabel && <span className="shrink-0 pt-0.5 text-[11px] text-ink-3 tabular-nums">{sizeLabel}</span>}
       </div>
-      {subtitle && <p className="truncate px-2 pb-1.5 text-[10px] text-ink-3 tabular-nums">{subtitle}</p>}
+      {subtitle && <p className="truncate px-2 pb-1.5 text-[11px] text-ink-3 tabular-nums">{subtitle}</p>}
     </button>
   );
 }

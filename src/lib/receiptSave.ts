@@ -2,7 +2,7 @@
 // logged meals and the tidy-up around them (shopping list ticks, learned receipt names).
 // Pure: the review screen (src/components/receipt/ReceiptReview.tsx) passes the ops to commitWithUndo,
 // so one Undo takes the whole save back. Tests: tests/receiptSave.test.ts.
-import { buyItem } from './actions';
+import { buyItem, moreEventId } from './actions';
 import { newId as defaultNewId } from './ops';
 import {
   classifyReceiptLine,
@@ -17,7 +17,7 @@ import {
   type ParsedReceipt,
 } from './receipt';
 import { normaliseReceiptName } from './receiptLines';
-import type { Category, Item, Op, ShoppingEntry } from './types';
+import type { Category, Item, Op, Purchase, ShoppingEntry } from './types';
 import { estimateLineMeal, isEatenFood, mealTypeAtHour, namesNote, type ReceiptMealLine } from './food/fromReceipt';
 import type { FoodRef } from './food/model';
 import { hourOf, zonedToEpoch } from './food/time';
@@ -219,6 +219,8 @@ export interface ReceiptSaveInput {
   note?: string;
   items: Item[];
   shopping: ShoppingEntry[];
+  /** Purchases so far: one tapped "Bought" on the receipt's day is matched instead of counted again. */
+  purchases?: Purchase[];
   newId?: () => string;
 }
 
@@ -233,6 +235,8 @@ export interface ReceiptSavePlan {
   /** Item id per grocery line key (restocked or newly created). */
   itemIds: Record<string, string>;
   restocked: number;
+  /** Lines matched to a purchase already tapped "Bought" (their stock is not added again). */
+  already: number;
   added: number;
   meals: number;
   lines: ExpenseLine[];
@@ -253,11 +257,67 @@ function strip(row: object): { id: string } & Record<string, unknown> {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+
+/**
+ * Purchases of this item tapped "Bought" on the receipt's day and not on a receipt yet, up to the
+ * line's quantity. They are the same shopping, so the receipt takes them over.
+ */
+function boughtByHand(itemId: string, qty: number, date: string, purchases: Purchase[], taken: Set<string>): Purchase[] {
+  const out: Purchase[] = [];
+  let have = 0;
+  for (const p of purchases) {
+    if (have >= qty) break;
+    if (p.itemId !== itemId || p.receiptId || taken.has(p.id) || !(p.qty > 0) || (p.date || '').slice(0, 10) !== date) continue;
+    taken.add(p.id);
+    out.push(p);
+    have += p.qty;
+  }
+  return out;
+}
+
+/**
+ * Put purchases already in stock onto the receipt: they get its price, store and id. Only units the
+ * receipt has on top are added to stock. A smaller receipt quantity (weighed goods) never takes any away.
+ */
+function claimOps(
+  item: Item,
+  found: Purchase[],
+  line: { qty: number; totalSen: number },
+  o: { store: string; receiptId: string; paymentMethod?: string; memberId: string; at: string },
+): Op[] {
+  const have = found.reduce((s, p) => s + p.qty, 0);
+  const extra = r4(Math.max(0, line.qty - have));
+  const units = have + extra;
+  const totalSen = Math.max(0, Math.round(line.totalSen));
+  let leftSen = totalSen;
+  const ops: Op[] = found.map((p, i) => {
+    const last = i === found.length - 1;
+    const qty = last ? r4(p.qty + extra) : p.qty;
+    const sen = last ? leftSen : Math.round((totalSen * qty) / units);
+    leftSen -= sen;
+    return {
+      t: 'upsert',
+      table: 'purchases',
+      row: strip({ id: p.id, qty, unitPrice: r2(sen / 100 / qty), total: r2(sen / 100), store: o.store, receiptId: o.receiptId, paymentMethod: o.paymentMethod }),
+    };
+  });
+  if (extra > 0) {
+    ops.push(
+      { t: 'upsert', table: 'events', row: { id: moreEventId(found[found.length - 1]!.id), itemId: item.id, type: 'bought', qty: extra, memberId: o.memberId, at: o.at } },
+      { t: 'inc', table: 'items', id: item.id, field: 'qty', delta: extra },
+    );
+  }
+  const price = r2(totalSen / 100 / units);
+  if (price > 0 || o.store) ops.push({ t: 'upsert', table: 'items', row: strip({ id: item.id, defaultPrice: price > 0 ? price : undefined, defaultStore: o.store }) });
+  return ops;
+}
 
 /**
  * Ops for a reviewed receipt:
  *  - one expense (source 'receipt') whose `lines` add up to its amountSen;
- *  - groceries: restock via buyItem (purchase row + bought event + last price / store), new items
+ *  - groceries: restock via buyItem (purchase row + bought event + last price / store), unless the
+ *    item was already tapped "Bought" that day: then that purchase joins the receipt; new items
  *    with needsDetails, packG filled when empty, receipt names learned, shopping entries ticked;
  *  - meals: one meal per logged line with its own priceSen, linked to the receipt expense;
  *  - other lines (tax, bag, rounding, services) stay lines on the spend.
@@ -281,6 +341,8 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
   const itemIds: Record<string, string> = {};
   const ticked: string[] = [];
   let restocked = 0;
+  let already = 0;
+  const taken = new Set<string>();
   let added = 0;
   let meals = 0;
   const knownItems = [...input.items];
@@ -320,18 +382,24 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
         ops.push({ t: 'upsert', table: 'items', row: { id: item.id, packG: l.packG } });
       }
       if (item) {
-        const unitPrice = Math.max(0, l.totalSen) / 100 / qty;
-        const bought = buyItem(item, { qty, unitPrice, store, date, receiptId }, { memberId, now: new Date(now) }, []);
-        for (const o of bought) {
-          // Keep the exact line total (buyItem rounds the unit price first).
-          if (o.t === 'upsert' && o.table === 'purchases') ops.push({ ...o, row: strip({ ...o.row, total: r2(Math.max(0, l.totalSen) / 100), paymentMethod }) });
-          else ops.push(o);
+        const found = boughtByHand(item.id, qty, date, input.purchases ?? [], taken);
+        if (found.length) {
+          ops.push(...claimOps(item, found, { qty, totalSen: l.totalSen }, { store, receiptId, paymentMethod, memberId, at: new Date(now).toISOString() }));
+          already++;
+        } else {
+          const unitPrice = Math.max(0, l.totalSen) / 100 / qty;
+          const bought = buyItem(item, { qty, unitPrice, store, date, receiptId }, { memberId, now: new Date(now) }, []);
+          for (const o of bought) {
+            // Keep the exact line total (buyItem rounds the unit price first).
+            if (o.t === 'upsert' && o.table === 'purchases') ops.push({ ...o, row: strip({ ...o.row, total: r2(Math.max(0, l.totalSen) / 100), paymentMethod }) });
+            else ops.push(o);
+          }
+          restocked++;
         }
         if (l.rawName?.trim() && (l.learn || l.addNew)) ops.push(...learnReceiptNameOps(item, l.rawName, knownItems));
         out.itemId = item.id;
         itemIds[l.key] = item.id;
         ticked.push(item.id);
-        restocked++;
       }
     } else if (l.kind === 'meal' && l.linkMealId) {
       ops.push({ t: 'upsert', table: 'meals', row: { id: l.linkMealId, expenseId, priceSen: Math.max(0, out.totalSen) } });
@@ -391,5 +459,5 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
     { t: 'upsert', table: 'receipts', row: strip({ id: receiptId, store, date, total: r2(amountSen / 100), itemCount: outLines.length, memberId }) },
     { t: 'upsert', table: 'expenses', row: strip(e) },
   );
-  return { ops, receiptId, expenseId, amountSen, mealIds, itemIds, restocked, added, meals, lines: outLines };
+  return { ops, receiptId, expenseId, amountSen, mealIds, itemIds, restocked, already, added, meals, lines: outLines };
 }

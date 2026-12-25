@@ -19,6 +19,7 @@ import { DefaultPaymentSheet } from './money/DefaultPaymentSheet';
 import { useMoneyPrefs } from './money/prefs';
 import { defaultPaymentLabel } from '@/lib/moneyForm';
 import { useUnitPrefs } from '@/lib/units';
+import { askConfirm } from '@/features/me/ui/Confirm';
 import { applyTheme, getTheme, type Theme } from '@/lib/theme';
 
 export { applyTheme, getTheme };
@@ -80,11 +81,11 @@ export function SettingsPage() {
     try {
       const data = JSON.parse(await file.text()) as { tables?: Tables };
       if (!data.tables) throw new Error('Not a Rumah backup file.');
-      if (!confirm('Merge this backup into your data? Rows with the same id are overwritten.')) return;
+      if (!(await askConfirm({ title: 'Merge this backup?', message: 'It is added to your data. Things that are in both are replaced by the backup.', confirmLabel: 'Merge' }))) return;
       commit(tablesToOps(normalizeTables(data.tables as never)));
       toast('Backup imported');
     } catch (e) {
-      alert((e as Error).message);
+      toast(`Backup not imported: ${(e as Error).message}`);
     }
   };
 
@@ -98,14 +99,14 @@ export function SettingsPage() {
     setEdit(null);
   };
 
-  const removeEdit = () => {
+  const removeEdit = async () => {
     if (!edit?.id) return;
     if (edit.kind === 'member') {
-      if (edit.id === me?.id) return alert("You can't remove yourself. Switch user first.");
-      if (!confirm(`Remove ${edit.name}? Their past activity stays.`)) return;
+      if (edit.id === me?.id) return void toast("You can't remove yourself. Switch user first.");
+      if (!(await askConfirm({ title: `Remove ${edit.name}?`, message: 'Their past activity stays.', confirmLabel: 'Remove', danger: true }))) return;
       commit([{ t: 'delete', table: 'members', id: edit.id }]);
     } else {
-      if (!confirm(`Remove location "${edit.name}"? Items there become "No location".`)) return;
+      if (!(await askConfirm({ title: `Remove ${edit.name}?`, message: 'Items there will show “No location”.', confirmLabel: 'Remove', danger: true }))) return;
       const ops = [{ t: 'delete' as const, table: 'locations' as const, id: edit.id }];
       const moved = tables.items
         .filter((i) => i.locationId === edit.id)
@@ -115,8 +116,8 @@ export function SettingsPage() {
     setEdit(null);
   };
 
-  const addSample = () => {
-    if (!confirm('Add the sample items, chores and history to your data? You can delete them later.')) return;
+  const addSample = async () => {
+    if (!(await askConfirm({ title: 'Add sample data?', message: 'Sample items, chores and history are added to your data. You can remove them later.', confirmLabel: 'Add' }))) return;
     const sample = buildSampleData(tables.members.length ? tables.members : [{ id: me?.id ?? newId(), name: 'Me', color: memberColor(0) }]);
     const existingLoc = new Map(tables.locations.map((l) => [l.name, l.id]));
     // Reuse existing locations with the same name.
@@ -138,23 +139,24 @@ export function SettingsPage() {
     for (const i of tables.items) if (i.locationId && !i.archived) m.set(i.locationId, (m.get(i.locationId) ?? 0) + 1);
     return m;
   }, [tables.items]);
-  const removeSample = () => {
+  const removeSample = async () => {
     const parts = [
       sample.items && `${sample.items} items`,
       sample.chores && `${sample.chores} chores`,
       sample.purchases && `${sample.purchases} purchases`,
       sample.shopping && `${sample.shopping} shopping list entries`,
     ].filter(Boolean);
-    if (!confirm(`Remove the sample data (${parts.join(', ')}) and their history? Your own items, people and locations stay.`)) return;
+    if (!(await askConfirm({ title: 'Remove the sample data?', message: `${parts.join(', ')} and their history will go. Your own items, people and locations stay.`, confirmLabel: 'Remove', danger: true }))) return;
     commitWithUndo(sample.ops, 'Sample data removed');
   };
 
   const reset = async () => {
-    const msg =
+    const ok = await askConfirm(
       config.mode === 'sheets'
-        ? 'Disconnect this device? Your data stays in the Google Sheet.'
-        : 'Erase all Rumah data on this device? This cannot be undone. Export a backup first if needed.';
-    if (!confirm(msg)) return;
+        ? { title: 'Disconnect this device?', message: 'Your data stays in the Google Sheet.', confirmLabel: 'Disconnect', danger: true }
+        : { title: 'Erase everything?', message: 'All Rumah data on this device goes. This cannot be undone. Export a backup first if you may need it.', confirmLabel: 'Erase', danger: true },
+    );
+    if (!ok) return;
     await appStore.reset();
     navigate('/');
   };
@@ -315,7 +317,7 @@ export function SettingsPage() {
           <Button size="sm" variant="outline" onClick={exportJson}>
             <Download size={15} /> Export backup
           </Button>
-          <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-xl bg-muted px-3 text-[15px] font-medium text-accent focus-within:ring-2 focus-within:ring-accent">
+          <label className="hit-44 inline-flex h-8.5 cursor-pointer items-center gap-2 rounded-xl bg-muted px-3 text-[15px] font-medium text-accent focus-within:ring-2 focus-within:ring-accent">
             <Upload size={15} /> Import backup
             <input type="file" accept="application/json" className="sr-only" onChange={(e) => void importJson(e.target.files?.[0])} />
           </label>
@@ -411,7 +413,7 @@ function ConnectSheet({ onClose }: { onClose: () => void }) {
         const ops = tablesToOps(tables);
         for (let i = 0; i < ops.length; i += 400) final = normalizeTables((await api.push(cfg, ops.slice(i, i + 400))).tables);
         localStorage.removeItem(UPLOADING);
-      } else if (!confirm(`"${ping.sheetName}" already has a household. Use its data instead of what's on this device?`)) {
+      } else if (!(await askConfirm({ title: 'Use the data in this Sheet?', message: `“${ping.sheetName}” already has a household. Its data will replace what is on this device.`, confirmLabel: 'Use the Sheet', danger: true }))) {
         setBusy(false);
         return;
       }

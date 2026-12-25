@@ -16,10 +16,12 @@ import { macrosFromPhoto, type PhotoMacros } from '@/lib/food/photoMacros';
 import { fromFormFields, toFormFields } from '@/lib/food/time';
 import type { Meal, SpendScope } from '@/lib/food/types';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
-import { inventoryPhotoForMeal } from '@/lib/food/stockMeals';
+import { deleteUseOps, inventoryPhotoForMeal } from '@/lib/food/stockMeals';
 import { friendlyAiError } from '@/lib/api';
 import { blankItem, mealAsItem } from '@/lib/food/items';
-import { stockUseOps } from '@/lib/food/inventoryParts';
+import { mealStockBackOps, mealUse, stockUseOps } from '@/lib/food/inventoryParts';
+import { usedLabel } from '@/lib/format';
+import type { Op } from '@/lib/types';
 import { ComponentsEditor } from './ComponentsEditor';
 import { PaidWithPicker } from './PaidWithField';
 import { PhotoButton } from './PhotoSourceSheet';
@@ -54,6 +56,8 @@ export function MealSheet({ meal, onClose, photo }: { meal: Meal; onClose: () =>
   const [scope, setScope] = useState<SpendScope>('personal');
   const [paidWith, setPaidWith] = useState(expense?.paymentMethod ?? '');
   const [asking, setAsking] = useState(false);
+  /** Delete is waiting for an answer: was the food from stock really used? */
+  const [askStock, setAskStock] = useState<{ ops: Op[]; done: string } | null>(null);
   const [addedAt, setAddedAt] = useState<number | null>(null);
   const cfg = remoteConfig();
   const canAi = !!cfg && config.hasGemini !== false;
@@ -126,14 +130,26 @@ export function MealSheet({ meal, onClose, photo }: { meal: Meal; onClose: () =>
     commitWithUndo(ops, used || stockOps.length ? 'Meal updated. Stock updated.' : receiptChanged ? 'Meal updated. Receipt total updated.' : 'Meal updated');
     onClose();
   }
-  function remove(alsoExpense: boolean) {
-    commitWithUndo(deleteMealOps(meal, alsoExpense), alsoExpense ? 'Meal and spend deleted' : 'Meal deleted');
+  // The "Used" tap that logged this meal: only the person knows if the food was really used, so ask.
+  const use = mealUse(live ?? meal, tables);
+  function finishRemove(ops: Op[], done: string, putBack = false) {
+    const foods = mealStockBackOps(live ?? meal, tables);
+    const tap = putBack && use ? deleteUseOps(use.event, [], false) : [];
+    commitWithUndo([...ops, ...foods, ...tap], foods.length || tap.length ? `${done}. Stock put back.` : done);
     onClose();
+  }
+  function remove(alsoExpense: boolean) {
+    const ops = deleteMealOps(meal, alsoExpense);
+    const done = alsoExpense ? 'Meal and spend deleted' : 'Meal deleted';
+    if (use) setAskStock({ ops, done });
+    else finishRemove(ops, done);
   }
   function removeFromReceipt() {
     if (!lineMode) return;
-    commitWithUndo(deleteReceiptLineMealOps(meal, expense), 'Meal deleted. Receipt total updated.');
-    onClose();
+    const ops = deleteReceiptLineMealOps(meal, expense);
+    const done = 'Meal deleted, receipt total updated';
+    if (use) setAskStock({ ops, done });
+    else finishRemove(ops, done);
   }
   function addPhoto(file: File | undefined) {
     if (!file) return;
@@ -172,7 +188,16 @@ export function MealSheet({ meal, onClose, photo }: { meal: Meal; onClose: () =>
       onClose={onClose}
       title="Edit meal"
       footer={
-        asking ? (
+        askStock && use ? (
+          <div className="space-y-2">
+            <p className="text-[15px] text-ink-2">This meal took {usedLabel(use.item, use.event.qty)} of {use.item.name} from stock. Put it back?</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="soft" onClick={() => finishRemove(askStock.ops, askStock.done)}>It was used</Button>
+              <Button variant="primary" onClick={() => finishRemove(askStock.ops, askStock.done, true)}>Put back</Button>
+            </div>
+            <Button variant="ghost" className="w-full" onClick={() => (setAskStock(null), setAsking(false))}>Cancel</Button>
+          </div>
+        ) : asking ? (
           <div className="space-y-2">
             <p className="text-[15px] text-ink-2">This meal is linked to a spend of {formatRM(expense?.amountSen ?? 0)}. Delete the spend too?</p>
             <div className="grid grid-cols-2 gap-2">

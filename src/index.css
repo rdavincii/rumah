@@ -80,6 +80,9 @@
   --color-danger-soft: var(--danger-soft);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
+  --color-level-high: var(--level-high);
+  --color-level-mid: var(--level-mid);
+  --color-level-low: var(--level-low);
   --color-bar: var(--bar);
   --color-sep: var(--sep);
   --color-raised: var(--raised);
@@ -104,6 +107,10 @@
   --warn: #a05a00;
   --danger: #d70015;
   --ok: #1f7a35;
+  /* How full a pack is (the ring on item tiles). For shapes, never for text. */
+  --level-high: #ffcc00;
+  --level-mid: #ff9500;
+  --level-low: #ff3b30;
   --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --warn-soft: color-mix(in srgb, var(--warn) 9%, var(--surface));
   --danger-soft: color-mix(in srgb, var(--danger) 8%, var(--surface));
@@ -128,6 +135,9 @@
   --warn: #ffb340;
   --danger: #ff6961;
   --ok: #30d158;
+  --level-high: #ffd60a;
+  --level-mid: #ff9f0a;
+  --level-low: #ff453a;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface));
   --warn-soft: color-mix(in srgb, var(--warn) 16%, var(--surface));
   --danger-soft: color-mix(in srgb, var(--danger) 15%, var(--surface));
@@ -541,6 +551,16 @@ input[inputmode='numeric']:focus {
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
+}
+
+/* Line drawings on empty screens (components/EmptyFigure): drawn in our text and fill colours. */
+.empty-figure {
+  --hairline-plate: var(--surface);
+  --hairline-hi: var(--ink);
+  --hairline-edge: var(--ink-3);
+  --hairline-mid: color-mix(in srgb, var(--ink-3) 60%, var(--surface));
+  --hairline-lo: color-mix(in srgb, var(--ink-3) 28%, var(--surface));
+  --hairline-stroke: 1;
 }
 
 /* Horizontal scroll strips should never scroll vertically (e.g. from .hit-44 touch halos). */

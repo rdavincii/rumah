@@ -38,12 +38,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   return <>{children}<ConfirmHost /></>;
 }
 
-function confirmAny(o: Options): Promise<boolean> {
+/** Ask outside a component (same sheet as useConfirm). */
+export function askConfirm(o: Options): Promise<boolean> {
   if (host) return host(o);
   return Promise.resolve(window.confirm(o.message ? `${o.title}\n\n${o.message}` : o.title));
 }
 
 /** `const confirm = useConfirm(); if (await confirm({...})) ...` - for genuinely destructive actions only. */
 export function useConfirm(): Show {
-  return confirmAny;
+  return askConfirm;
 }

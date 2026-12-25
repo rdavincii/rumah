@@ -18,6 +18,7 @@ import {
 } from '@/lib/food/stockMeals';
 import type { Meal } from '@/lib/food/types';
 import { TZ } from './useFood';
+import { askConfirm } from '@/features/me/ui/Confirm';
 
 /** "Used" tap: takes stock as before and, when the item's "Log to Food" is on, logs a meal (one Undo for both). */
 export function tapUsed(item: Item, memberId: string | undefined): void {
@@ -53,8 +54,8 @@ async function fillFromBarcode(meal: Meal, item: Item): Promise<void> {
 }
 
 /** Remove a "Used" entry from an item's history; asks whether to remove the meal it logged. */
-export function removeUse(event: ItemEvent): void {
+export async function removeUse(event: ItemEvent): Promise<void> {
   const meals = appStore.getState().tables.meals.filter((m) => m.eventId === event.id);
-  const alsoMeal = meals.length > 0 && confirm('This was also logged as a meal. Remove the meal from Food too?');
+  const alsoMeal = meals.length > 0 && (await askConfirm({ title: 'Remove the meal too?', message: 'This was also logged as a meal in Food. Either way the stock goes back.', confirmLabel: 'Remove meal', cancelLabel: 'Keep meal' }));
   commitWithUndo(deleteUseOps(event, meals, alsoMeal), alsoMeal ? 'Removed. Stock and meal updated.' : 'Removed. Stock put back.');
 }
