@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DotSpinner } from '@/components/Dots';
-import { Cloud, Home, Plus, Smartphone, X } from 'lucide-react';
+import { Logo } from '@/components/Logo';
+import { Cloud, Plus, Smartphone, X } from 'lucide-react';
 import { appStore, useApp } from '@/app/state';
 import { Button, Card, Field, Input, cx } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -16,9 +17,7 @@ export function SetupPage() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-[calc(2.5rem+env(safe-area-inset-top))] pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
       <div className="mb-8 flex items-center gap-3">
-        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-ink">
-          <Home size={24} />
-        </span>
+        <Logo size={56} />
         <div>
           <h1 className="text-2xl font-semibold ">Rumah</h1>
           <p className="text-sm text-ink-3">Household inventory, groceries & chores</p>

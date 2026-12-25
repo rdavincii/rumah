@@ -4,6 +4,7 @@ import { Bell, BellOff, Check, ChevronRight, ChevronsUpDown, Cloud, Download, Er
 import { appStore, commit, useApp, useMe } from '@/app/state';
 import { Avatar, Button, Card, Chip, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet, Switch, cx } from '@/components/ui';
 import { PageHeader } from '@/components/Layout';
+import { Logo } from '@/components/Logo';
 import { CollapsibleSection } from '@/components/CollapsibleSection';
 import { commitWithUndo, toast } from '@/components/toast';
 import { api, type NotifyKind, type NotifySettings } from '@/lib/api';
@@ -348,7 +349,8 @@ export function SettingsPage() {
         onClick={() => setWhatsNew(true)}
         className="mx-auto mt-6 flex min-h-11 flex-col items-center justify-center rounded-xl px-4 text-[13px] text-ink-3"
       >
-        <span>Rumah, v{__APP_VERSION__}</span>
+        <Logo size={64} />
+        <span className="mt-3">Rumah, v{__APP_VERSION__}</span>
         <span className="font-medium text-accent">What's new</span>
       </button>
       <WhatsNewSheet open={whatsNew} onClose={() => setWhatsNew(false)} />

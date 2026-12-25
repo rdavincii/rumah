@@ -4,7 +4,7 @@
 - **Local Repo Path:** `C:\dev\rumah`
 - **GitHub Repository:** `https://github.com/rdavincii/rumah.git` (branch: `main`)
 - **Live Production URL:** `https://rdavincii.github.io/rumah/` (deployed automatically via GitHub Actions on push to `main`)
-- **Current Version:** **v1.55** (section 10; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
+- **Current Version:** **v1.56** (section 11; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
 - **Knowledge Graph:** `C:\dev\rumah\graphify-out\graph.json` & `GRAPH_REPORT.md` (run `graphify update .` after modifying code files)
 - **Important Constraint:** Do **not** touch `d:\Google Drive\...\Daywell` or `Daymark` repos; all active work is in `C:\dev\rumah`.
 
@@ -235,3 +235,9 @@ No change to `Code.gs`: everything goes through its existing `ai`, `parseReceipt
 - **`Sheet` is drawn in `document.body`** (`createPortal`). Drawn in place, one opened from the page header sat in the header's layer, so the tab bar covered its foot: that hid Settings on iPhone. Inside a native `<dialog>` (My day) `SheetHost` names that dialog instead.
 
 - **Known gaps in statements (Add, Statement or PDF), not fixed:** CSV amounts without thousands commas can be misread, one amount column for money in and out counts income as spending, dates like "01 Dec 2026" are skipped, long PDFs can come back empty, locked PDFs do not open.
+
+## 11. v1.56 (26 Dec 2026): the wax seal logo
+- **Source:** `scripts/logo-seal.png` (662 px, cut out from the user's own picture). `npm run icons` (`scripts/make-icons.py`, needs Python with Pillow) makes every icon in `public/` from it.
+- **Icons:** `icon-192` / `icon-512` and `favicon.png` are see-through; `apple-touch-icon` (seal at 90%) and `icon-maskable-512` (78%, Android's safe circle) stand on `#0a0a0b`. The two 512 px ones are not precached: only the system asks for them, at install.
+- **In the app:** `src/components/Logo.tsx` (uses `icon-192.png`) in the laptop menu, setup, the Who's using Rumah screen and at the foot of Settings.
+- **iPhone:** the Home Screen picture is fixed when the app is added. Adding it again makes a second app with its own storage, so connect that one before removing the old one; removing it erases what was not synced.

@@ -40,7 +40,9 @@ export default defineConfig(({ mode }) => ({
     ...(mode === 'lan' ? [basicSsl({ name: 'rumah' })] : []),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+      // The big icons are only fetched by the phone when the app is installed: no need to load them for everyone.
+      includeManifestIcons: false,
       manifest: {
         name: 'Rumah',
         short_name: 'Rumah',
@@ -61,7 +63,7 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         // App shell only. Household data lives in IndexedDB + Google Sheets.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
-        globIgnores: ['push-sw.js'],
+        globIgnores: ['push-sw.js', 'icon-512.png', 'icon-maskable-512.png'],
         cleanupOutdatedCaches: true,
         // Push notification handlers (public/push-sw.js).
         importScripts: ['push-sw.js'],

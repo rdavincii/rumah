@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.56',
+    date: '2026-12-26',
+    items: [
+      'Rumah has a new logo: a red wax seal with gold letters. You see it on the Home Screen, in the browser tab, in the laptop menu and at the foot of Settings.',
+      'An iPhone keeps the old picture until you add Rumah to the Home Screen again. Keep the old one until the new one is connected to your Sheet and shows everything.',
+    ],
+  },
+  {
     version: '1.55',
     date: '2026-12-25',
     items: [

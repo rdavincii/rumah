@@ -4,6 +4,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { appStore, useApp } from '@/app/state';
 import { SheetsProvider } from '@/app/sheets';
 import { Layout } from '@/components/Layout';
+import { Logo } from '@/components/Logo';
 import { Toaster } from '@/components/toast';
 import { Button } from '@/components/ui';
 import { UpdatePrompt } from '@/components/UpdatePrompt';
@@ -86,7 +87,10 @@ export function App() {
     }
     return (
       <div className="mx-auto min-h-dvh max-w-md px-5 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
-        <h1 className="mb-6 text-2xl font-semibold leading-tight tracking-[-0.02em]">Rumah</h1>
+        <h1 className="mb-6 flex items-center gap-3 text-2xl font-semibold leading-tight tracking-[-0.02em]">
+          <Logo size={52} />
+          Rumah
+        </h1>
         <Suspense fallback={null}>
           <PickMember />
         </Suspense>

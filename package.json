@@ -14,7 +14,7 @@
     "preview": "vite preview",
     "preview:lan": "vite preview --host --mode lan",
     "typecheck": "tsc --noEmit",
-    "icons": "node scripts/make-icons.mjs",
+    "icons": "python scripts/make-icons.py",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -6,6 +6,7 @@ import { appStore, useApp, useAppSelector, useForecasts, useMe } from '@/app/sta
 import { Avatar, IconButton, SegmentThumb, Sheet, buttonClass, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
+import { Logo } from './Logo';
 import { AddSheet, openAdd } from './AddSheet';
 import { FindSheet, openFind } from './FindSheet';
 import { useForecastUpload } from '@/lib/reminders';
@@ -269,7 +270,10 @@ function SideMenu({ tabs, tab, pathname, shoppingCount, waiting, onArrange }: { 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-58 flex-col gap-1 overflow-y-auto border-r border-edge bg-rail px-3 py-5 md:flex">
       <div className="mb-4 flex items-center justify-between px-3">
-        <span className="text-xl font-semibold">Rumah</span>
+        <span className="flex items-center gap-2.5 text-xl font-semibold">
+          <Logo size={36} />
+          Rumah
+        </span>
         <SyncIndicator />
       </div>
       <button type="button" onClick={openAdd} className={buttonClass('filled', 'md', 'mb-2 bg-pop! text-pop-ink!')}>
