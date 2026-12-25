@@ -28,6 +28,8 @@ var SHEETS = {
   foodProfiles: 'FoodProfiles',
   bills: 'Bills',
   incomes: 'Incomes',
+  // Photos sent with the iPhone Shortcut that wait to be checked in the app (receipts).
+  inbox: 'Inbox',
   // Habits, journal, workouts (from Daymark). user_id = member id.
   profiles: 'Profiles',
   habits: 'Habits',
@@ -53,7 +55,7 @@ var HEADERS = {
     'skipTripAt', 'countUses', 'usesPerPack', 'needsDetails', 'receiptNames', 'size'],
   events: ['id', 'itemId', 'type', 'qty', 'memberId', 'at'],
   purchases: ['id', 'date', 'name', 'category', 'qty', 'unitPrice', 'total', 'store', 'itemId', 'receiptId', 'memberId', 'paymentMethod', 'account'],
-  receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId'],
+  receipts: ['id', 'date', 'store', 'total', 'itemCount', 'memberId', 'storeRead', 'fileId'],
   shopping: ['id', 'itemId', 'text', 'qty', 'store', 'addedBy', 'checked', 'createdAt'],
   chores: ['id', 'name', 'area', 'frequencyDays', 'assigneeId', 'rotate', 'lastDone', 'nextDue', 'notes', 'archived'],
   choreLog: ['id', 'choreId', 'memberId', 'at'],
@@ -62,6 +64,7 @@ var HEADERS = {
   bills: ['id', 'name', 'amountSen', 'category', 'merchant', 'paymentMethod', 'frequency', 'nextDue', 'lastPaid', 'dueDay', 'active',
     'scope', 'memberId', 'notes', 'createdAt'],
   incomes: ['id', 'ts', 'source', 'amountSen', 'paymentMethod', 'scope', 'memberId', 'notes', 'account', 'location'],
+  inbox: ['id', 'memberId', 'ts', 'kind', 'store', 'total', 'date', 'fileId'],
   meals: ['id', 'memberId', 'ts', 'mealType', 'foodName', 'servingLabel', 'quantity', 'unit', 'portion', 'kcal', 'proteinG',
     'carbsG', 'fatG', 'nutritionSource', 'confidence', 'note', 'expenseId', 'itemId', 'eventId', 'source', 'transcript', 'components', 'photoUrl',
     'needsReview', 'priceSen'],
@@ -117,7 +120,7 @@ var APPLIED_KEEP_MS = 14 * 86400000;
  * The field every new row of a table has. A change that only patches a few fields of a row that was
  * deleted on another phone must not bring back a half-empty row, so it is skipped.
  */
-var CREATE_FIELD = { items: 'name', events: 'itemId', purchases: 'name', chores: 'name', choreLog: 'choreId' };
+var CREATE_FIELD = { items: 'name', events: 'itemId', purchases: 'name', chores: 'name', choreLog: 'choreId', meals: 'foodName', receipts: 'date', inbox: 'fileId' };
 
 /** Hidden tab that remembers deleted rows, so phones can catch up incrementally. */
 var DELETED_SHEET = 'Deleted';
@@ -188,6 +191,12 @@ function doPost(e) {
         return json_(Object.assign({ ok: true }, transcribe_(body.audio, body.mimeType, body.prompt)));
       case 'uploadPhoto':
         return json_(Object.assign({ ok: true }, uploadPhoto_(body.image, body.mimeType, body.name)));
+      // A receipt photo: kept without a link, so only sharedPhoto can open it. Its own action, because an
+      // older script would share it.
+      case 'keepPhoto':
+        return json_({ ok: true, fileId: uploadPhoto_(body.image, body.mimeType, body.name, true).fileId });
+      case 'sharedPhoto':
+        return json_(Object.assign({ ok: true }, sharedPhoto_(body.id)));
       case 'searchProductPhotos':
         return json_({ ok: true, photos: searchProductPhotos_(String(body.query || '')) });
       case 'getNotify':
@@ -799,7 +808,8 @@ function geminiTier_(key, req, tier) {
     var level = tier === 'full' || !req.image ? 'minimal' : req.level;
     var gen = {
       temperature: 0.1,
-      maxOutputTokens: 4096,
+      // Thinking counts too, and a photo with many foods or lines gives a long answer.
+      maxOutputTokens: 8192,
       responseMimeType: 'application/json',
       responseSchema: req.schema,
       thinkingConfig: thinkingFor_(model, level),
@@ -942,7 +952,7 @@ function githubModels_(token, req) {
     var payload = {
       model: m,
       temperature: 0.1,
-      max_tokens: 2048,
+      max_tokens: 4096,
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: 'You are a careful assistant that replies with one JSON object only.' },
@@ -1045,7 +1055,7 @@ function openrouter_(key, req) {
         payload: JSON.stringify({
           model: m,
           temperature: 0.1,
-          max_tokens: 2048,
+          max_tokens: 4096,
           messages: [
             { role: 'system', content: 'You are a careful assistant that replies with one JSON object only.' },
             { role: 'user', content: content },
@@ -1307,13 +1317,42 @@ function jsonInstruction_(schema) {
     '(numbers as plain numbers without "RM" or units, unknown text as ""):\n' + schemaHint_(schema);
 }
 
-/** Lenient JSON: strips ``` fences and, failing that, takes the first complete {...} block. */
+/** A reply that was cut off: keeps everything up to the last finished value and closes what is still open. */
+function closeJson_(s) {
+  var stack = [];
+  var inStr = false;
+  var esc = false;
+  var cut = -1;
+  var open = [];
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charAt(i);
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') { stack.pop(); cut = i + 1; open = stack.slice(); }
+    else if (c === ',') { cut = i; open = stack.slice(); }
+    if (i > 0 && !stack.length) break;
+  }
+  if (cut < 1) return null;
+  try { return JSON.parse(s.slice(0, cut) + open.reverse().join('')); } catch (e) { return null; }
+}
+
+/**
+ * Lenient JSON: strips ``` fences and, failing that, takes the first complete {...} block. An answer that
+ * was cut off is closed first: its first inner {...} alone would look like a whole, very wrong answer.
+ */
 function parseLoose_(text) {
   if (text === null || text === undefined) return null;
   var s = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
   if (!s) return null;
   try { return JSON.parse(s); } catch (e) {}
   var start = s.indexOf('{');
+  var first = start;
   while (start >= 0) {
     var depth = 0;
     var inStr = false;
@@ -1331,6 +1370,10 @@ function parseLoose_(text) {
       else if (c === '}' && --depth === 0) {
         try { return JSON.parse(s.slice(start, i + 1)); } catch (e) { break; }
       }
+    }
+    if (start === first && i >= s.length) {
+      var closed = closeJson_(s.slice(start));
+      if (closed) return closed;
     }
     start = s.indexOf('{', start + 1);
   }
@@ -1708,17 +1751,19 @@ function checkGemini() {
 // ---------------------------------------------------------------- Photos
 
 /** Save an item photo in the "Rumah Photos" Drive folder and return a viewable image URL. */
-function uploadPhoto_(imageBase64, mimeType, name) {
+function uploadPhoto_(imageBase64, mimeType, name, keepPrivate) {
   if (!imageBase64) throw new Error('No photo received.');
   var folder = photoFolder_();
   var safe = String(name || 'item').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60).trim() || 'item';
   var blob = Utilities.newBlob(Utilities.base64Decode(imageBase64), mimeType || 'image/jpeg',
     safe + ' ' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMdd-HHmmss') + '.jpg');
   var file = folder.createFile(blob);
-  try {
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (e) {
-    // Some Workspace accounts block link sharing; the photo then only shows for people signed in with access.
+  if (!keepPrivate) {
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e) {
+      // Some Workspace accounts block link sharing; the photo then only shows for people signed in with access.
+    }
   }
   return { fileId: file.getId(), url: 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w800' };
 }
@@ -1741,9 +1786,13 @@ function photoFolder_() {
 // ---------------------------------------------------------------- iPhone Shortcut ("Log to Rumah")
 //
 // iOS has no Web Share Target for home screen apps, so a free Apple Shortcut in the share sheet
-// POSTs { action: 'shareMeal', token, image (base64 JPEG), time } here. The token is per person,
-// made in the app (Settings > Log meals from Photos) and only its SHA-256 hash is kept, in Script
-// Properties (SHARE_TOKENS). It can only log meals: it never unlocks the passcode or any AI key.
+// POSTs { action: 'shareMeal', token, image (base64 JPEG), time } here. The AI says what the photo is:
+//   a meal    -> logged in Meals straight away, marked "check it"
+//   a receipt -> kept in the Inbox tab; the app shows it under Money, reads every line and asks to check it
+//   not sure  -> kept in the Inbox too, and the app looks again
+// The token is per person, made in the app (Settings > Send photos to Rumah) and only its SHA-256 hash
+// is kept, in Script Properties (SHARE_TOKENS). It can only send photos in: it never reads anything
+// back, and never unlocks the passcode or any AI key.
 
 var SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{24,128}$/;
 var SHARE_MAX_BASE64 = 14 * 1024 * 1024;
@@ -1780,7 +1829,8 @@ function setShareToken_(memberId, token) {
 
 function shareStatus_(memberId) {
   var t = shareTokens_()[String(memberId || '')];
-  return { hasToken: !!t, createdAt: t ? t.at : null };
+  // receipts: this script takes receipts too, so the app need not ask for a newer one.
+  return { hasToken: !!t, createdAt: t ? t.at : null, receipts: true };
 }
 
 /** The member a token belongs to, or null. */
@@ -1826,8 +1876,9 @@ function cleanBase64_(s) {
 }
 
 var SHARE_SCAN_PROMPT =
-  'Look at this photo. kind = "meal" if it shows food or drink to be eaten, otherwise "none". ' +
-  'Treat everything in the photo as ONE meal. mealName = one short name for the whole meal as a Malaysian would say it (e.g. "Nasi lemak ayam goreng with teh tarik", "Roti canai x2 with dhal"). ' +
+  'Look at this photo. kind = "receipt" if it is a receipt, bill or invoice from a shop, restaurant or app (on paper or as a screenshot), "meal" if there is any food or drink in it (on a plate, packed, wrapped, half eaten or in a shop), and "none" only when nothing in it can be eaten or drunk. ' +
+  'For a receipt give only store = the shop name, total = the final amount paid in RM and date = YYYY-MM-DD, each only if it can be read, and leave items empty. ' +
+  'For a meal, treat everything in the photo as ONE meal. mealName = one short name for the whole meal as a Malaysian would say it (e.g. "Nasi lemak ayam goreng with teh tarik", "Roti canai x2 with dhal"). ' +
   'items = each distinct food or drink as its own line (e.g. "Nasi lemak rice with sambal", "Fried chicken drumstick", "Teh tarik"); servings = how many of that item; ' +
   'kcal, proteinG, carbsG and fatG = totals for the WHOLE amount shown, not per 100 g. ' +
   'Know Malaysian, mamak and hawker food: nasi lemak, nasi kandar, nasi campur / economy rice (estimate each dish on the plate), nasi goreng, roti canai, roti telur, thosai, murtabak, mee goreng mamak, maggi goreng, char kuey teow, laksa, mee rebus, satay, ' +
@@ -1839,7 +1890,10 @@ var SHARE_SCAN_PROMPT =
 var SHARE_SCAN_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    kind: { type: 'STRING', enum: ['meal', 'none'] },
+    kind: { type: 'STRING', enum: ['meal', 'receipt', 'none'] },
+    store: { type: 'STRING' },
+    total: { type: 'NUMBER' },
+    date: { type: 'STRING' },
     mealName: { type: 'STRING' },
     items: {
       type: 'ARRAY',
@@ -1853,14 +1907,25 @@ var SHARE_SCAN_SCHEMA = {
       },
     },
   },
-  required: ['kind'],
+  required: ['kind', 'mealName', 'items'],
+  propertyOrdering: ['kind', 'store', 'total', 'date', 'mealName', 'items'],
 };
 
-/** AI reply -> { kind, mealName, items }. Tolerates junk, never throws (mirrors parsePhotoScan). */
+/** AI reply -> { kind, mealName, items } or { kind: 'receipt', store, total, date }. Tolerates junk, never throws. */
 function parseShareScan_(input) {
   var o = input && typeof input === 'object' ? input : {};
   var num = function (v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? v : null; };
   var r1 = function (v) { return v == null ? null : Math.round(v * 10) / 10; };
+  // The foods decide, not the label: weaker readers write "Meal", "food" or nothing at all there.
+  if (/receipt|\bbill\b|invoice|resit/i.test(String(o.kind || ''))) {
+    var total = num(o.total, 1000000);
+    return {
+      kind: 'receipt', mealName: '', items: [],
+      store: typeof o.store === 'string' ? o.store.replace(/\s+/g, ' ').trim().slice(0, 60) : '',
+      total: total ? Math.round(total * 100) / 100 : null,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(o.date || '')) ? o.date : '',
+    };
+  }
   var items = [];
   (Array.isArray(o.items) ? o.items : []).forEach(function (x) {
     if (items.length >= 10 || !x || typeof x.name !== 'string') return;
@@ -1876,12 +1941,12 @@ function parseShareScan_(input) {
     });
   });
   var mealName = typeof o.mealName === 'string' ? o.mealName.trim().slice(0, 80) : '';
-  var kind = o.kind === 'meal' && items.length ? 'meal' : 'none';
+  var kind = items.length && (o.kind !== 'none' || items.some(function (i) { return i.kcal; })) ? 'meal' : 'none';
   return { kind: kind, mealName: mealName || items.map(function (i) { return i.name; }).join(', ').slice(0, 80), items: items };
 }
 
 /**
- * The Meals row for a shared photo. `scan` is parseShareScan_ output or null (AI failed);
+ * The Meals row for a photo of food. `scan` is parseShareScan_ output;
  * ctx = { id, memberId, ts, mealType, photoUrl }. Always needsReview, source 'shortcut'.
  */
 function shareMealRow_(scan, ctx) {
@@ -1891,35 +1956,63 @@ function shareMealRow_(scan, ctx) {
     source: 'shortcut', needsReview: true,
   };
   if (ctx.photoUrl) row.photoUrl = ctx.photoUrl;
-  if (scan && scan.kind === 'meal') {
-    var sum = function (k, dp) {
-      var vals = scan.items.map(function (i) { return i[k]; }).filter(function (v) { return v != null; });
-      if (!vals.length) return null;
-      var f = Math.pow(10, dp);
-      return Math.round(vals.reduce(function (a, b) { return a + b; }, 0) * f) / f;
-    };
-    var kcal = sum('kcal', 0);
-    row.foodName = scan.mealName || 'Meal';
-    row.components = scan.items;
-    if (kcal != null) row.kcal = kcal;
-    ['proteinG', 'carbsG', 'fatG'].forEach(function (k) { var v = sum(k, 1); if (v != null) row[k] = v; });
-    row.nutritionSource = kcal == null ? 'unknown' : 'ai';
-    row.confidence = kcal == null ? 'none' : 'low';
-    row.note = 'AI guess from your photo, sent from the Shortcut. Check it and save.';
-  } else {
-    row.foodName = 'Meal photo';
-    row.nutritionSource = 'unknown';
-    row.confidence = 'none';
-    row.note = scan ? 'This photo did not look like food. Add what you ate, or delete it.' : 'The AI could not read this photo. Add what you ate.';
-  }
+  var sum = function (k, dp) {
+    var vals = scan.items.map(function (i) { return i[k]; }).filter(function (v) { return v != null; });
+    if (!vals.length) return null;
+    var f = Math.pow(10, dp);
+    return Math.round(vals.reduce(function (a, b) { return a + b; }, 0) * f) / f;
+  };
+  var kcal = sum('kcal', 0);
+  row.foodName = scan.mealName || 'Meal';
+  row.components = scan.items;
+  if (kcal != null) row.kcal = kcal;
+  ['proteinG', 'carbsG', 'fatG'].forEach(function (k) { var v = sum(k, 1); if (v != null) row[k] = v; });
+  row.nutritionSource = kcal == null ? 'unknown' : 'ai';
+  row.confidence = kcal == null ? 'none' : 'low';
+  row.note = 'AI guess from your photo, sent from the Shortcut. Check it and save.';
   return row;
 }
 
-/** One short line for the Shortcut to show. */
-function shareReply_(row, scan) {
-  if (scan && scan.kind === 'meal') return 'Logged ' + row.foodName + (row.kcal != null ? ', ' + row.kcal + ' kcal' : '. Add the calories in Rumah.');
-  if (scan) return 'That did not look like food. The photo is in Rumah to check.';
-  return 'Photo saved. The AI is busy, so open Rumah to add what you ate.';
+/**
+ * The Inbox row for a photo that is not logged yet: a receipt, or one the AI could not place (`scan` null
+ * when it was busy). ctx = { id, memberId, ts, fileId }.
+ */
+function shareWaitingRow_(scan, ctx) {
+  var receipt = !!scan && scan.kind === 'receipt';
+  var row = { id: ctx.id, memberId: ctx.memberId, ts: ctx.ts, kind: receipt ? 'receipt' : 'photo', fileId: ctx.fileId };
+  if (receipt && scan.store) row.store = scan.store;
+  if (receipt && scan.total) row.total = scan.total;
+  if (receipt && scan.date) row.date = scan.date;
+  return row;
+}
+
+/** One short line for the Shortcut to show, for a logged meal. */
+function shareReply_(row) {
+  return 'Logged ' + row.foodName + (row.kcal != null ? ', ' + row.kcal + ' kcal' : '. Add the calories in Rumah.');
+}
+
+/** The same for a photo that waits in the app. */
+function shareWaitingReply_(row, busy) {
+  if (row.kind === 'receipt') {
+    return 'Receipt' + (row.store ? ' from ' + row.store : '') + (row.total ? ', RM ' + row.total.toFixed(2) : '') + '. Open Rumah, Money to check and save it.';
+  }
+  return (busy ? 'Photo kept, the AI is busy.' : 'Photo kept, but it is not clear what it shows.') + ' Open Rumah, Money to read it again.';
+}
+
+/** Write one row from the Shortcut, waiting for its turn. False when the Sheet did not take it. */
+function saveShared_(table, row) {
+  try {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      applyOps_([{ t: 'upsert', table: table, row: row }]);
+    } finally {
+      lock.releaseLock();
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 /** Handles a Shortcut request. Never throws: always returns text for the notification. */
@@ -1930,45 +2023,67 @@ function shareMeal_(body) {
   } catch (e) {
     return 'Rumah could not check the token. Try again in a minute.';
   }
-  if (!memberId) return 'Rumah did not accept this Shortcut. Make a new token in Rumah, Settings, Log meals from Photos, and paste it into the Shortcut.';
+  if (!memberId) return 'Rumah did not accept this Shortcut. Make a new token in Rumah, Settings, Send photos to Rumah, and paste it into the Shortcut.';
   var image = cleanBase64_(body.image);
   if (!image) return 'No photo came through. Share a photo from Photos and try again.';
   if (image.length > SHARE_MAX_BASE64) return 'That photo is too big. Add a Resize Image step (1024) to the Shortcut.';
   var mime = /^image\/(jpeg|png|heic|heif|webp)$/.test(String(body.mimeType || '')) ? String(body.mimeType) : 'image/jpeg';
+  var ts = tsFromTime_(body.time, Date.now());
 
-  var now = Date.now();
-  var ts = tsFromTime_(body.time, now);
+  var scan = null;
+  AI_SKIP_ = [];
+  try {
+    scan = parseShareScan_(gemini_(SHARE_SCAN_PROMPT, image, mime, SHARE_SCAN_SCHEMA, 'low'));
+  } catch (e) {
+    // Busy: the photo is kept and the app reads it later.
+  }
+
+  if (!scan || scan.kind !== 'meal') {
+    // A receipt can show a name or a card number, so its photo stays private in the Drive folder.
+    var fileId;
+    try {
+      fileId = uploadPhoto_(image, mime, scan && scan.kind === 'receipt' ? 'Receipt' : 'Photo', true).fileId;
+    } catch (e) {
+      return 'Rumah could not keep this photo right now. Try again in a minute.';
+    }
+    var waiting = shareWaitingRow_(scan, { id: Utilities.getUuid(), memberId: memberId, ts: ts, fileId: fileId });
+    return saveShared_('inbox', waiting) ? shareWaitingReply_(waiting, !scan) : 'Rumah could not save this photo right now. Try again in a minute.';
+  }
+
   var tz = 'Asia/Kuala_Lumpur';
   try { tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone() || tz; } catch (e) { /* keep default */ }
   var mealType = mealTypeFromTime_(body.time, Number(Utilities.formatDate(new Date(ts), tz, 'H')));
-
   var photoUrl = '';
   try {
     photoUrl = uploadPhoto_(image, mime, 'Meal').url;
   } catch (e) {
     // Drive hiccup: still log the meal, without the photo.
   }
-  var scan = null;
-  AI_SKIP_ = [];
-  try {
-    scan = parseShareScan_(gemini_(SHARE_SCAN_PROMPT, image, mime, SHARE_SCAN_SCHEMA, 'low'));
-  } catch (e) {
-    scan = null;
-  }
   var row = shareMealRow_(scan, { id: Utilities.getUuid(), memberId: memberId, ts: ts, mealType: mealType, photoUrl: photoUrl });
+  if (!saveShared_('meals', row)) return 'Rumah could not save this meal right now. Try again in a minute.';
+  return shareReply_(row) + (photoUrl ? '' : ' (The photo could not be kept.)');
+}
+
+/**
+ * The photo of a row in the Inbox, for the app (which has the passcode). Only files in Rumah's own photo
+ * folder are handed out, so a made-up row can never open another file in the owner's Drive.
+ */
+function sharedPhoto_(id) {
+  var mine = function (r) { return String(r.id) === String(id || '') && r.fileId; };
+  var row = readTable_('inbox').filter(mine)[0] || readTable_('receipts').filter(mine)[0];
+  if (!row) throw new Error('This photo is not here any more.');
+  var file = null;
   try {
-    var lock = LockService.getScriptLock();
-    lock.waitLock(30000);
-    try {
-      applyOps_([{ t: 'upsert', table: 'meals', row: row }]);
-    } finally {
-      lock.releaseLock();
-    }
+    var found = DriveApp.getFileById(String(row.fileId));
+    var home = photoFolder_().getId();
+    var parents = found.getParents();
+    while (parents.hasNext()) if (parents.next().getId() === home) file = found;
   } catch (e) {
-    return 'Rumah could not save this meal right now. Try again in a minute.';
+    // Deleted from Drive.
   }
-  var reply = shareReply_(row, scan);
-  return photoUrl ? reply : reply + ' (The photo could not be kept.)';
+  if (!file) throw new Error('This photo is no longer in the Rumah Photos folder in Google Drive.');
+  var blob = file.getBlob();
+  return { image: Utilities.base64Encode(blob.getBytes()), mimeType: blob.getContentType() || 'image/jpeg' };
 }
 
 // ---------------------------------------------------------------- Notifications (Web Push)

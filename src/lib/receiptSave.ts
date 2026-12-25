@@ -254,6 +254,8 @@ export interface ReceiptSaveInput {
   store: string;
   /** The shop as the receipt prints it. */
   storeRead?: string;
+  /** Its photo is already in Drive (sent with the Shortcut, or kept to check later). */
+  fileId?: string;
   /** YYYY-MM-DD */
   date: string;
   /** HH:MM when known (printed on the receipt or picked). */
@@ -509,7 +511,7 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
     lines: outLines,
   };
   ops.unshift(
-    { t: 'upsert', table: 'receipts', row: strip({ id: receiptId, store, date, total: r2(amountSen / 100), itemCount: outLines.length, memberId, storeRead: storeRead && storeRead !== store ? storeRead : undefined }) },
+    { t: 'upsert', table: 'receipts', row: strip({ id: receiptId, store, date, total: r2(amountSen / 100), itemCount: outLines.length, memberId, storeRead: storeRead && storeRead !== store ? storeRead : undefined, fileId: input.fileId }) },
     { t: 'upsert', table: 'expenses', row: strip(e) },
   );
   return { ops, receiptId, expenseId, amountSen, mealIds, itemIds, restocked, already, added, meals, lines: outLines };

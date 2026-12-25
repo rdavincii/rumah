@@ -4,7 +4,7 @@
 - **Local Repo Path:** `C:\dev\rumah`
 - **GitHub Repository:** `https://github.com/rdavincii/rumah.git` (branch: `main`)
 - **Live Production URL:** `https://rdavincii.github.io/rumah/` (deployed automatically via GitHub Actions on push to `main`)
-- **Current Version:** **v1.54** (section 9; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
+- **Current Version:** **v1.55** (section 10; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
 - **Knowledge Graph:** `C:\dev\rumah\graphify-out\graph.json` & `GRAPH_REPORT.md` (run `graphify update .` after modifying code files)
 - **Important Constraint:** Do **not** touch `d:\Google Drive\...\Daywell` or `Daymark` repos; all active work is in `C:\dev\rumah`.
 
@@ -29,7 +29,7 @@ git add -A
 git commit -m "v1.XX: <summary>"
 git push origin main
 ```
-*(All 88 test files / 1,052 unit tests currently pass.)*
+*(All 91 test files / 1,097 unit tests currently pass.)*
 
 ---
 
@@ -116,6 +116,7 @@ Rumah unifies household inventory, food & nutrition logging, personal habits/ski
   - Centered portrait 3:4 (`aspect-[3/4] max-w-[300px]`) viewfinder with the `Photos`, `Shutter`, and `Camera` buttons in an external dock below the camera frame.
   - Real-time canvas frame analysis (`analyzeVideoFrame`) shows a yellow receipt quadrilateral (`target="receipt"`) or green circular plate ring (`target="plate"`) **only** when a real receipt or plate is detected in the video feed.
 - **Sheets (`src/components/ui.tsx` & `src/features/me/ui/Sheet.tsx`):**
+  - Drawn in `document.body`, never inside a header or card (section 10).
   - Lock background page scroll while open and reset `scrollTop = 0` on both `bodyRef` and any nested `.overflow-y-auto` elements on open so sheets always start from the top.
 - **Swipe Actions (`src/components/SwipeActions.tsx`):**
   - Swipe right (`dx > 0`) = **Delete** (red); swipe left (`dx < 0`) = **Edit** (grey).
@@ -205,3 +206,32 @@ No change to `Code.gs`: everything goes through its existing `ai`, `parseReceipt
 - **Speed:** short requests at the `minimal` level, a backup request after 9 s for photos, and `warm.ts` wakes the script when a camera opens.
 - **Testing scans without a Sheet:** a small local server that answers `ping`, `pull`, `push` and `ai` with fixed replies is enough; connect to it from a fresh `*.localhost` address so no real data is touched.
 - **Not tested here:** a real iPhone camera, a real Sheet with real AI answers, and how the sounds are on the phone's speaker.
+
+## 10. v1.55 (25 Dec 2026): receipts from the iPhone Shortcut, surer meal scans, kept receipt photos
+**`Code.gs` changed: paste it into the Sheet once** (Settings, Send photos to Rumah, has a copy button; it shows only while the script is older). The app works with the old script too: receipts from the Shortcut just do not arrive, and receipt photos wait on the phone. The meal scan is better with either script.
+
+- **One Shortcut, one request** (`shareMeal`), so nobody rebuilds anything. The script asks the AI once what the photo is. Meal: logged as before (`needsReview`). Receipt: a row in the new **Inbox** tab (`inbox`: `memberId, ts, kind, store, total, date, fileId`). Unclear, or AI busy: an Inbox row of kind `photo`.
+- **Private photos:** Inbox photos are not shared by link. The app gets one through `sharedPhoto` (passcode needed), and the script only opens files that an Inbox row names and that lie in "Rumah Photos". The Shortcut's token can send, never read.
+- **In the app:** `src/lib/inbox.ts` (what waits for me, taking it off, fetching the photo once), `src/pages/money/WaitingPhotos.tsx` (To check, on top of Money), a badge on the Money tab. A receipt opens the normal `ReceiptReview`; a `photo` runs the normal meal photo scan, which tells the two apart, with the time it was sent.
+- **Saving removes the Inbox row in the same step** (`inboxDoneOps`), so one Undo brings both back. Closing early leaves it on the list. The photo stays in Drive.
+- **`SentPhoto`** (`inboxId`, `at`) is what travels with a photo through the scan, the job tray and the review.
+- **Testing the script without Google:** `tests/fakeGoogle.ts` runs the real `Code.gs` from `doPost` down against an in-memory Sheet, Drive and AI. `tests/shortcutInbox.test.ts` uses it; put behind a small local server it also works as the app's Sheet.
+- **Not tested here:** a real iPhone (camera, Shortcut), the real Sheet, Drive and AI.
+
+### Meal scan: "no meal" when there was one
+- **Causes, each reproduced in `tests/food/mealScan.test.ts`:** a cut-off AI answer was read as its first food row; a dish name without rows, or a label like "Food" or none at all, counted as nothing; a weak backup AI that said "none" first beat the good answer that came seconds later.
+- **`parsePhotoScan`** goes by the foods, not the label. **`hedged(…, good)`**: an answer that is not good only counts when no better one can still come. **`scanFoodPhoto`** looks again (`lookAgain`: simpler question, stronger AI, `aiSkip: ['Gemini Lite']`, or the quick one again when that is busy) after "none" or a cut-off answer; its `seen` is what the screen quotes. An error in the second look is shown as busy, never as "no food".
+- **Script:** `closeJson_` closes a cut-off answer after its last finished value, answers may be longer (8,192 tokens for Gemini, 4,096 for the backups), and `parseShareScan_` follows the same rules.
+- **No dead end (`PhotoSheet`):** the photo stays, with What did you eat? (`namedDraft`: known food, else `estimateFood`, 15 s at most), Try again, Fill in myself and Another photo.
+- **Blank photos:** `prepareImage` checks its own picture (`isFlat`) and tries once more through an `<img>`; canvases are given back at once, because iPhones run out of room for them. Suspected on iPhone, not seen here.
+
+### Receipt photos (`src/lib/receiptPhotos.ts`)
+- **Keep the receipt photo** in the receipt check, on until switched off, remembered per phone. `receipts.fileId` names a private file in "Rumah Photos" (script action `keepPhoto`, its own action so an older script refuses instead of sharing it). `sharedPhoto` opens it by receipt id. A photo from To check keeps its file.
+- **Never lost on the way:** the photo waits in IndexedDB (`keptPhotos`) and is sent after saving, 8 s after opening Rumah and when back online. It is dropped without uploading when its receipt was undone, and `CREATE_FIELD` (`receipts: 'date'`) stops a late one from bringing the receipt back, in the app and the script.
+- **Check it later** puts the photo on To check like one from the Shortcut.
+- **Seeing it:** Receipt photo in the spend's sheet (`ReceiptPhotoRow`, `PhotoViewer`; tap for twice the size). Deleting a receipt leaves its file in Drive, like meal and item photos.
+
+### Sheets
+- **`Sheet` is drawn in `document.body`** (`createPortal`). Drawn in place, one opened from the page header sat in the header's layer, so the tab bar covered its foot: that hid Settings on iPhone. Inside a native `<dialog>` (My day) `SheetHost` names that dialog instead.
+
+- **Known gaps in statements (Add, Statement or PDF), not fixed:** CSV amounts without thousands commas can be misread, one amount column for money in and out counts income as spending, dates like "01 Dec 2026" are skipped, long PDFs can come back empty, locked PDFs do not open.

@@ -1,8 +1,9 @@
-# Log meals from Photos (iPhone Shortcut)
+# Send meals and receipts from Photos (iPhone Shortcut)
 
 iOS does not support the Web Share Target API for home screen apps, so Rumah cannot appear in the
 share sheet by itself. Instead, a free Apple Shortcut called **Log to Rumah** sits in the share sheet
-and sends the photo straight to the Apps Script web app. The meal then shows up in Food.
+and sends the photo straight to the Apps Script web app. It works out what the photo is: a meal is
+logged in Meals, a receipt waits on top of Money under **To check**.
 
 Apple only makes iCloud links (`icloud.com/shortcuts/...`) for Shortcuts built and shared from an
 iPhone, Mac or iPad, so this repo can't ship a ready-made import link. Build it once with the
@@ -17,27 +18,39 @@ Photos > Share > Log to Rumah
   -> Get Contents of URL: POST JSON { action: "shareMeal", token, image, time }
   -> Apps Script doPost (apps-script/Code.gs, shareMeal_)
        1. checks the token (only its SHA-256 hash is kept, in Script Properties SHARE_TOKENS)
-       2. saves the photo in the "Rumah Photos" Drive folder
-       3. guesses the meal with the usual photo AI route (Gemini Flash-Lite first, free backups after)
-       4. appends a Meals row: meal type from the time, name, items, kcal and macros, photoUrl,
-          source "shortcut", needsReview TRUE
-       5. replies with one line, e.g. "Logged Nasi lemak, 640 kcal"
+       2. asks the usual photo AI route what it is (Gemini Flash-Lite first, free backups after)
+       3. a meal: saves the photo in the "Rumah Photos" Drive folder and appends a Meals row (meal
+          type from the time, name, items, kcal and macros, photoUrl, source "shortcut", needsReview)
+          a receipt: saves the photo there too, but private, and appends an Inbox row (shop, total, date)
+          anything else, or the AI is busy: an Inbox row of kind "photo"
+       4. replies with one line, e.g. "Logged Nasi lemak, 640 kcal" or "Receipt from AEON, RM 82.40. ..."
   -> Show Notification with that line
 ```
 
-If the AI is busy or the photo isn't food, the photo is still saved as a meal to check
-("Photo saved. ... open Rumah to add what you ate."). In Food these meals show a small
-**From Shortcut, check it** label; open one and tap Save to clear it.
+**Meals** show a small **From Shortcut, check it** label in Meals; open one and tap Save to clear it.
 
-The token can only log meals for one person. It never reveals the household passcode, and AI keys
-stay in Script Properties. Make a new token (or turn the Shortcut off) any time in
-Settings > Log meals from Photos; the old token stops working at once.
+**Receipts** are not added to anything yet. Money shows a number on its tab and the receipt under
+**To check**. Tapping it fetches the photo (action `sharedPhoto`, which needs the household passcode),
+reads every line and opens the normal receipt check. Saving removes it from the list; Undo brings it
+back. Swipe right to throw one away. Only the person who sent it sees it in their list.
+
+**Photos the AI could not place** wait in the same list. Tapping one runs Rumah's own photo scan, which
+tells meals and receipts apart; a meal keeps the time the photo was sent.
+
+Receipt photos are private in the owner's Drive. They stay in the folder after saving, so delete old
+ones there if you do not want to keep them.
+
+The token can only send photos in for one person. It cannot read anything, it never reveals the
+household passcode, and AI keys stay in Script Properties. Make a new token (or turn the Shortcut off)
+any time in Settings > Send photos to Rumah; the old token stops working at once.
 
 ## One-time setup
 
-1. **Redeploy Code.gs.** Paste the new `apps-script/Code.gs` into the Apps Script editor, then
-   Deploy > Manage deployments > edit > Version: **New version** > Deploy. The URL stays the same.
-2. In Rumah: Settings > Personal > **Log meals from Photos** > **Make token**. Copy the token and
+1. **Redeploy Code.gs** (also needed once if your Shortcut only logs meals so far; the Shortcut itself
+   stays the same). Paste the new `apps-script/Code.gs` into the Apps Script editor, or copy it with the
+   button in Settings > Send photos to Rumah. Run **setup** once, then Deploy > Manage deployments >
+   edit > Version: **New version** > Deploy. The URL stays the same.
+2. In Rumah: Settings > Personal > **Send photos to Rumah** > **Make token**. Copy the token and
    the web app URL from that page.
 
 ## Build the Shortcut
@@ -61,8 +74,10 @@ Settings > Log meals from Photos; the old token stops working at once.
      | `image` | the **Base64 Encoded** variable |
      | `time` | the **Current Date** variable; tap it, Date Format **ISO 8601**, turn on **Include ISO 8601 Time** |
 
+   Keep the word `shareMeal` exactly as it is; it covers receipts too.
+
 8. Add **Show Notification** and put the **Contents of URL** variable in the body.
-9. Try it: Photos > open a meal photo > Share > **Log to Rumah**. The first time, tap
+9. Try it: Photos > open a photo of a meal or receipt > Share > **Log to Rumah**. The first time, tap
    **Always Allow** when it asks to connect to `script.google.com`.
 
 Tips

@@ -37,13 +37,19 @@ function useSyncTriggers(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const sync = () => void appStore.sync();
+    // Receipt photos that could not be sent yet. Loaded a little later: it is rarely needed.
+    const photos = () => void import('@/lib/receiptPhotos').then((m) => m.sendKeptPhotos()).catch(() => {});
+    const first = setTimeout(photos, 8000);
     const onVisible = () => document.visibilityState === 'visible' && sync();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', sync);
+    window.addEventListener('online', photos);
     const timer = setInterval(() => document.visibilityState === 'visible' && sync(), 60_000);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', sync);
+      window.removeEventListener('online', photos);
+      clearTimeout(first);
       clearInterval(timer);
     };
   }, [enabled]);

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
+import { createPortal } from 'react-dom';
 import { markRouteChange } from '@/lib/motion';
 import { ChevronRight } from 'lucide-react';
 import { EmptyFigure, type EmptyFigureName } from './EmptyFigure';
@@ -244,6 +245,12 @@ export function playSheetExit(root: HTMLElement, fromY: number) {
 }
 
 /**
+ * Where sheets are drawn: the page itself, so the tab bar can never cover one that was opened from a
+ * header or a card. Inside a native <dialog> (My day) it is that dialog, which sits above everything else.
+ */
+export const SheetHost = createContext<HTMLElement | null>(null);
+
+/**
  * Bottom sheet on phones, centred dialog on wider screens. Slides up with a backdrop fade, slides down
  * on close (it keeps showing its last content while it leaves), and can be dragged down by the grabber
  * or nav bar: a fast flick or a drag past 30% closes it, anything less springs back.
@@ -267,6 +274,7 @@ export function Sheet({
   /** Fixed full height, so the top doesn't move when the content changes (e.g. switching tabs). */
   tall?: boolean;
 }) {
+  const host = useContext(SheetHost);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -376,7 +384,7 @@ export function Sheet({
   if (!mounted) return null;
   const c = last.current;
   const state = open && shown ? 'open' : 'closed';
-  return (
+  return createPortal(
     <div
       ref={rootRef}
       className={cx('fixed inset-0 z-50 flex items-end justify-center overscroll-contain sm:items-center', !open && 'pointer-events-none')}
@@ -416,12 +424,13 @@ export function Sheet({
             </div>
           )}
         </div>
-        <div ref={bodyRef} className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4', tall && 'flex-1')}>
+        <div ref={bodyRef} className={cx('min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4', c.footer ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom))]', tall && 'flex-1')}>
           {c.children}
         </div>
-        {c.footer && <div className="pb-safe hairline-t px-4 py-3">{c.footer}</div>}
+        {c.footer && <div className="hairline-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">{c.footer}</div>}
       </div>
-    </div>
+    </div>,
+    host ?? document.body,
   );
 }
 

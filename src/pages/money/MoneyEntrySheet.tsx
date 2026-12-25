@@ -54,6 +54,8 @@ import {
 import { newId } from '@/lib/ops';
 import { CategoryPicker } from './CategoryPicker';
 import { entryCatIcon } from './catIcons';
+import { receiptWithPhoto } from '@/lib/receiptPhotos';
+import { ReceiptPhotoRow } from './ReceiptPhotoRow';
 import { AccountChips, PAY_ICONS, PaymentChips, paymentList } from './EntryChips';
 import { ArrangeSheet } from '@/components/Arrange';
 import { useListOrder } from '@/lib/order';
@@ -445,6 +447,7 @@ export function MoneyEntrySheet({
         {calc && <p className="mt-1 h-5 text-[15px] text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
       </div>
 
+      {kind === 'expense' && receiptWithPhoto(tables.receipts, expense?.receiptId) && <ReceiptPhotoRow receiptId={expense!.receiptId!} />}
       {kind === 'expense' && receiptLines.length > 0 && (
         <ReceiptLinesCard expense={{ amountSen: sen }} lines={receiptLines} onAdjust={addAdjustment} onOpen={onClose} />
       )}

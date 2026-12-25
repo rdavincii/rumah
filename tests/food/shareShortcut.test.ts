@@ -17,7 +17,7 @@ const gs = new Function(
   cleanBase64_: (s: unknown) => string;
   parseShareScan_: (v: unknown) => { kind: string; mealName: string; items: Row[] };
   shareMealRow_: (scan: unknown, ctx: Row) => Row;
-  shareReply_: (row: Row, scan: unknown) => string;
+  shareReply_: (row: Row) => string;
   SHARE_TOKEN_RE: RegExp;
   HEADERS: Record<string, string[]>;
   BOOLEAN: string[];
@@ -110,20 +110,11 @@ describe('Code.gs shareMeal helpers', () => {
       nutritionSource: 'ai', confidence: 'low', source: 'shortcut', needsReview: true, photoUrl: ctx.photoUrl, quantity: 1, unit: 'serving',
     });
     expect(row.components).toHaveLength(2);
-    expect(gs.shareReply_(row, scan)).toBe('Logged Nasi lemak ayam goreng, 640 kcal');
+    expect(gs.shareReply_(row)).toBe('Logged Nasi lemak ayam goreng, 640 kcal');
   });
 
-  it('still logs the photo when the AI fails or sees no food', () => {
-    const failed = gs.shareMealRow_(null, ctx);
-    expect(failed).toMatchObject({ foodName: 'Meal photo', needsReview: true, nutritionSource: 'unknown', confidence: 'none', photoUrl: ctx.photoUrl });
-    expect(failed.kcal).toBeUndefined();
-    expect(gs.shareReply_(failed, null)).toMatch(/^Photo saved/);
-
-    const none = gs.parseShareScan_({ kind: 'none', items: [] });
-    expect(none.kind).toBe('none');
-    expect(gs.shareMealRow_(none, { ...ctx, photoUrl: '' }).photoUrl).toBeUndefined();
-    expect(gs.shareReply_(gs.shareMealRow_(none, ctx), none)).toMatch(/did not look like food/);
-
+  it('a photo without usable food is not a meal', () => {
+    expect(gs.parseShareScan_({ kind: 'none', items: [] }).kind).toBe('none');
     // "meal" with no usable items is treated as no food.
     expect(gs.parseShareScan_({ kind: 'meal', items: [{ kcal: 5 }] }).kind).toBe('none');
     expect(gs.parseShareScan_('junk').kind).toBe('none');
@@ -134,7 +125,7 @@ describe('Code.gs shareMeal helpers', () => {
     const row = gs.shareMealRow_(scan, ctx);
     expect(row.kcal).toBeUndefined();
     expect(row.nutritionSource).toBe('unknown');
-    expect(gs.shareReply_(row, scan)).toBe('Logged Mystery kuih. Add the calories in Rumah.');
+    expect(gs.shareReply_(row)).toBe('Logged Mystery kuih. Add the calories in Rumah.');
   });
 
   it('needsReview is a meals column, stored and read back as a boolean', () => {

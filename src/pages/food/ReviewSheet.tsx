@@ -21,6 +21,7 @@ import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
 import { fromFormFields, toFormFields } from '@/lib/food/time';
 import { mealTypeAt } from './mealType';
 import type { FoodRow, InputSource, SpendScope } from '@/lib/food/types';
+import { inboxDoneOps, type SentPhoto } from '@/lib/inbox';
 import { newId } from '@/lib/ops';
 import { attachPhotoTo } from '@/lib/photos';
 import { withComponents } from '@/lib/food/combined';
@@ -36,6 +37,8 @@ export interface ReviewState {
   drafts: Draft[];
   source: InputSource;
   transcript?: string;
+  /** Made from a photo that was waiting: saving takes it off the list. */
+  sent?: SentPhoto;
 }
 
 export { mealTypeAt };
@@ -125,7 +128,7 @@ export function ReviewSheet({
     const meals = useful.filter((d) => d.meal?.eaten).length;
     const spends = useful.filter(paid).length;
     const msg = [meals && `${meals} meal${meals > 1 ? 's' : ''}`, spends && `${spends} spend${spends > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
-    commitWithUndo([...ops, ...remember], `Saved ${msg}${stock.used ? '. Stock updated.' : ''}`);
+    commitWithUndo([...ops, ...remember, ...inboxDoneOps(tables, state.sent?.inboxId)], `Saved ${msg}${stock.used ? '. Stock updated.' : ''}`);
     for (const d of useful) {
       if (d.mealId && d.photo) {
         void attachPhotoTo({ table: 'meals', field: 'photoUrl', id: d.mealId, name: d.meal?.foodName || d.item || 'Meal', file: d.photo, maxSide: 800, quality: 0.7 })

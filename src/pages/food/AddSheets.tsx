@@ -1,7 +1,7 @@
 // Ways to add a meal besides typing: search, recipe, barcode and photo (AI).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChefHat, PencilLine, Plus, RotateCcw, Sparkles } from 'lucide-react';
+import { Camera, ChefHat, PencilLine, Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { appStore, currentMemberId, remoteConfig, useApp } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { BarcodeScanner, type ScannerHandle } from '@/components/BarcodeScanner';
@@ -12,9 +12,9 @@ import { ShutterButton } from '@/components/ShutterButton';
 import { usePackPhoto } from '@/components/usePackPhoto';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Empty, Field, Input, Sheet } from '@/components/ui';
-import { AI_SETUP_HINT, friendlyAiError, isRetryableAiError, type RemoteConfig } from '@/lib/api';
+import { AI_SETUP_HINT, friendlyAiError, type RemoteConfig } from '@/lib/api';
 import { cleanCode, ownMatch } from '@/lib/barcode';
-import { scanFoodPhoto } from '@/lib/food/ai';
+import { estimateFood, scanFoodPhoto } from '@/lib/food/ai';
 import { scanFixes, scanHints } from '@/lib/food/scanMemory';
 import { readLabel } from '@/lib/food/label';
 import { scanToDraft } from '@/lib/food/combined';
@@ -25,12 +25,13 @@ import { foodToDraft } from '@/lib/food/scanDrafts';
 import type { FoodRow } from '@/lib/food/types';
 import { lookupBarcode } from '@/lib/food/webFood';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
+import type { SentPhoto } from '@/lib/inbox';
 import { warmAi } from '@/lib/warm';
 import type { ParsedReceipt } from '@/lib/receipt';
 import { readReceipt } from '@/lib/receiptScan';
 import { buildSampleRecipes } from '@/lib/seed';
 import { commit } from '@/app/state';
-import { prepareImage } from '@/lib/photos';
+import { EMPTY_PHOTO, prepareImage } from '@/lib/photos';
 import { FoodPicker } from './FoodPicker';
 import { StockMealSheet } from './StockMealSheet';
 import type { Item } from '@/lib/types';
@@ -287,14 +288,18 @@ export function BarcodeSheet({ onClose, onReview, memberId, foodRows }: Common &
   );
 }
 
-export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common & { initialFile?: File | null }) {
+export function PhotoSheet({ onClose, onReview, myFoods, initialFile, sent }: Common & { initialFile?: File | null; /** The photo came from the iPhone Shortcut. */ sent?: SentPhoto }) {
   const { config } = useApp();
   const cfg = remoteConfig();
   const [jobId, setJobId] = useState<string | null>(null);
   const job = useJob(jobId);
   const busy = job?.status === 'running';
   const [err, setErr] = useState<string | null>(null);
-  const [retryable, setRetryable] = useState(false);
+  /** The reader found nothing at first and looks again. */
+  const [again, setAgain] = useState(false);
+  /** What was eaten, typed because the photo could not be read. */
+  const [typed, setTyped] = useState('');
+  const [naming, setNaming] = useState(false);
   const last = useRef<{ data: string; mime: string; file: File } | null>(null);
   const [previewFile, setPreviewFile] = useState<File | null>(initialFile ?? null);
   const previewUrl = useMemo(() => (previewFile ? URL.createObjectURL(previewFile) : null), [previewFile]);
@@ -305,22 +310,22 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
   function read(img: { data: string; mime: string; file: File }) {
     if (!cfg) return;
     setErr(null);
-    setRetryable(false);
+    setAgain(false);
     last.current = img;
     const { data, mime, file } = img;
     const foods = myFoods;
     setJobId(
       startJob<ScanResult>({
         label: 'Reading your photo',
-        work: () => scanPhoto(cfg, data, mime, file, foods),
+        work: () => scanPhoto(cfg, data, mime, file, foods, sent, () => setAgain(true)),
         doneLabel: (r) => (r.kind === 'receipt' ? 'Receipt ready' : r.kind === 'meal' ? `Meal ready: ${r.review.drafts[0]?.item ?? 'meal'}` : 'No food found. Tap Review to fill it in'),
         // Only used if this sheet was closed while the AI was reading.
         review: (r) => {
-          if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed, file: r.file });
-          else openOnFood(r.kind === 'meal' ? r.review : manualReview(file));
+          if (r.kind === 'receipt') sheetsRef.current?.openReceipt({ parsed: r.parsed, file: r.file, sent });
+          else openOnFood(r.kind === 'meal' ? r.review : manualReview(file, sent));
         },
         // The AI failed: "Review" opens the meal form to fill in by hand, with the photo kept.
-        fallback: () => openOnFood(manualReview(file)),
+        fallback: () => openOnFood(manualReview(file, sent)),
       }),
     );
   }
@@ -329,14 +334,26 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
     if (!file || !cfg) return;
     setPreviewFile(file);
     setErr(null);
-    setRetryable(false);
     try {
       // Small copy for the AI (fast upload); the original stays in memory for saving with the meal.
-      const { data, mime } = await prepareImage(file, 1024, 0.75);
+      const { data, mime, empty } = await prepareImage(file, 1024, 0.75);
+      if (empty) {
+        last.current = null;
+        return setErr(EMPTY_PHOTO);
+      }
       read({ data, mime, file });
     } catch (e) {
       setErr((e as Error).message || 'Could not read the photo.');
     }
+  }
+
+  /** The person says what it is: same check screen, with the photo kept and the calories looked up. */
+  async function nameIt() {
+    const name = typed.trim();
+    const shot = last.current;
+    if (!name || !shot || naming) return;
+    setNaming(true);
+    onReview({ drafts: [await namedDraft(cfg, name, shot.file, myFoods, sent)], source: 'image', transcript: 'Photo: ' + name, sent });
   }
 
   // A photo already taken from the round button's long-press menu: read it straight away.
@@ -358,26 +375,28 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
       if (r.kind === 'meal') onReview(r.review);
       else if (r.kind === 'receipt') {
         onClose();
-        sheetsRef.current?.openReceipt({ parsed: r.parsed, file: r.file });
-      } else setErr("I couldn't see any food or receipt in that photo. Try a closer shot, or type it instead.");
+        sheetsRef.current?.openReceipt({ parsed: r.parsed, file: r.file, sent });
+      } else setErr(`${r.seen ? `I looked twice and only saw this: ${r.seen}.` : 'I looked twice and could not make out any food.'}`);
     } else if (job.status === 'error') {
       setErr(friendlyAiError(job.error, 'Photo scan failed. Try again.'));
-      setRetryable(isRetryableAiError(job.error) && !!last.current);
       dismissJob(jobId);
       setJobId(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job?.status]);
 
+  /** The photo could not be read: it stays on the screen, with ways on from here instead of the camera. */
+  const stuck = !busy && !!err && !!last.current;
+
   return (
     <Sheet open onClose={onClose} title="Scan a photo">
-      <p className="mb-3 flex items-start gap-2 text-[15px] text-ink-2">
+      {!stuck && <p className="mb-3 flex items-start gap-2 text-[15px] text-ink-2">
         <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
         Snap your plate or a receipt. A meal is logged as one entry you can fix; a receipt opens the receipt check.
-      </p>
+      </p>}
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={galRef} type="file" accept="image/*" hidden onChange={(e) => { void run(e.target.files?.[0]); e.target.value = ''; }} />
-      {!busy && (
+      {!busy && !stuck && (
         <LiveCamera
           target="plate"
           onCapture={(file) => void run(file)}
@@ -394,7 +413,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
       ) : null}
       {busy && (
         <div className="mx-auto mt-1 max-w-[320px] text-center">
-          <PhotoScanStage photoUrl={previewUrl} alt="Your photo in dots" label="Reading your photo" maxHeight={400} />
+          <PhotoScanStage photoUrl={previewUrl} alt="Your photo in dots" label={again ? 'Looking closer' : 'Reading your photo'} maxHeight={400} />
           <div className="p-1">
             <Button size="sm" variant="ghost" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>
               Keep using Rumah
@@ -402,16 +421,45 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
           </div>
         </div>
       )}
-      {err && <p role="alert" className="mt-3 text-[15px] text-warn">{err}</p>}
-      {err && !busy && last.current && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {retryable && (
-            <Button variant="soft" onClick={() => last.current && read(last.current)}>
-              <RotateCcw size={16} /> Try again
+      {stuck && previewUrl && <img src={previewUrl} alt="The photo you took" className="mx-auto max-h-[34dvh] w-auto max-w-full rounded-2xl object-contain" />}
+      {err && <p role="alert" className="mt-3 text-[15px] text-ink-2">{err}</p>}
+      {stuck && (
+        <form
+          className="mt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void nameIt();
+          }}
+        >
+          <label htmlFor="photo-name" className="text-[17px] font-semibold text-ink">
+            What did you eat?
+          </label>
+          <div className="mt-2 flex gap-2">
+            <Input id="photo-name" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Nasi lemak ayam" enterKeyHint="done" autoComplete="off" className="min-w-0 flex-1" />
+            <Button type="submit" variant="filled" disabled={!typed.trim() || naming}>
+              {naming ? <DotSpinner size={16} /> : 'Use this'}
             </Button>
-          )}
-          <Button variant="soft" onClick={() => last.current && onReview(manualReview(last.current.file))}>
+          </div>
+          <p className="mt-2 text-[13px] text-ink-3">Your photo is kept and the calories are looked up.</p>
+        </form>
+      )}
+      {stuck && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="soft" onClick={() => last.current && read(last.current)}>
+            <RotateCcw size={16} /> Try again
+          </Button>
+          <Button variant="soft" onClick={() => last.current && onReview(manualReview(last.current.file, sent))}>
             <PencilLine size={16} /> Fill in myself
+          </Button>
+          <Button
+            variant="soft"
+            onClick={() => {
+              last.current = null;
+              setPreviewFile(null);
+              setErr(null);
+            }}
+          >
+            <Camera size={16} /> Another photo
           </Button>
         </div>
       )}
@@ -429,11 +477,30 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
 type ScanResult =
   | { kind: 'meal'; review: ReviewState }
   | { kind: 'receipt'; parsed: ParsedReceipt; file: File }
-  | { kind: 'none' };
+  | { kind: 'none'; seen?: string };
+
+/** A meal from its name alone: calories from the known foods, else asked from the AI. */
+async function namedDraft(cfg: RemoteConfig | null, name: string, photo: File, myFoods: FoodRef[], sent?: SentPhoto) {
+  const { meals } = appStore.getState().tables;
+  const fixes = scanFixes(meals, currentMemberId() ?? '');
+  const make = (f?: FoodRef | null) =>
+    scanToDraft(
+      { kind: 'meal', mealName: name, priceSen: null, items: [{ name, servings: 1, kcal: f?.kcal ?? null, proteinG: f?.proteinG ?? null, carbsG: f?.carbsG ?? null, fatG: f?.fatG ?? null, ...(f?.servingG ? { grams: f.servingG } : {}) }] },
+      myFoods,
+      sent?.at ?? Date.now(),
+      TZ,
+      fixes,
+    );
+  let draft = make();
+  // A slow answer is not worth waiting for: the numbers can be typed on the next screen.
+  if (draft.meal?.kcal == null && cfg)
+    draft = make(await Promise.race([estimateFood(cfg, name).catch(() => null), new Promise<null>((r) => setTimeout(r, 15_000, null))]));
+  return { ...draft, photo };
+}
 
 /** An empty meal to fill in by hand, keeping the photo that was taken (for when the AI can't read it). */
-function manualReview(photo: File): ReviewState {
-  return { drafts: [{ ...blankDraft(Date.now()), photo }], source: 'image', transcript: 'Photo (filled in by hand)' };
+function manualReview(photo: File, sent?: SentPhoto): ReviewState {
+  return { drafts: [{ ...blankDraft(sent?.at ?? Date.now()), photo }], source: 'image', transcript: 'Photo (filled in by hand)', sent };
 }
 
 /** Show a review on the Food page (used when the photo sheet was closed while the AI was reading). */
@@ -443,16 +510,18 @@ function openOnFood(r: ReviewState) {
 }
 
 /** One AI call decides meal vs receipt; a receipt then gets the full receipt reader. */
-async function scanPhoto(cfg: RemoteConfig, data: string, mime: string, file: File, myFoods: FoodRef[]): Promise<ScanResult> {
+async function scanPhoto(cfg: RemoteConfig, data: string, mime: string, file: File, myFoods: FoodRef[], sent?: SentPhoto, onAgain?: () => void): Promise<ScanResult> {
   const { meals, items } = appStore.getState().tables;
   const me = currentMemberId() ?? '';
-  const scan = await scanFoodPhoto(cfg, data, mime, scanHints(meals, me, Date.now()));
+  const scan = await scanFoodPhoto(cfg, data, mime, scanHints(meals, me, Date.now()), onAgain);
   if (scan.kind === 'receipt') {
     // Small print needs a sharper copy than a plate does.
     const parsed = await readReceipt(cfg, await prepareImage(file, 1400, 0.75), items);
     return { kind: 'receipt', parsed, file };
   }
-  if (scan.kind === 'none') return { kind: 'none' };
-  const draft = { ...scanToDraft(scan, myFoods, Date.now(), TZ, scanFixes(meals, me)), photo: file };
-  return { kind: 'meal', review: { drafts: [draft], source: 'image', transcript: 'Photo: ' + draft.item } };
+  if (scan.kind === 'none') return { kind: 'none', seen: scan.seen };
+  const read = { ...scanToDraft(scan, myFoods, sent?.at ?? Date.now(), TZ, scanFixes(meals, me)), photo: file };
+  // It knows the dish but gave no numbers: look those up by name.
+  const draft = read.meal?.kcal == null ? await namedDraft(cfg, read.item, file, myFoods, sent) : read;
+  return { kind: 'meal', review: { drafts: [draft], source: 'image', transcript: 'Photo: ' + draft.item, sent } };
 }

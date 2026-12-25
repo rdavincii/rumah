@@ -12,6 +12,7 @@ import { useForecastUpload } from '@/lib/reminders';
 import { useReminders } from '@/features/me/settings/reminders';
 import { ConfirmHost } from '@/features/me/ui/Confirm';
 import { TabOrderSheet, useTabOrder } from './TabOrderSheet';
+import { waitingPhotos } from '@/lib/inbox';
 import { markRouteChange, routeDepth } from '@/lib/motion';
 import { NAV, TAB_ICON, isWidePage, kitchenHome, rememberKitchen, tabFor, type Tab } from './tabs';
 
@@ -24,6 +25,13 @@ export function useShoppingCount() {
     const listed = new Set(shopping.map((s) => s.itemId));
     return shopping.filter((s) => !s.checked).length + forecasts.filter(({ item, f }) => f.needsRestock && !listed.has(item.id)).length;
   }, [forecasts, shopping]);
+}
+
+/** Receipts and photos sent with the iPhone Shortcut that wait under Money. */
+function useWaitingCount() {
+  const me = useMe();
+  const inbox = useAppSelector((s) => s.tables.inbox);
+  return useMemo(() => waitingPhotos(inbox, me?.id).length, [inbox, me?.id]);
 }
 
 /** Long-press (≈550ms) without moving: fires `cb` and swallows the following click. */
@@ -151,6 +159,7 @@ export function Layout() {
   useShortcuts();
   const { pathname } = useLocation();
   const shoppingCount = useShoppingCount();
+  const waiting = useWaitingCount();
   const tab = tabFor(pathname);
   const { keys: tabOrder } = useTabOrder();
   const [arrangeTabs, setArrangeTabs] = useState(false);
@@ -202,13 +211,14 @@ export function Layout() {
         <Icon size={22} strokeWidth={on ? 2 : 1.6} aria-hidden="true" />
         {label}
         {t === 'home' && shoppingCount > 0 && <CountBadge n={shoppingCount} className="left-[calc(50%+6px)] top-1.5" />}
+        {t === 'money' && waiting > 0 && <CountBadge n={waiting} className="left-[calc(50%+6px)] top-1.5" />}
       </Link>
     );
   };
 
   return (
     <div className="min-h-dvh md:pl-58">
-      <SideMenu tabs={tabs} tab={tab} pathname={pathname} shoppingCount={shoppingCount} onArrange={() => setArrangeTabs(true)} />
+      <SideMenu tabs={tabs} tab={tab} pathname={pathname} shoppingCount={shoppingCount} waiting={waiting} onArrange={() => setArrangeTabs(true)} />
 
       <main
         className={cx(
@@ -253,7 +263,7 @@ const SUB_PAGES: Partial<Record<Tab, { to: string; label: string; icon: LucideIc
 };
 
 /** Tablet and laptop: the tabs and the pages inside them stand in a menu at the side. */
-function SideMenu({ tabs, tab, pathname, shoppingCount, onArrange }: { tabs: typeof NAV; tab: Tab; pathname: string; shoppingCount: number; onArrange: () => void }) {
+function SideMenu({ tabs, tab, pathname, shoppingCount, waiting, onArrange }: { tabs: typeof NAV; tab: Tab; pathname: string; shoppingCount: number; waiting: number; onArrange: () => void }) {
   const me = useMe();
   const row = 'flex h-10 items-center gap-3 rounded-xl px-3 text-[15px]';
   return (
@@ -279,6 +289,7 @@ function SideMenu({ tabs, tab, pathname, shoppingCount, onArrange }: { tabs: typ
             <div key={t}>
               <Link to={to} data-sfx="tab" aria-current={on ? 'page' : undefined} className={cx(row, on ? 'bg-accent-soft font-semibold text-accent' : tab === t ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-muted')}>
                 <Icon size={18} strokeWidth={1.9} aria-hidden="true" /> {label}
+                {t === 'money' && waiting > 0 && <span className="ml-auto text-[13px] font-semibold">{waiting}</span>}
               </Link>
               {subs?.map((x) => (
                 <NavLink

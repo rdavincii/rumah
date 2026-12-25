@@ -164,6 +164,25 @@ export interface Receipt {
   memberId?: string;
   /** The shop as printed, when the person calls it something else: the next receipt gets their name straight away. */
   storeRead?: string;
+  /** Its photo, private in the Drive photo folder. Opened with api.sharedPhoto(receipt id). */
+  fileId?: string;
+}
+
+/** A photo sent with the iPhone Shortcut that still has to be checked. Written by Code.gs, removed when it is saved. */
+export interface InboxPhoto {
+  id: string;
+  memberId?: string;
+  /** When it was sent (ms). */
+  ts: number;
+  /** "photo": the script could not tell what it shows, so the app reads it again. */
+  kind: 'receipt' | 'photo';
+  /** What the script could already read from a receipt. */
+  store?: string;
+  /** RM. */
+  total?: number;
+  date?: string;
+  /** The photo in the household's Drive folder; only the script can open it. */
+  fileId: string;
 }
 
 export interface ShoppingEntry {
@@ -219,6 +238,8 @@ export interface Tables {
   // Money extras
   bills: Bill[];
   incomes: Income[];
+  /** Sent with the iPhone Shortcut, waiting to be checked. */
+  inbox: InboxPhoto[];
   // Habits, journal, workouts (from Daymark). user_id = member id.
   profiles: Profile[];
   habits: Habit[];
@@ -253,6 +274,7 @@ export const TABLE_NAMES: TableName[] = [
   'foodProfiles',
   'bills',
   'incomes',
+  'inbox',
   'profiles',
   'habits',
   'habit_completions',
@@ -285,6 +307,7 @@ export const SHEET_NAMES: Record<TableName, string> = {
   foodProfiles: 'FoodProfiles',
   bills: 'Bills',
   incomes: 'Incomes',
+  inbox: 'Inbox',
   profiles: 'Profiles',
   habits: 'Habits',
   habit_completions: 'HabitCompletions',
@@ -313,6 +336,7 @@ export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
   budgets: ['limitSen'],
   bills: ['amountSen', 'dueDay'],
   incomes: ['ts', 'amountSen'],
+  inbox: ['ts', 'total'],
   foodProfiles: ['kcalTarget', 'proteinTarget', 'carbsTarget', 'fatTarget', 'currentWeightKg', 'targetWeightKg', 'age', 'heightCm'],
   profiles: ['version', 'week_start', 'weekly_goal_days'],
   habits: ['version', 'weekly_target', 'target_value', 'sort_order'],
@@ -386,6 +410,9 @@ export const CREATE_FIELD: Partial<Record<TableName, string>> = {
   purchases: 'name',
   chores: 'name',
   choreLog: 'choreId',
+  meals: 'foodName',
+  receipts: 'date',
+  inbox: 'fileId',
 };
 
 export function emptyTables(): Tables {
@@ -407,6 +434,7 @@ export function emptyTables(): Tables {
     foodProfiles: [],
     bills: [],
     incomes: [],
+    inbox: [],
     profiles: [],
     habits: [],
     habit_completions: [],

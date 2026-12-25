@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.55',
+    date: '2026-12-25',
+    items: [
+      'Meal photos no longer end in "no food found" so easily. If the first look finds nothing, Rumah looks again more carefully by itself.',
+      'Still nothing? Your photo stays on the screen. Type what you ate, for example nasi lemak ayam, and Rumah keeps the photo and looks up the calories.',
+      'Keep the photo of a receipt: switch it on or off while you check the receipt. Open it again later from the spend in Money.',
+      'No time to check a receipt now? Tap Keep the photo, check it later. It waits in Money, under To check.',
+      'On iPhone, Settings and other panels opened from the top of a page are no longer hidden behind the tab bar.',
+      'Send receipts to Rumah from the Photos app with the same "Log to Rumah" Shortcut you use for meals. Rumah works out which is which.',
+      'A receipt you sent waits on top of Money, under To check, and the Money tab shows how many. Tap it to see every line, then save. Nothing is added before that.',
+      'If the AI is busy or the photo is not clear, it is no longer logged as an unknown meal. It waits in Money so you can read it again.',
+      'Receipt photos are kept private in your Google Drive.',
+      'Already have the Shortcut? There is nothing to change in it. Your Google script does need the new version once: Settings, Send photos to Rumah, shows how and lets you copy it.',
+    ],
+  },
+  {
     version: '1.54',
     date: '2026-12-25',
     items: [

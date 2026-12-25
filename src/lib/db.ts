@@ -24,6 +24,10 @@ function db() {
   return dbp;
 }
 
+/** One value of its own next to the tables (e.g. photos waiting to be sent). Cleared with them. */
+export const kvGet = async <T>(key: string): Promise<T | undefined> => (await db()).get(STORE, key) as Promise<T | undefined>;
+export const kvSet = async (key: string, value: unknown): Promise<void> => void (await (await db()).put(STORE, value, key));
+
 /** How long to wait for another tab's sync. A tab the phone has frozen could hold the lock for good. */
 const LOCK_WAIT_MS = 30_000;
 

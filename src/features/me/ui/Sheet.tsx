@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/features/me/ui/cn';
-import { motionOff, playSheetExit, SHEET_MS, useSheetDrag } from '@/components/ui';
+import { motionOff, playSheetExit, SHEET_MS, SheetHost, useSheetDrag } from '@/components/ui';
 
 /**
  * A modal that is a bottom sheet on phones and a centred dialog on larger screens.
@@ -11,7 +11,13 @@ import { motionOff, playSheetExit, SHEET_MS, useSheetDrag } from '@/components/u
 export function Sheet({ open, onClose, title, children, footer, wide }: {
   open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement | null>(null);
+  /** Sheets opened from inside this one are drawn in it: a modal dialog covers the rest of the page. */
+  const [host, setHost] = useState<HTMLDialogElement | null>(null);
+  const hold = useCallback((el: HTMLDialogElement | null) => {
+    ref.current = el;
+    setHost(el);
+  }, []);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -77,7 +83,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
 
   return (
     <dialog
-      ref={ref} className="dm-sheet" aria-labelledby={titleId}
+      ref={hold} className="dm-sheet" aria-labelledby={titleId}
       onCancel={e => { e.preventDefault(); onClose(); }}
     >
       {mounted && (
@@ -100,8 +106,8 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
                 </div>
               </div>
             </div>
-            <div ref={bodyRef} className="min-w-0 px-4 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1">{c.children}</div>
-            {c.footer && <div className="hairline-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 bg-surface sm:rounded-b-3xl">{c.footer}</div>}
+            <div ref={bodyRef} className="min-w-0 px-4 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1"><SheetHost.Provider value={host}>{c.children}</SheetHost.Provider></div>
+            {c.footer && <div className="hairline-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 bg-surface sm:rounded-b-3xl"><SheetHost.Provider value={host}>{c.footer}</SheetHost.Provider></div>}
             {!c.footer && <div className="pb-[env(safe-area-inset-bottom)]" />}
           </div>
         </div>

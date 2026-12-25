@@ -1,4 +1,4 @@
-// "Log to Rumah": an Apple Shortcut in the iPhone share sheet that sends a meal photo to the Sheet.
+// "Log to Rumah": an Apple Shortcut in the iPhone share sheet that sends a photo of a meal or a receipt to the Sheet.
 // iOS has no Web Share Target for home screen apps, so the Shortcut POSTs straight to Code.gs
 // (action 'shareMeal') with a per-person token. These helpers are pure so they can be tested.
 import type { MealType } from './food/types';

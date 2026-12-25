@@ -4,7 +4,7 @@
 // logs the meals with their prices and ticks the shopping list, all in one commitWithUndo.
 // Pure planning lives in src/lib/receiptSave.ts; matching / discounts / duplicates in src/lib/receipt.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Camera, Check, ChevronDown, ChevronRight, Images, LayoutGrid, Link2, List, MoreHorizontal, RotateCcw } from 'lucide-react';
+import { Camera, Check, ChevronDown, ChevronRight, Clock, Images, LayoutGrid, Link2, List, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
 import { useKnownStores } from '@/components/BuySheet';
@@ -13,7 +13,7 @@ import { LiveCamera } from '@/components/LiveCamera';
 import { PaymentMethodInput } from '@/components/PaymentInput';
 import { PhotoScanStage, useCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, Button, DateTimeInput, NumberInput, Select, Sheet, cx } from '@/components/ui';
+import { Badge, Button, DateTimeInput, NumberInput, Select, Sheet, SwitchTrack, cx } from '@/components/ui';
 import { AI_SETUP_HINT, friendlyAiError, isRetryableAiError } from '@/lib/api';
 import { useExpenseCategories } from '@/lib/categoryOrder';
 import { formatDate } from '@/lib/dates';
@@ -25,8 +25,10 @@ import { dayKey, toFormFields } from '@/lib/food/time';
 import type { SpendScope } from '@/lib/food/types';
 import type { Item } from '@/lib/types';
 import { dismissJob, startJob, useJob } from '@/lib/jobs';
+import { inboxDoneOps, sharedPhoto, type SentPhoto } from '@/lib/inbox';
 import { newId } from '@/lib/ops';
-import { attachPhotoTo, prepareImage } from '@/lib/photos';
+import { attachPhotoTo, EMPTY_PHOTO, prepareImage } from '@/lib/photos';
+import { keepReceiptPhoto, keepReceiptPref } from '@/lib/receiptPhotos';
 import { priceChangeNote } from '@/lib/priceHistory';
 import { checkLine } from '@/lib/receiptCheck';
 import { receiptMemory } from '@/lib/receiptMemory';
@@ -55,6 +57,8 @@ import { TZ, useBudgetCheck, withAlert } from '@/pages/money/shared';
 export interface ReceiptOpenOpts {
   /** A photo to read straight away (e.g. Money's press and hold). Without it the screen asks for one. */
   file?: File;
+  /** Sent with the iPhone Shortcut and waiting: without `file` its photo is fetched first; saving takes it off the list. */
+  sent?: SentPhoto;
   /** Already read (job tray "Review"): `file` is then only shown. */
   parsed?: ParsedReceipt;
   /** A meal that's already logged: link it to its receipt line instead of logging a new meal. */
@@ -109,7 +113,7 @@ function ActionSheet({ title, actions, onClose }: { title?: string; actions: { l
   );
 }
 
-export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: scopeIn, onClose }: ReceiptOpenOpts & { onClose: () => void }) {
+export function ReceiptReview({ file, sent, parsed, linkMealId, from = 'home', scope: scopeIn, onClose }: ReceiptOpenOpts & { onClose: () => void }) {
   const { tables, config } = useApp();
   const me = useMe();
   const memberId = me?.id ?? '';
@@ -121,15 +125,20 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
   const keepPhotos = tables.foodProfiles.find((p) => p.id === memberId)?.keepMealPhotos !== false;
 
   const [open, setOpen] = useState(true);
-  const [phase, setPhase] = useState<Phase>(parsed ? 'review' : file ? 'reading' : 'pick');
+  const [phase, setPhase] = useState<Phase>(parsed ? 'review' : file || sent ? 'reading' : 'pick');
   /** The lines did not add up, so the photo is being read a second time. */
   const [again, setAgain] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [retryable, setRetryable] = useState(false);
+  /** The photo that was sent is still being fetched, or could not be. */
+  const [fetching, setFetching] = useState(!!sent && !file && !parsed);
   const lastImg = useRef<{ data: string; mime: string } | null>(null);
   const lastFile = useRef<File | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  /** Keep the photo with the receipt. Not offered when there is no photo to keep. */
+  const [keep, setKeep] = useState(keepReceiptPref.get);
+  const [parking, setParking] = useState(false);
   const job = useJob(jobId);
   const takeRef = useRef<HTMLInputElement>(null);
   const chooseRef = useRef<HTMLInputElement>(null);
@@ -143,8 +152,8 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
   const [details, setDetails] = useState(false);
   const [rest, setRest] = useState(false);
   const [lit, setLit] = useState(false);
-  const [date, setDate] = useState(() => dayKey(Date.now(), TZ));
-  const [time, setTime] = useState(() => toFormFields(Date.now(), TZ).time || '12:00');
+  const [date, setDate] = useState(() => dayKey(sent?.at ?? Date.now(), TZ));
+  const [time, setTime] = useState(() => toFormFields(sent?.at ?? Date.now(), TZ).time || '12:00');
   const [timeFromReceipt, setTimeFromReceipt] = useState(false);
   const [printed, setPrinted] = useState<number | undefined>();
   const [payment, setPayment] = useState('');
@@ -169,6 +178,8 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
   );
 
   const items = useMemo(() => tables.items.filter((i) => !i.archived), [tables.items]);
+  /** A photo from the "To check" list is already in Drive. */
+  const sentFile = sent ? (tables.inbox ?? []).find((p) => p.id === sent.inboxId)?.fileId : undefined;
   const linkMeal = linkMealId ? tables.meals.find((m) => m.id === linkMealId) : undefined;
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -192,7 +203,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         work: () => readReceipt(cfg, img, items, () => setAgain(true)),
         doneLabel: (r) => `Receipt ready: ${r.items?.length ?? 0} items${r.store ? ` from ${r.store}` : ''}`,
         // Only used when this screen was closed while the AI was reading.
-        review: (r) => sheetsRef.current?.openReceipt({ parsed: r, file: shot ?? undefined, linkMealId, from, scope: scopeIn }),
+        review: (r) => sheetsRef.current?.openReceipt({ parsed: r, file: shot ?? undefined, sent, linkMealId, from, scope: scopeIn }),
       }),
     );
   };
@@ -208,13 +219,34 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     if (!f) return;
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     showPhoto(f);
+    setFetching(false);
     setPhase('reading');
     try {
       // Receipts are long and narrow: a little more resolution keeps small print readable.
-      read(await prepareImage(f, 1400, 0.75));
+      const img = await prepareImage(f, 1400, 0.75);
+      if (img.empty) throw new Error(EMPTY_PHOTO);
+      read(img);
     } catch (e) {
       setPhase('error');
       setError((e as Error).message || 'Couldn’t open the photo.');
+    }
+  }
+
+  const isOpen = useRef(false);
+  /** The photo from the iPhone Shortcut: fetch it, then read it like any other. */
+  async function openSent() {
+    if (!sent) return;
+    setError('');
+    setPhase('reading');
+    setFetching(true);
+    try {
+      if (!cfg) throw new Error('Connect Rumah to your Google Sheet first. The photo is kept there.');
+      const f = await sharedPhoto(cfg, sent.inboxId);
+      if (!isOpen.current) return; // closed before the photo came: it stays on the list
+      await onFile(f);
+    } catch (e) {
+      setPhase('error');
+      setError(friendlyAiError((e as Error).message, 'Couldn’t open the photo.'));
     }
   }
 
@@ -237,13 +269,18 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
   // Opened with a photo or a result. The timer keeps React's dev double-mount from reading twice.
   useEffect(() => {
+    isOpen.current = true;
     const t = window.setTimeout(() => {
       if (parsed) {
         if (file) showPhoto(file);
         apply(parsed);
       } else if (file) void onFile(file);
+      else if (sent) void openSent();
     }, 0);
-    return () => window.clearTimeout(t);
+    return () => {
+      isOpen.current = false;
+      window.clearTimeout(t);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -423,6 +460,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
       time,
       tz: TZ,
       memberId,
+      fileId: keep ? sentFile : undefined,
       scope,
       category: pickedCat,
       paymentMethod: payment,
@@ -436,7 +474,11 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     if (plan.added) parts.push(`${plan.added} new item${plan.added === 1 ? '' : 's'}`);
     if (plan.meals) parts.push(`${plan.meals} meal${plan.meals === 1 ? '' : 's'} logged`);
     const alert = checkBudget({ add: { id: plan.expenseId, ts: Date.now(), amountSen: plan.amountSen, category: pickedCat, scope, memberId } });
-    commitWithUndo(plan.ops, withAlert(parts.join(', '), alert));
+    commitWithUndo([...plan.ops, ...inboxDoneOps(tables, sent?.inboxId)], withAlert(parts.join(', '), alert));
+
+    const shot = lastFile.current;
+    if (keep && shot && !sentFile && cfg)
+      void keepReceiptPhoto(shot, { id: plan.receiptId, name: ['Receipt', store, date].filter(Boolean).join(' ') }, toast).catch((e: Error) => toast(`Photo not kept: ${e.message}`));
 
     // Dish photos go onto their meals, unless "keep meal photos" is off (then they only read the macros).
     const logged = rows.filter((r) => r.kind === 'meal' && !r.linkMealId && r.on && plan.mealIds[r.key]);
@@ -449,6 +491,23 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     setOpen(false);
     if (need.length) setPhotoAsk({ ids: need.map((r) => plan.mealIds[r.key]!), name: need[0]!.name });
     else window.setTimeout(onClose, 320);
+  }
+
+  /** The photo now, the lines another time: it waits on Money's "To check" list like one sent with the Shortcut. */
+  async function checkLater() {
+    const shot = lastFile.current;
+    if (!shot || !memberId || parking) return;
+    setParking(true);
+    try {
+      await keepReceiptPhoto(shot, { id: newId(), name: 'Receipt', later: { memberId, ts: Date.now() } }, toast);
+      if (jobId) dismissJob(jobId);
+      toast('Photo kept. Find it in Money, under To check');
+      setOpen(false);
+      window.setTimeout(onClose, 320);
+    } catch (e) {
+      setParking(false);
+      toast(`Photo not kept: ${(e as Error).message}`);
+    }
   }
 
   function attachMealPhoto(f: File) {
@@ -553,18 +612,25 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
         {phase === 'reading' && (
           <div className="mx-auto mt-2 max-w-[320px]">
-            <PhotoScanStage photoUrl={photoUrl} alt="Your receipt in dots" label={again ? 'The lines don’t add up yet. Reading it again' : 'Reading the receipt'} maxHeight={420} />
-            <p className="px-4 py-3 text-center text-[13px] text-ink-3">You can close this. It keeps reading and shows Review when it’s done.</p>
+            <PhotoScanStage photoUrl={photoUrl} alt="Your receipt in dots" label={fetching ? 'Fetching your photo' : again ? 'The lines don’t add up yet. Reading it again' : 'Reading the receipt'} maxHeight={420} />
+            {!fetching && <p className="px-4 pt-3 text-center text-[13px] text-ink-3">You can close this. It keeps reading and shows Review when it’s done.</p>}
+            {!fetching && !sent && photoUrl && (
+              <div className="py-1 text-center">
+                <button type="button" onClick={() => void checkLater()} disabled={parking} className="h-11 px-4 text-[15px] font-semibold text-accent active:opacity-60">
+                  Keep the photo, check it later
+                </button>
+              </div>
+            )}
           </div>
         )}
 
         {phase === 'error' && (
           <div className="drawer-in mt-4 rounded-2xl bg-muted p-4">
-            <p className="text-[15px] font-medium text-ink">Couldn’t read the receipt</p>
+            <p className="text-[15px] font-medium text-ink">{fetching ? 'Couldn’t fetch the photo' : 'Couldn’t read the receipt'}</p>
             <p className="mt-1 text-[15px] text-ink-3">{error}</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {retryable && lastImg.current && (
-                <button type="button" onClick={() => read(lastImg.current!)} className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-4 text-[15px] font-semibold text-accent-ink active:opacity-70">
+              {(fetching || (retryable && lastImg.current)) && (
+                <button type="button" onClick={() => (fetching ? void openSent() : read(lastImg.current!))} className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-4 text-[15px] font-semibold text-accent-ink active:opacity-70">
                   <RotateCcw size={16} aria-hidden="true" />
                   Try again
                 </button>
@@ -577,6 +643,12 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
                 <Images size={16} aria-hidden="true" />
                 Choose photo
               </button>
+              {cfg && !sent && photoUrl && (
+                <button type="button" onClick={() => void checkLater()} disabled={parking} className="inline-flex h-11 items-center gap-2 rounded-full bg-accent-soft px-4 text-[15px] font-semibold text-accent active:opacity-70">
+                  <Clock size={16} aria-hidden="true" />
+                  Check it later
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -688,6 +760,22 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
                 </div>
               )}
             </div>
+            {cfg && (photoUrl || sentFile) && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={keep}
+                onClick={() => {
+                  setKeep(!keep);
+                  keepReceiptPref.set(!keep);
+                }}
+                className="mt-2 flex min-h-13 w-full items-center gap-3 rounded-2xl bg-muted px-4 text-left active:opacity-60"
+                data-scan-item
+              >
+                <span className="min-w-0 flex-1 truncate text-[17px] text-ink">Keep the receipt photo</span>
+                <SwitchTrack on={keep} />
+              </button>
+            )}
             <datalist id="receipt-stores">
               {stores.map((s) => (
                 <option key={s} value={s} />
@@ -935,8 +1023,17 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
               </p>
             </div>
             <div className="grid grid-cols-2 border-t border-line">
-              <button type="button" onClick={() => setDup(null)} className="h-11 border-r border-line text-[17px] font-semibold text-accent active:bg-muted">
-                Cancel
+              <button
+                type="button"
+                onClick={() => {
+                  setDup(null);
+                  if (!sent) return;
+                  commitWithUndo(inboxDoneOps(tables, sent.inboxId), 'Taken off the list');
+                  onClose();
+                }}
+                className="h-11 border-r border-line text-[17px] font-semibold text-accent active:bg-muted"
+              >
+                {sent ? 'Take off list' : 'Cancel'}
               </button>
               <button
                 type="button"

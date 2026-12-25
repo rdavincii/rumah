@@ -34,7 +34,7 @@ export const PLACES: Place[] = [
   { to: '/me/search', label: 'Search the journal', where: 'Me', words: 'find entries gratitude check-in dates' },
   { to: '/me/settings', label: 'Me settings', where: 'Me', words: 'reminders week start privacy rewards xp' },
   { to: '/settings', label: 'Settings', where: 'Profile', words: 'people members theme dark light sync google sheet backup notifications locations' },
-  { to: '/settings/shortcut', label: 'iPhone photo shortcut', where: 'Settings', words: 'share siri shortcut meal photo' },
+  { to: '/settings/shortcut', label: 'iPhone photo shortcut', where: 'Settings', words: 'share siri shortcut meal photo receipt send script' },
 ];
 
 export interface Hit {

@@ -358,6 +358,7 @@ export function LiveCamera({
     if (!ctx) return;
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+    canvas.width = 0; // iPhones have little room for canvases and free them late
     if (!blob) return;
     onCapture(new File([blob], `scan-${Date.now()}.jpg`, { type: 'image/jpeg' }));
   };

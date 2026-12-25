@@ -24,19 +24,49 @@ async function decode(file: Blob): Promise<{ src: CanvasImageSource; width: numb
     const b = await createImageBitmap(file, { imageOrientation: 'from-image' });
     return { src: b, width: b.width, height: b.height, close: () => b.close?.() };
   } catch {
-    const url = URL.createObjectURL(file);
-    try {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = url;
-      await img.decode();
-      return { src: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
-    } catch (e) {
-      URL.revokeObjectURL(url);
-      throw e;
-    }
+    return decodeImg(file);
   }
 }
+
+async function decodeImg(file: Blob): Promise<{ src: CanvasImageSource; width: number; height: number; close: () => void }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    return { src: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
+}
+
+/** One flat colour all over: an iPhone short of memory hands back an empty picture without any error. */
+export function isFlat(rgba: ArrayLike<number>): boolean {
+  for (let c = 0; c < 3; c++) {
+    let lo = 255;
+    let hi = 0;
+    for (let i = c; i < rgba.length; i += 4) {
+      lo = Math.min(lo, rgba[i]!);
+      hi = Math.max(hi, rgba[i]!);
+    }
+    if (hi - lo > 6) return false;
+  }
+  return rgba.length > 0;
+}
+
+function looksEmpty(canvas: HTMLCanvasElement): boolean {
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 24;
+  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(canvas, 0, 0, 24, 24);
+  return isFlat(ctx.getImageData(0, 0, 24, 24).data);
+}
+
+/** Said when a photo came out empty even after a second try. */
+export const EMPTY_PHOTO = 'The photo came out blank on this phone. Take it again, or pick it from Photos.';
 
 /**
  * Downscale + JPEG-encode so uploads stay small and fast. Returns base64 without the data: prefix.
@@ -49,23 +79,40 @@ export async function prepareImage(
   quality: number = PHOTO_SIZES.scan.quality,
   square = false,
   maxBytes: number = PHOTO_SIZES.scan.maxBytes,
-): Promise<{ data: string; mime: string }> {
-  const bitmap = await decode(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const sw = square ? side : bitmap.width;
-  const sh = square ? side : bitmap.height;
-  const sx = (bitmap.width - sw) / 2;
-  const sy = (bitmap.height - sh) / 2;
+): Promise<{ data: string; mime: string; empty?: boolean }> {
+  let bitmap = await decode(file);
+  const { width, height } = bitmap; // a closed bitmap forgets its size
+  const side = Math.min(width, height);
+  const sw = square ? side : width;
+  const sh = square ? side : height;
+  const sx = (width - sw) / 2;
+  const sy = (height - sh) / 2;
   const scale = Math.min(1, maxSide / Math.max(sw, sh));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(sw * scale));
   canvas.height = Math.max(1, Math.round(sh * scale));
   const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.fillStyle = '#fff'; // transparent PNGs become white, not black
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap.src, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
+  const draw = () => {
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#fff'; // transparent PNGs become white, not black
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap.src, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return looksEmpty(canvas);
+  };
+  let empty = draw();
+  if (empty) {
+    // Once more, the way the browser shows pictures itself.
+    try {
+      const other = await decodeImg(file);
+      if (other.width === width && other.height === height) {
+        bitmap = other;
+        empty = draw();
+      } else other.close();
+    } catch {
+      /* the first copy stays */
+    }
+  }
   let out: HTMLCanvasElement = canvas;
   let q = quality;
   let data = out.toDataURL('image/jpeg', q).split(',')[1]!;
@@ -83,7 +130,9 @@ export async function prepareImage(
     }
     data = out.toDataURL('image/jpeg', q).split(',')[1]!;
   }
-  return { data, mime: 'image/jpeg' };
+  // iPhones have little room for canvases and free them late: give this one back now.
+  canvas.width = out.width = 0;
+  return { data, mime: 'image/jpeg', ...(empty ? { empty: true } : {}) };
 }
 
 /**

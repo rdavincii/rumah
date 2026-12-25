@@ -62,7 +62,7 @@ export function FoodHome() {
   const [editing, setEditing] = useState<{ meal: Meal; photo?: File } | null>(null);
   const [historyDays, setHistoryDays] = useState(7);
   const [voiceMode, setVoiceMode] = useState<'voice' | 'type' | null>(null);
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photo, setPhoto] = useState<ReturnType<typeof takeFabPhoto>>(null);
   const [arrange, setArrange] = useState(false);
   const [layout, saveLayout] = useSectionLayout<FoodSection>(`rumah.layout.food.${memberId}`, FOOD_SECTIONS);
   // A photo scan that finished in the background: show it here.
@@ -75,7 +75,9 @@ export function FoodHome() {
     setParams({}, { replace: true });
     if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) setDay(to < todayKey ? to : todayKey);
     if (add === 'scan' || add === 'photo') {
-      setPhotoFile(add === 'photo' ? takeFabPhoto() : null);
+      // A photo can only be taken once, so a second run of this effect must not clear it again.
+      const picked = add === 'photo' ? takeFabPhoto() : null;
+      if (picked || add === 'scan') setPhoto(picked);
       setVoiceMode(null);
       setAdder('photo');
     } else if (add === 'barcode' || add === 'recipe' || add === 'search') {
@@ -161,7 +163,7 @@ export function FoodHome() {
         voiceOpen={!!voiceMode}
         onReview={setReview}
         onAdd={(how) => {
-          setPhotoFile(null);
+          setPhoto(null);
           setAdder(how);
         }}
       />
@@ -318,7 +320,7 @@ export function FoodHome() {
       {adder === 'search' && <SearchSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} />}
       {adder === 'recipe' && <RecipeSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} memberId={memberId} />}
       {adder === 'barcode' && <BarcodeSheet onClose={() => setAdder(null)} onReview={openReview} myFoods={myFoods} memberId={memberId} foodRows={foodRows} />}
-      {adder === 'photo' && <PhotoSheet onClose={() => { setAdder(null); setPhotoFile(null); }} onReview={openReview} myFoods={myFoods} initialFile={photoFile} />}
+      {adder === 'photo' && <PhotoSheet onClose={() => { setAdder(null); setPhoto(null); }} onReview={openReview} myFoods={myFoods} initialFile={photo?.file} sent={photo?.sent} />}
       {voiceMode && (
         <VoiceSheet
           voice={voice}

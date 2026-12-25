@@ -26,6 +26,7 @@ import { SpendChart } from './money/SpendChart';
 import { AccountingRM, EntryRow, titleCaseWords } from './money/rows';
 import { TZ, useAllEntries } from './money/shared';
 import { TransactionsSheet } from './money/TransactionsSheet';
+import { WaitingPhotos } from './money/WaitingPhotos';
 import { WeekCard } from './money/WeekCard';
 import { MONEY_SECTIONS, MoneyArrangeSheet, type MoneySection } from './money/MoneyArrange';
 import { useSectionLayout } from '@/lib/order';
@@ -447,6 +448,8 @@ export function SpendingPage() {
       <div className="mb-5 lg:max-w-md">
         <Segmented aria-label="Whose spending" value={view} onChange={setView} options={[{ value: 'both', label: 'Both' }, { value: 'mine', label: 'Mine' }, { value: 'household', label: 'Household' }]} />
       </div>
+
+      <WaitingPhotos memberId={memberId} />
 
       <div className={cx(columns.length > 1 && 'grid grid-cols-2 gap-x-14')}>
         {columns.map((keys, i) => (

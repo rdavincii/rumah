@@ -1,13 +1,15 @@
-// Hands a photo picked from the Food tab's round button (camera / gallery) to the Food page's photo scan.
-let pending: File | null = null;
+// Hands a photo picked elsewhere (camera, gallery, or sent with the iPhone Shortcut) to the Food page's photo scan.
+import type { SentPhoto } from '@/lib/inbox';
 
-export function setFabPhoto(f: File | null) {
-  pending = f;
+let pending: { file: File; sent?: SentPhoto } | null = null;
+
+export function setFabPhoto(file: File | null, sent?: SentPhoto) {
+  pending = file ? { file, sent } : null;
 }
 
 /** Returns the waiting photo once, then forgets it. */
-export function takeFabPhoto(): File | null {
-  const f = pending;
+export function takeFabPhoto(): { file: File; sent?: SentPhoto } | null {
+  const p = pending;
   pending = null;
-  return f;
+  return p;
 }

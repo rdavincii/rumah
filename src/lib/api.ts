@@ -86,9 +86,12 @@ export function hedged<T>(
   run: (extra: Record<string, unknown>) => Promise<T>,
   delayMs = aiTiming(true).hedgeMs,
   signal?: AbortSignal,
+  /** An answer that is not good ("nothing in this photo") only counts when no better one can still come. */
+  good?: (v: T) => boolean,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let done = false;
+    let spare: { v: T } | undefined;
     if (signal) {
       if (signal.aborted) return reject(new ApiError('Cancelled.', 'cancelled'));
       signal.addEventListener('abort', () => {
@@ -105,7 +108,12 @@ export function hedged<T>(
       pending++;
       p.then(
         (v) => {
+          pending--;
           if (done) return;
+          if (pending > 0 && good && !good(v)) {
+            spare = { v };
+            return;
+          }
           done = true;
           clearTimeout(timer);
           resolve(v);
@@ -122,7 +130,8 @@ export function hedged<T>(
             reject(e);
           } else if (pending === 0) {
             done = true;
-            reject(lastErr);
+            if (spare) resolve(spare.v);
+            else reject(lastErr);
           }
         },
       );
@@ -187,11 +196,11 @@ export const api = {
    */
   ai: <T = unknown>(
     cfg: RemoteConfig,
-    req: { prompt: string; schema: Record<string, unknown>; image?: string; mimeType?: string; level?: 'minimal' | 'low' | 'medium' },
-    opts: { signal?: AbortSignal } = {},
+    req: { prompt: string; schema: Record<string, unknown>; image?: string; mimeType?: string; level?: 'minimal' | 'low' | 'medium'; /** AIs not to ask, e.g. ['Gemini Lite']. */ aiSkip?: string[] },
+    opts: { signal?: AbortSignal; /** Is this answer worth stopping for? See `hedged`. */ good?: (result: T) => boolean } = {},
   ) => {
     const t = aiTiming(!!req.image);
-    return hedged((x) => call<{ ok: true; result: T }>(cfg, 'ai', { ...req, ...x }, t.timeoutMs, opts.signal), t.hedgeMs, opts.signal).then(
+    return hedged((x) => call<{ ok: true; result: T }>(cfg, 'ai', { ...req, ...x }, t.timeoutMs, opts.signal), t.hedgeMs, opts.signal, opts.good && ((r) => opts.good!(r.result))).then(
       (r) => r.result,
     );
   },
@@ -212,6 +221,11 @@ export const api = {
   /** Save a photo to the "Rumah Photos" Drive folder; returns an image URL anyone with the link can view. */
   uploadPhoto: (cfg: RemoteConfig, image: string, mimeType: string, name: string) =>
     call<{ ok: true; url: string; fileId: string }>(cfg, 'uploadPhoto', { image, mimeType, name }, 60_000),
+  /** Keep a receipt's photo in the same folder, but without a link. An older script does not know this and says so. */
+  keepPhoto: (cfg: RemoteConfig, image: string, mimeType: string, name: string) =>
+    call<{ ok: true; fileId: string }>(cfg, 'keepPhoto', { image, mimeType, name }, 60_000),
+  /** A private photo, by its row: a receipt, or one still waiting in the Inbox. Only the script can open them. */
+  sharedPhoto: (cfg: RemoteConfig, id: string) => call<{ ok: true; image: string; mimeType: string }>(cfg, 'sharedPhoto', { id }, 60_000),
   getNotify: (cfg: RemoteConfig) => call<{ ok: true; notify: NotifySettings }>(cfg, 'getNotify'),
   setNotify: (cfg: RemoteConfig, notify: Partial<Pick<NotifySettings, 'enabled' | 'hour' | 'kinds'>>) =>
     call<{ ok: true; notify: NotifySettings }>(cfg, 'setNotify', { notify }, 30_000),
@@ -226,9 +240,9 @@ export const api = {
   saveForecast: (cfg: RemoteConfig, rows: ReminderRow[]) => call<{ ok: true }>(cfg, 'saveForecast', { rows }, 30_000),
   /** Save (or with token '' remove) this person's iPhone Shortcut token. The Sheet keeps only a hash. */
   setShareToken: (cfg: RemoteConfig, memberId: string, token: string) =>
-    call<{ ok: true; hasToken: boolean; createdAt: number | null }>(cfg, 'setShareToken', { memberId, token }, 30_000),
+    call<ShareStatus>(cfg, 'setShareToken', { memberId, token }, 30_000),
   shareStatus: (cfg: RemoteConfig, memberId: string) =>
-    call<{ ok: true; hasToken: boolean; createdAt: number | null }>(cfg, 'shareStatus', { memberId }, 30_000),
+    call<ShareStatus>(cfg, 'shareStatus', { memberId }, 30_000),
   /**
    * Speech to text with Groq Whisper through the Sheet (needs GROQ_API_KEY).
    * `audio` is base64 without the data: prefix. `prompt` adds vocabulary hints (e.g. the user's own foods).
@@ -236,6 +250,14 @@ export const api = {
   transcribe: (cfg: RemoteConfig, audio: string, mimeType: string, prompt?: string) =>
     call<{ ok: true; text: string; model?: string; language?: string }>(cfg, 'transcribe', { audio, mimeType, prompt }, 45_000),
 };
+
+export interface ShareStatus {
+  ok: true;
+  hasToken: boolean;
+  createdAt: number | null;
+  /** Missing on an older Code.gs, which only knows meals. */
+  receipts?: boolean;
+}
 
 /** Daily reminder settings stored in the Sheet. */
 export type NotifyKind = 'shopping' | 'chores' | 'expiring' | 'personal' | 'bills';
