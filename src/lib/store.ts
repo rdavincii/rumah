@@ -10,7 +10,7 @@
 // still-unsent ops on top to get `tables`. A full reload happens on first
 // connect and every 12 hours, which also picks up manual edits in the Sheet
 // that missed their change stamp.
-import { applyOps, mergeTables, normalizeTables, type DeletedRef } from './ops';
+import { applyOps, mergeTables, newId, normalizeTables, shareTables, type DeletedRef } from './ops';
 import { emptyTables, type Op, type TableName, type Tables } from './types';
 import { ApiError, type RemoteConfig } from './api';
 
@@ -34,6 +34,8 @@ export interface State {
   tables: Tables;
   queue: Op[];
   sync: { status: SyncStatus; lastSync?: string; error?: string };
+  /** Set while this device cannot write its data down (storage full or blocked). */
+  storageError?: string;
 }
 
 /** What is kept on the device between launches. */
@@ -52,6 +54,8 @@ export interface Saved {
 export interface Persistence {
   load(): Promise<Saved>;
   save(data: Required<Pick<Saved, 'base' | 'queue'>> & Pick<Saved, 'since' | 'lastFull'>): Promise<void>;
+  /** Optional fast path: write only the unsent changes (the confirmed data on disk is unchanged). */
+  saveQueue?(queue: Op[]): Promise<void>;
   clear(): Promise<void>;
   loadConfig(): Config | null;
   saveConfig(c: Config): void;
@@ -79,6 +83,8 @@ export const DEFAULT_CONFIG: Config = { mode: 'none', url: '', passcode: '', buf
 const BATCH = 400;
 /** Reload everything this often, to catch edits made directly in the Sheet. */
 const FULL_EVERY_MS = 12 * 3600_000;
+/** Shown when the device refuses to store data. */
+const STORAGE_ERROR = 'This phone could not save your changes (storage is full or blocked). Keep Rumah open until it has synced.';
 /** Ask for a little overlap, so a write that landed while we were reading is never missed. */
 const OVERLAP_MS = 60_000;
 
@@ -92,6 +98,10 @@ export class Store {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private inflight: Promise<void> | null = null;
   private again = false;
+  /** True while the confirmed data on disk is the same as `base`, so only the queue needs writing. */
+  private baseSaved = false;
+  /** Failed syncs in a row, to wait longer between retries. */
+  private fails = 0;
 
   constructor(
     private persist: Persistence,
@@ -119,8 +129,31 @@ export class Store {
     for (const l of this.listeners) l();
   }
 
-  private save() {
-    return this.persist.save({ base: this.base, queue: this.state.queue, since: this.since, lastFull: this.lastFull });
+  /**
+   * Write to the device. Never throws: a failure is reported in `storageError` so the app can say so.
+   * In Sheets mode a change only grows the queue, so only the queue is written; everything is
+   * written again after a sync has changed the confirmed data.
+   */
+  private async save(): Promise<void> {
+    try {
+      const base = this.base;
+      const queue = this.state.queue;
+      if (this.state.config.mode === 'sheets' && this.baseSaved && this.persist.saveQueue) {
+        await this.persist.saveQueue(queue);
+      } else {
+        await this.persist.save({ base, queue, since: this.since, lastFull: this.lastFull });
+        if (this.base === base) this.baseSaved = true;
+      }
+      if (this.state.storageError) this.set({ storageError: undefined });
+    } catch {
+      this.baseSaved = false;
+      if (!this.state.storageError) this.set({ storageError: STORAGE_ERROR });
+    }
+  }
+
+  private setBase(base: Tables) {
+    this.base = base;
+    this.baseSaved = false;
   }
 
   private get remoteCfg(): RemoteConfig | null {
@@ -129,19 +162,27 @@ export class Store {
   }
 
   async init(): Promise<void> {
-    const saved = await this.persist.load();
+    let saved: Saved = {};
+    let storageError: string | undefined;
+    try {
+      saved = await this.persist.load();
+    } catch {
+      // Storage is blocked (private browsing, no space): run from memory rather than hang on the splash screen.
+      storageError = STORAGE_ERROR;
+    }
     const queue = saved.queue ?? [];
     if (saved.base) {
       this.base = { ...emptyTables(), ...saved.base };
       this.since = saved.since;
       this.lastFull = saved.lastFull;
+      this.baseSaved = true;
     } else if (saved.tables) {
       // Older save: tables already include the queue. Use it until the first (full) pull.
-      this.base = { ...emptyTables(), ...saved.tables };
+      this.setBase({ ...emptyTables(), ...saved.tables });
       this.since = undefined;
     }
     const tables = saved.base ? applyOps(this.base, queue) : this.base;
-    this.set({ ready: true, tables, queue });
+    this.set({ ready: true, tables, queue, storageError });
     if (this.remoteCfg) void this.sync();
   }
 
@@ -149,8 +190,10 @@ export class Store {
     if (ops.length === 0) return;
     const tables = applyOps(this.state.tables, ops);
     const sheets = this.state.config.mode === 'sheets';
-    const queue = sheets ? [...this.state.queue, ...ops] : this.state.queue;
-    if (!sheets) this.base = tables;
+    // Each queued change gets its own id, so the Sheet can ignore one that arrives twice.
+    // (Always a new id: an Undo is built from the original op and must not look like a repeat.)
+    const queue = sheets ? [...this.state.queue, ...ops.map((op) => ({ ...op, oid: newId() }))] : this.state.queue;
+    if (!sheets) this.setBase(tables);
     this.set({ tables, queue });
     void this.save();
     this.scheduleFlush();
@@ -195,6 +238,7 @@ export class Store {
       this.retryTimer = null;
     }
     this.set({ sync: { ...this.state.sync, status: 'syncing', error: undefined } });
+    let progressed = false;
     try {
       let rounds = 0;
       const wantFull = this.since === undefined || !this.lastFull || Date.now() - this.lastFull > FULL_EVERY_MS;
@@ -208,10 +252,16 @@ export class Store {
         // Later rounds only need what changed since this response.
         if (res.now) since = Math.max(0, res.now - OVERLAP_MS);
         this.state = { ...this.state, queue: this.state.queue.slice(batch.length) };
+        progressed = true;
+        // Write each confirmed batch down at once: if the next one fails, or the app is closed,
+        // this one is not sent a second time.
+        if (this.state.queue.length > 0) await this.save();
       } while (this.state.queue.length > 0 && ++rounds < 20);
 
       if (this.state.queue.length > 0) this.scheduleFlush();
-      const tables = applyOps(this.base, this.state.queue);
+      this.fails = 0;
+      // Rows that came back unchanged keep their identity, so screens don't redraw for nothing.
+      const tables = shareTables(this.state.tables, applyOps(this.base, this.state.queue));
       this.set({ tables, sync: { status: 'idle', lastSync: new Date().toISOString() } });
       await this.save();
       return true;
@@ -219,10 +269,16 @@ export class Store {
       const err = e instanceof ApiError ? e : new ApiError(String((e as Error)?.message ?? e), 'server');
       this.set({
         queue: this.state.queue,
+        // Some batches may have gone through before the failure: show what the Sheet confirmed.
+        tables: progressed ? shareTables(this.state.tables, applyOps(this.base, this.state.queue)) : this.state.tables,
         sync: { ...this.state.sync, status: err.kind === 'network' ? 'offline' : 'error', error: err.message },
       });
+      if (progressed) await this.save();
       if (err.kind !== 'auth') {
-        this.retryTimer = setTimeout(() => void this.sync(), this.opts.retryMs ?? 20_000);
+        // Wait longer after each failure in a row (20 s, 40 s ... up to 5 min) instead of hammering the Sheet.
+        const wait = Math.min((this.opts.retryMs ?? 20_000) * 2 ** Math.min(this.fails, 4), 300_000);
+        this.fails++;
+        this.retryTimer = setTimeout(() => void this.sync(), wait);
       }
       return false;
     }
@@ -232,10 +288,10 @@ export class Store {
   private absorb(res: PullResult) {
     const full = res.full !== false && (res.full === true || res.now === undefined);
     if (full) {
-      this.base = normalizeTables(res.tables);
+      this.setBase(normalizeTables(res.tables));
       this.lastFull = Date.now();
     } else {
-      this.base = mergeTables(this.base, res.tables, res.deleted);
+      this.setBase(mergeTables(this.base, res.tables, res.deleted));
     }
     this.since = res.now;
   }
@@ -248,7 +304,7 @@ export class Store {
 
   /** Replace all data (local mode / initial load) without queueing. */
   replaceTables(tables: Tables): void {
-    this.base = tables;
+    this.setBase(tables);
     this.since = undefined;
     this.set({ tables: applyOps(tables, this.state.queue) });
     void this.save();
@@ -260,9 +316,10 @@ export class Store {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     await this.persist.clear();
     this.persist.saveConfig(DEFAULT_CONFIG);
-    this.base = emptyTables();
+    this.setBase(emptyTables());
     this.since = undefined;
     this.lastFull = undefined;
+    this.fails = 0;
     this.set({ config: { ...DEFAULT_CONFIG }, tables: emptyTables(), queue: [], sync: { status: 'idle' } });
   }
 }

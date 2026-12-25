@@ -91,6 +91,8 @@ export function buyItem(item: Item, input: BuyInput, ctx: Ctx, shopping: Shoppin
   if (input.unitPrice > 0) patch.defaultPrice = round(input.unitPrice, 2);
   if (input.store) patch.defaultStore = input.store;
   if (input.expiryDate) patch.expiryDate = input.expiryDate;
+  // Restocking from empty: the old pack's date does not apply to the new one.
+  else if (item.qty <= 0 && item.expiryDate) patch.expiryDate = '';
   ops.push({ t: 'upsert', table: 'items', row: patch });
   for (const s of shopping) {
     if (s.itemId === item.id) ops.push({ t: 'delete', table: 'shopping', id: s.id });

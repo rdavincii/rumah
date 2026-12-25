@@ -1,6 +1,6 @@
 // Applying change operations to the in-memory tables (optimistic updates),
 // and normalising rows that come back from Google Sheets.
-import { BOOLEAN_FIELDS, JSON_DEFAULTS, JSON_FIELDS, NUMERIC_FIELDS, TABLE_NAMES, type Op, type TableName, type Tables } from './types';
+import { BOOLEAN_FIELDS, CREATE_FIELD, JSON_DEFAULTS, JSON_FIELDS, NUMERIC_FIELDS, TABLE_NAMES, type Op, type TableName, type Tables } from './types';
 
 type Row = { id: string } & Record<string, unknown>;
 
@@ -32,6 +32,9 @@ export function applyOps(tables: Tables, ops: Op[]): Tables {
     const rows = ensure(op.table);
     if (op.t === 'upsert') {
       const i = rows.findIndex((r) => r.id === op.row.id);
+      // A patch for a row that is gone must not create a half-empty row.
+      const need = CREATE_FIELD[op.table];
+      if (i < 0 && need && (op.row[need] === undefined || op.row[need] === '')) continue;
       // An empty string clears a field, the same as an empty cell in the Sheet.
       const merged: Row = i >= 0 ? { ...rows[i]!, ...op.row } : { ...op.row };
       for (const k of Object.keys(merged)) if (merged[k] === '' || merged[k] === undefined) delete merged[k];
@@ -138,6 +141,55 @@ export function normalizeTables(raw: Partial<Record<TableName, Record<string, un
   return out as unknown as Tables;
 }
 
+/** Same content? Rows are flat except for the JSON fields (arrays / objects). */
+function sameRow(a: Row, b: Row): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) {
+    const x = a[k];
+    const y = b[k];
+    if (x === y) continue;
+    if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) return false;
+    if (JSON.stringify(x) !== JSON.stringify(y)) return false;
+  }
+  return true;
+}
+
+/**
+ * Keep the old row objects (and the old arrays) wherever the content did not change.
+ * After a sync the Sheet sends back the rows this phone just saved; without this every list
+ * would see "new" data and redraw even though nothing is different.
+ */
+export function shareTables(prev: Tables, next: Tables): Tables {
+  if (prev === next) return prev;
+  const a = prev as unknown as Record<TableName, Row[]>;
+  const b = next as unknown as Record<TableName, Row[]>;
+  const out = {} as Record<TableName, Row[]>;
+  let changed = false;
+  for (const t of TABLE_NAMES) {
+    const was = a[t];
+    const now = b[t] ?? [];
+    if (!was || was === now) {
+      out[t] = now;
+      if (was !== now) changed = true;
+      continue;
+    }
+    const byId = new Map<string, Row>();
+    for (const r of was) byId.set(r.id, r);
+    let same = was.length === now.length;
+    const rows = now.map((r, i) => {
+      const old = byId.get(r.id);
+      const keep = old && sameRow(old, r) ? old : r;
+      if (keep !== was[i]) same = false;
+      return keep;
+    });
+    out[t] = same ? was : rows;
+    if (!same) changed = true;
+  }
+  return changed ? (out as unknown as Tables) : prev;
+}
+
 export type DeletedRef = { table: string; id: string };
 
 /**
@@ -162,7 +214,10 @@ export function mergeTables(
     const byId = new Map<string, Row>();
     for (const r of (out[t] ?? []) as Row[]) byId.set(r.id, r);
     for (const r of changed) byId.set(r.id, r);
-    if (del) for (const id of del) if (!changed.some((r) => r.id === id)) byId.delete(id);
+    if (del) {
+      const fresh = new Set(changed.map((r) => r.id));
+      for (const id of del) if (!fresh.has(id)) byId.delete(id);
+    }
     out[t] = [...byId.values()];
   }
   return out as unknown as Tables;

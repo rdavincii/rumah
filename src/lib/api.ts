@@ -169,14 +169,18 @@ export function friendlyAiError(message: string | undefined | null, fallback = '
   return m;
 }
 
+/** Apps Script can take a while on a big first load; past this the request is given up and retried. */
+const SYNC_TIMEOUT_MS = 120_000;
+
 export const api = {
   ping: (cfg: RemoteConfig) =>
     call<{ ok: true; sheetName: string; hasGemini: boolean; hasGeminiKey?: boolean; hasGemma?: boolean; hasGithub?: boolean; hasGroq?: boolean }>(
       cfg,
       'ping',
     ),
-  pull: (cfg: RemoteConfig, since?: number) => call<{ ok: true } & PullResult>(cfg, 'pull', { since }),
-  push: (cfg: RemoteConfig, ops: Op[], since?: number) => call<{ ok: true } & PullResult>(cfg, 'push', { ops, since }),
+  // With a time limit: a request that never answers would otherwise block every later sync.
+  pull: (cfg: RemoteConfig, since?: number) => call<{ ok: true } & PullResult>(cfg, 'pull', { since }, SYNC_TIMEOUT_MS),
+  push: (cfg: RemoteConfig, ops: Op[], since?: number) => call<{ ok: true } & PullResult>(cfg, 'push', { ops, since }, SYNC_TIMEOUT_MS),
   /**
    * General Gemini call through the Sheet (the key never reaches the browser).
    * `schema` is a Gemini response schema; the parsed JSON reply is returned.

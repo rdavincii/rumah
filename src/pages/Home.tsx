@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDown, ClipboardCheck, Hourglass, Sparkles } from 'lucide-react';
-import { Bar, BarChart, Cell, ResponsiveContainer, XAxis } from 'recharts';
 import { useApp, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { PageHeader } from '@/components/Layout';
@@ -188,18 +187,7 @@ export function HomePage() {
             <p className="text-sm text-ink-3">{monthLabel(thisMonth.key, true)}</p>
             <p className="font-rounded mt-0.5 text-[28px] font-semibold tracking-tight tabular-nums">{rm(thisMonth.total)}</p>
           </div>
-          <div className="h-20 w-40">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={months} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: 'var(--ink-3)' }} interval={0} />
-                <Bar dataKey="total" radius={[4, 4, 0, 0]} isAnimationActive={false}>
-                  {months.map((m, i) => (
-                    <Cell key={m.key} fill={i === months.length - 1 ? 'var(--accent)' : 'var(--muted)'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <MonthBars months={months} />
         </Card>
       </div>
     ),
@@ -250,6 +238,30 @@ export function HomePage() {
         />
       )}
     </>
+  );
+}
+
+/** Six small month bars. Plain CSS, so the Today page does not load the charting library. */
+function MonthBars({ months }: { months: { key: string; label: string; total: number }[] }) {
+  const max = Math.max(1, ...months.map((m) => m.total));
+  return (
+    <div
+      className="flex h-20 w-40 shrink-0 items-stretch gap-1"
+      role="img"
+      aria-label={`Groceries by month: ${months.map((m) => `${m.label} ${rm(m.total)}`).join(', ')}`}
+    >
+      {months.map((m, i) => (
+        <div key={m.key} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+          <div className="flex w-full flex-1 items-end">
+            <div
+              className={`w-full rounded-t-[4px] ${i === months.length - 1 ? 'bg-accent' : 'bg-muted'}`}
+              style={{ height: m.total > 0 ? `${Math.max(4, (m.total / max) * 100)}%` : 2 }}
+            />
+          </div>
+          <span className="text-[11px] leading-none text-ink-3">{m.label}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

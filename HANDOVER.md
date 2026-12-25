@@ -1,0 +1,165 @@
+# Rumah PWA — Project Handover & Architecture Guide (for Claude Code)
+
+## 1. Repository & Deployment
+- **Local Repo Path:** `C:\dev\rumah`
+- **GitHub Repository:** `https://github.com/rdavincii/rumah.git` (branch: `main`)
+- **Live Production URL:** `https://rdavincii.github.io/rumah/` (deployed automatically via GitHub Actions on push to `main`)
+- **Current Version:** **v1.51** (51 commits total; see section 6 for what it changed; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
+- **Knowledge Graph:** `C:\dev\rumah\graphify-out\graph.json` & `GRAPH_REPORT.md` (run `graphify update .` after modifying code files)
+- **Important Constraint:** Do **not** touch `d:\Google Drive\...\Daywell` or `Daymark` repos; all active work is in `C:\dev\rumah`.
+
+---
+
+## 2. Tech Stack & Commands
+- **Frontend:** React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + `vite-plugin-pwa`
+- **Animations:** `animejs` v4 (`src/components/ScanAnimation.tsx`, `src/components/LiveCamera.tsx`, `src/components/BarcodeScanner.tsx`) + Apple HIG spring/ease-out CSS transitions (`src/index.css`)
+- **Charts & Icons:** `recharts`, `lucide-react`
+- **Storage & Sync:** Offline-first `IndexedDB` (`idb`) + optimistic operation queue (`Op`: `upsert` | `delete` | `inc`) syncing to a Google Sheet via Google Apps Script (`apps-script/Code.gs`)
+- **AI Backend (`apps-script/Code.gs`):** Proxies vision/text requests with hedged fallback across Gemini Flash → Gemma → GitHub Models (`gpt-4.1-mini` / `gpt-4o-mini`) → Groq (`llama-4-scout` + `gpt-oss-120b` / Whisper for voice)
+
+### Standard Verification & Release Workflow
+```powershell
+cd C:\dev\rumah
+npx tsc -b --noEmit
+npx vitest run
+npx vite build
+graphify update .
+git add -A
+git commit -m "v1.XX: <summary>"
+git push origin main
+```
+*(All 75 test files / 929 unit tests currently pass.)*
+
+---
+
+## 3. App Structure & Core Tabs
+Rumah unifies household inventory, food & nutrition logging, personal habits/skincare/workouts/journal, and personal + household finances into 5 tabs (`src/components/Layout.tsx`):
+
+1. **Today (`/#/` — `src/pages/Home.tsx`):**
+   - Sticky `PageHeader`, rearrangeable dashboard (`src/lib/todayLayout.ts`).
+   - Status chips (`expiring`, `running low`, `chores due`), `QuickAddAll`, `TodayFoodCard`, `TodaySkincare` (compact rows for **Morning**, **Night**, and **Bath & body**), `TodayCheckin` (with daily deterministic motivational quote + Journal link), `TodayWorkout`, `TodayKcalWidget`, `TodayWater`, `Running low` / `Use soon` items, `Chores today`, and `Groceries this month`.
+   - Floating action button (FAB) is intentionally hidden on Today.
+   - Double-clicking (or tapping the active tab on) the bottom nav bar scrolls smoothly to the top.
+
+2. **Home (`/#/inventory`, `/#/shopping`, `/#/chores`, `/#/item/:id`):**
+   - **Inventory (`src/pages/Inventory.tsx`):**
+     - 3-row horizontal pill filter bar (Row 1: `All`, `Running low`, `Expiring`, `Needs details`; Row 2: Categories; Row 3: Members + `AM`/`PM` when `All` or `Skincare` is selected).
+     - Sort modes (`src/pages/Inventory.tsx`): Drag order, Percentage left (`openPackPercent`), Name, or Expiry date (keeping category sections intact).
+     - 4 view modes (`src/components/ItemViews.tsx`, `src/components/ItemCard.tsx`): List, 2× Grid, 3× Small Grid, Details.
+     - Grid tiles (`ItemGrid` / `ItemSmallGrid`) place a circular SVG percentage donut (`PackPercentDonut` — red `<25%`, orange `<55%`, yellow `<100%`, solid green `#34c759` at `100%` with contrast text), single tick (`✓` Used / `+1` Count use) button, and trolley (`🛒` Buy) button on the bottom overlay of the product image, with a 2-line clamped title and pinned weight/size label (`itemDisplayParts`).
+   - **Item Detail (`src/pages/ItemDetail.tsx`) & Editor (`src/components/ItemFormSheet.tsx`):**
+     - Header shows `title`, `sizeLabel` (auto-appends `g` if plain number), and single-line nutrition (`Per loaf: 30 kcal · P 7g · C 12g · F 1g`).
+     - Top-right **Pencil** icon (and floating Pencil FAB on `/item/:id`) opens `ItemFormSheet`.
+     - **Photo Studio (`ProductPhotoPickerSheet` in `ItemFormSheet.tsx` + `src/lib/off.ts`):**
+       - Automatically searches Open Food Facts' fast Search-a-licious API (`search.openfoodfacts.org`) + Lotus's Malaysia (`Code.gs` `searchProductPhotos`) when an item has no photo, placing the best match on a `#ffffff` white square canvas (`fetchPhotoOnWhiteCanvas`).
+       - Includes **Paste image** from clipboard (`navigator.clipboard.read` + `paste` event listener) and a **Center & resize on white background** studio (drag to reposition + `40%–130%` scale slider).
+     - **Tracking & Portions (`ItemFormSheet.tsx`, `src/lib/uses.ts`, `src/lib/predict.ts`):**
+       - Merged section for portions (`1 loaf has 14 slices`), `Days in use` vs `Tap "Used"`, `Count uses` toggle, `Uses per pack`, and `Current % left` (`packPercent`, e.g. `80%` full bottle scales remaining uses and scales the first finished bottle by `100 / packPercent` to learn full-pack capacity).
+     - **Collapsible History (`ItemDetail.tsx`):** Shows latest 5 events with `Show all N`, individual delete (`×`), and a `Reset` button with confirmation.
+
+3. **Food (`/#/food`, `/#/food/library`, `/#/food/settings`):**
+   - **Food Home (`src/pages/food/FoodHome.tsx`):**
+     - Calorie ring, macro bars, quick-log text + MealBuilder (`src/pages/food/MealBuilder.tsx`), hold-to-talk voice logging (`src/pages/food/VoiceLog.tsx`), and Meals by type (`Breakfast`, `Lunch`, `Dinner`, `Snack`).
+     - Meals logged from Inventory or matching an inventory item automatically display the inventory item's photo (`inventoryPhotoForMeal` in `src/lib/food/stockMeals.ts`).
+   - **Food FAB (`src/components/FoodFab.tsx`):**
+     - Uses `HoldMenuFab` (`Photo`, `Gallery`, `Voice`, `Type it`, `My recipes`).
+     - `Gallery` opens the native file picker in one tap and starts scanning immediately.
+     - `My recipes` opens `RecipeSheet` (`src/pages/food/AddSheets.tsx`).
+   - **Recipes & My Foods (`src/pages/food/FoodLibrary.tsx`):**
+     - Supports List & 2× Grid view for recipes, unit selector (`senduk`, `cawan`, `sudu`, `slice`, `piece`, `g`, `ml`) with automatic macro scaling (`src/lib/food/recipe.ts`), and auto-populates 4 sample Malaysian recipes (`buildSampleRecipes` in `src/lib/seed.ts`: *Nasi Goreng Kampung*, *Maggi Kari Telur*, *Sardin Masak Sambal & Nasi*, *Roti Bakar & Telur Separuh Masak*).
+
+4. **Me (`/#/me`, `/#/me/skincare`, `/#/me/habits`, `/#/me/workout`, `/#/me/journal`, `/#/me/progress`, `/#/me/badges`):**
+   - **Me Home (`src/features/me/MeRoutes.tsx`):**
+     - Compact `TodayHabits` (`HabitRow` with `compact` prop), `TodayGame`, `TodayCheckin` + `TodayWater`, `TodayWorkout`, and `TodaySkincareWeek`.
+   - **Skincare (`src/features/me/skincare/SkincarePage.tsx`, `WeekStrip.tsx`, `RoutineEditor.tsx`, `src/lib/me/skincareRoutine.ts`):**
+     - Unified card combining **Your week** (`<` / `>` week navigation arrows), **Day / Night / Bath & body** segmented control, and the step list for the selected day.
+     - Clicking any weekday pill (`Mon`–`Sun`) in `WeekStrip` (or using the day dropdown next to the routine title) selects that day to view or edit its routine.
+     - Step number circles (`1`, `2`, `3`…) are clickable to tick individual steps; ticking all steps automatically marks the routine `Done` for that day (`logSkincare`).
+     - `RoutineEditor` includes a **Day to edit** bar (`All days | Mon | Tue | Wed | Thu | Fri | Sat | Sun`) to toggle steps per weekday, and `InventoryItemSelect` shows all skincare, bath, and toiletries items in a 3× grid without a 12-item cap.
+
+5. **Money (`/#/spending` — `src/pages/Spending.tsx`, `src/pages/money/*`):**
+   - **Week Card (`src/pages/money/WeekCard.tsx`):** `<` / `>` week navigation, centered week title, and `% vs week before` badge aligned on the same row as the weekly RM total.
+   - **Merged Monthly Spend & Breakdown Card (`src/pages/Spending.tsx`):** Switches in-place between `Months` (stacked bar chart), `By category` (donut + breakdown), and `By shop` (donut + breakdown).
+   - **Accounting Alignment & Title Case (`src/pages/money/rows.tsx`):**
+     - `AccountingRM` aligns `RM` on the left and tabular numerals on the right (`RM  19.83`).
+     - `titleCaseWords` formats descriptions in Title Case (`Munchy's Oatkrunch`) with subtitle order `Date · Payment Method · Shop`.
+   - **Money FAB (`src/pages/money/MoneyFab.tsx`):**
+     - Uses `HoldMenuFab` (`Scan camera`, `Scan gallery`, `Statement / PDF`, `Add manually`).
+     - `Scan gallery` and `Statement / PDF` open the native file picker in one tap and start reading immediately.
+   - **Bank Statement & Transaction Scanner (`src/components/statement/StatementReview.tsx`, `src/lib/statement.ts`):**
+     - Accepts PDF bank statements, screenshots, or CSV files.
+     - Parses trailing minus (`130.45-`, `-130.45`, `DR`) as **Expense** and trailing plus (`20.00+`, `+20.00`, `CR`) as **Income**.
+     - Automatically flags & unticks rows that match existing logged expenses/incomes (`findStatementDuplicate`) so nothing is duplicated.
+
+---
+
+## 4. Cross-Feature Integrations (Log Once, Reflect Everywhere)
+1. **Receipt Scan → Money + Inventory + Food (`src/components/receipt/ReceiptReview.tsx`, `src/lib/receiptSave.ts`):**
+   - One receipt scan creates 1 Expense in Money, restocks matched Groceries in Inventory (updating `Purchase` price history & learning `receiptNames`), ticks items off the Shopping List, and logs Meals to Food with their prices and AI macros.
+   - Sticky **Save receipt · RM X.XX** button at the bottom of `ReceiptReview` (plus top-right Save).
+2. **Skincare Routine ↔ Inventory (`src/lib/me/actions.ts`, `src/lib/me/skincareUsage.ts`, `src/lib/me/skincareRoutine.ts`, `src/components/ItemFormSheet.tsx`):**
+   - Two-way sync between an item's `routine` (`am` / `pm` / `both`) + `routineDays` in `ItemFormSheet` and the user's `SkincarePage` steps (`deriveItemRoutineFromSteps`, `syncItemRoutineIntoSteps`, `mergeInventoryIntoRoutines`).
+   - Ticking Morning, Night, or Bath & body Done automatically deducts 1 use/portion from linked inventory items and increments `counted` uses for items with `countUses` enabled (reversible on untick).
+3. **Habits ↔ Inventory ↔ Food (`src/features/me/habits/HabitForm.tsx`, `src/lib/me/actions.ts` `syncHabitItemUsage`):**
+   - Linking a habit to an inventory item (`habit.item_id`, e.g., Mouthwash or Protein Shake) automatically deducts stock, increments `counted` uses, and logs a meal to Food (if `eatLogPref` is on) whenever the habit is ticked Done.
+4. **Inventory "Used" → Food Diary (`src/pages/food/stockLog.ts`, `src/lib/food/stockMeals.ts`):**
+   - Tapping `Used` on a food item in Inventory logs the portion and macros to Food (with its product photo).
+
+---
+
+## 5. Key UI & Motion Conventions
+- **Hold-to-open FAB (`src/components/HoldMenuFab.tsx`):** Shared across Home, Food, Me, and Money. Tap runs the active default action; press-and-hold (400ms) fans out the pill stack; selecting an option runs it and saves it as the new default in `localStorage`.
+- **Live 4:3 Portrait Camera (`src/components/LiveCamera.tsx`):**
+  - Centered portrait 3:4 (`aspect-[3/4] max-w-[300px]`) viewfinder with the `Photos`, `Shutter`, and `Camera` buttons in an external dock below the camera frame.
+  - Real-time canvas frame analysis (`analyzeVideoFrame`) shows a yellow receipt quadrilateral (`target="receipt"`) or green circular plate ring (`target="plate"`) **only** when a real receipt or plate is detected in the video feed.
+- **Sheets (`src/components/ui.tsx` & `src/features/me/ui/Sheet.tsx`):**
+  - Lock background page scroll while open and reset `scrollTop = 0` on both `bodyRef` and any nested `.overflow-y-auto` elements on open so sheets always start from the top.
+- **Swipe Actions (`src/components/SwipeActions.tsx`):**
+  - Swipe right (`dx > 0`) = **Delete** (red); swipe left (`dx < 0`) = **Edit** (grey).
+- **Date & Number Inputs (`src/components/DateTimeField.tsx`, `src/lib/decimal.ts`):**
+  - `NumericDateInput` uses `DD/MM/YYYY` with persistent slashes (`/ auto-advance`), `Today` quick button, and `2-digit` year expansion (`26` → `2026`).
+  - Number inputs select-all on focus (`selectOnFocusProps`) so typing overwrites existing digits cleanly.
+
+---
+
+## 6. v1.51 (released 25 Dec 2026)
+Types, tests (929) and build passed before release. `apps-script/Code.gs` changed, so it must be pasted into the Sheet's Apps Script and redeployed (README, "If you change Code.gs later") for the server-side fixes to take effect. The app works with the old script too.
+
+### Load speed
+- `src/app/chunks.ts` lists every on-demand part (Money, Food, Me, Settings, Setup, item form, scan, receipt, statement). `App.tsx` and `src/app/sheets.tsx` load them with `lazy()`; `preloadChunks()` warms them when idle. Main bundle 1,537 kB to about 850 kB.
+- Recharts is no longer on Today (`MonthBars` in `Home.tsx` is plain CSS) and Item detail loads `src/pages/item/PriceChart.tsx` on demand.
+- `src/components/scanMotion.ts` holds the count-up and stagger hooks without Anime.js; Anime.js now loads only with the camera and scan stages.
+- `src/lib/theme.ts` holds `getTheme` / `applyTheme` (moved out of Settings so the shell does not load the page).
+
+### Store and sync (`src/lib/store.ts`, `src/lib/ops.ts`, `src/lib/db.ts`, `apps-script/Code.gs`)
+- Every queued op gets an `oid`. Code.gs keeps applied ids in a hidden `Applied` tab and skips repeats, so a re-sent batch cannot change stock twice.
+- Each confirmed batch is saved before the next is sent; a failed pass shows what the Sheet confirmed.
+- In Sheets mode a change writes only the queue to IndexedDB (`saveQueue`), not all tables.
+- `shareTables` keeps row and array identity when a sync brings back the same content, so lists do not redraw.
+- Storage failures set `state.storageError` (banner in `Layout.tsx`); the app still starts when IndexedDB cannot open.
+- Pull and push have a 120 s limit; retries back off from 20 s up to 5 min.
+- `CREATE_FIELD` (types.ts and Code.gs): a partial upsert for a deleted item, event, purchase or chore is dropped instead of creating a half-empty row.
+- Code.gs: delete rewrites write first and then clear the tail; a delete plus a new column in one batch no longer throws; push reads its reply under the lock.
+- Settings "Connect Google Sheet": a first upload that failed half-way resumes on retry.
+
+### Render speed
+- `useAppSelector` in `src/app/state.ts` subscribes to one part of the state; `useMe`, `useMissing` and `useForecasts` use it.
+- `forecastsFor` is one shared cache for every caller and keeps unchanged forecast objects; `ItemRow`, `ItemTile`, `SmallTile`, `ItemDetailsRow` are `memo`.
+
+### Data fixes
+- Routine and habit ticks deduct stock only for items with portions (or whole-unit food for habits); otherwise a zero-quantity `used` marker (`skincareUsage.ts`, `me/actions.ts`).
+- `buyItem` clears a stale expiry when restocking from zero; same receipt name twice creates one item; "Log again" drops the stock link on copied components; the item form only writes the routine into the current member's own profile and only when it changed; waste is bucketed by local month; habit meals use the device time zone.
+
+### Screens
+- `useScrollMemory` in `Layout.tsx`: new page at the top, Back restores the position.
+- Inventory list row: name on its own line, badges below. `.row-in` got a shrinkable column (rows were pushing buttons off the edge).
+- Rows no longer animate in on first load, on a filter change or when a sheet opens (`markRouteChange`).
+- Swipe tips corrected (left = Shopping list / Edit, right = Delete). Duplicate `ConfirmHost` removed from To-do. Garbled "goal reached" text fixed.
+
+### Known, not done
+- Buying from the Shopping list and then scanning the same receipt still counts the purchase twice.
+- Deleting a meal does not give stock back; deleting a receipt spend leaves the stock it added.
+- Today "Groceries this month" sums purchases only, so it can differ from Money.
+- A paused (irritated skin) night still counts the retinol product on tick.
+- Two open tabs can overwrite each other's unsent queue.
+- Design-rule misses listed by the review: 9 px donut text, raw colour classes in `ItemCard.tsx`, browser `confirm()` in several places, the header pencil that repeats the round button on Item detail, a few touch targets under 44 px in Money and Settings.

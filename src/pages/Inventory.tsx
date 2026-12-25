@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Moon, Package, Search, Sun } from 'lucide-react';
 import { useApp, useForecasts, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
@@ -8,7 +8,9 @@ import { needsDetails } from '@/lib/completeness';
 import { ItemDetailsList, ItemGrid, ItemSmallGrid } from '@/components/ItemViews';
 import { useViewMode, ViewToggle } from '@/components/ViewToggle';
 import { VIEW_KEYS } from '@/components/viewMode';
-import { Avatar, Card, Chip, Empty, Input, Segmented } from '@/components/ui';
+import { Avatar, Button, Card, Chip, Empty, Input, Segmented } from '@/components/ui';
+import { useSheets } from '@/app/sheets';
+import { markRouteChange } from '@/lib/motion';
 import { categoryInfo } from '@/lib/categories';
 import { useInventoryCategories } from '@/lib/categoryOrder';
 import { applyOrder, useListOrder } from '@/lib/order';
@@ -72,6 +74,15 @@ export function InventoryPage() {
 
   const [owner, setOwner] = useState<string>('');
   const [routine, setRoutine] = useState<'' | 'am' | 'pm'>('');
+  const { openItemForm } = useSheets();
+  // A new filter, search or view redraws the whole list: those rows are not "new items", so they
+  // must not each play the grow-in animation.
+  const listKey = [filter, query, group, view, sortBy, owner, routine, sorting].join('|');
+  const lastListKey = useRef(listKey);
+  if (lastListKey.current !== listKey) {
+    lastListKey.current = listKey;
+    markRouteChange();
+  }
   const hasRoutines = forecasts.some((x) => x.item.routine);
   const hasOwners = forecasts.some((x) => x.item.ownerId);
   const showAmPm = hasRoutines && (filter === 'all' || filter === 'skincare');
@@ -257,7 +268,20 @@ export function InventoryPage() {
 
       {groups.length === 0 ? (
         <Card className="mt-4">
-          <Empty icon={<Package size={28} />} title="No items match" body="Try another filter or add a new item." />
+          {forecasts.length === 0 ? (
+            <Empty
+              icon={<Package size={28} />}
+              title="Nothing tracked yet"
+              body="Add the things you buy regularly, or scan a barcode or receipt to get started."
+              action={
+                <Button variant="filled" onClick={() => openItemForm()}>
+                  Add first item
+                </Button>
+              }
+            />
+          ) : (
+            <Empty icon={<Package size={28} />} title="No items match" body="Try another filter or add a new item." />
+          )}
         </Card>
       ) : (
         groups.map((g) => (
@@ -322,11 +346,11 @@ function SwipeHint({ show }: { show: boolean }) {
   return (
     <div className="mt-3 flex items-center gap-2 rounded-xl bg-accent-soft px-3 py-2 text-xs text-accent">
       <span className="flex-1">
-        Tip: swipe an item <b>right</b> to add it to the shopping list, or <b>left</b> to delete it (you can Undo).
+        Tip: swipe an item <b>left</b> for Shopping list and Edit, or <b>right</b> to delete it (you can Undo).
       </span>
       <button
         type="button"
-        className="shrink-0 font-semibold"
+        className="hit-44 shrink-0 font-semibold"
         onClick={() => {
           localStorage.setItem(HINT_KEY, '1');
           setSeen(true);

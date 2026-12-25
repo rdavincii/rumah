@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.51',
+    date: '2026-12-25',
+    items: [
+      'Rumah opens faster: the first screen is about 45% smaller, and the other tabs and sheets load quietly in the background.',
+      'Item names in the Inventory list are no longer cut short by the "Buy soon" and "Needs details" labels, which now sit on their own line.',
+      'Opening a page starts at the top, and Back returns to where you were.',
+      'Ticking a skincare routine or a linked habit no longer takes a whole bottle from stock. Only items split into portions lose a portion; "Count uses" items just count the use.',
+      'Safer sync on a weak signal: a change that gets sent twice is applied once, so stock is not taken off twice. This needs the updated Apps Script (see README).',
+      'If this phone cannot save your data (storage full or blocked), Rumah now tells you instead of failing silently.',
+      'Restocking an item that ran out no longer keeps the old pack’s expiry date.',
+      'The same product printed twice on a receipt becomes one item, not two.',
+      'Swipe tips now match what swiping does: left for Shopping list and Edit, right to delete.',
+      'Item actions (Add to list, Skip, Thrown away) wrap onto a second line so none is hidden.',
+    ],
+  },
+  {
     version: '1.50',
     date: '2026-12-23',
     items: [

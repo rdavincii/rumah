@@ -9,11 +9,18 @@ const CONFIG_KEY = 'rumah.config';
 
 let dbp: Promise<IDBPDatabase> | null = null;
 function db() {
-  dbp ??= openDB(DB_NAME, 1, {
-    upgrade(d) {
-      d.createObjectStore(STORE);
-    },
-  });
+  if (!dbp) {
+    const opening = openDB(DB_NAME, 1, {
+      upgrade(d) {
+        d.createObjectStore(STORE);
+      },
+    });
+    dbp = opening;
+    // Don't keep a failed open around: the next save tries again.
+    opening.catch(() => {
+      if (dbp === opening) dbp = null;
+    });
+  }
   return dbp;
 }
 
@@ -38,6 +45,11 @@ export const idbPersistence: Persistence = {
       tx.store.delete('tables'),
       tx.done,
     ]);
+  },
+  /** Only the unsent changes: the confirmed data on disk is still right, so don't rewrite it. */
+  async saveQueue(queue) {
+    const d = await db();
+    await d.put(STORE, queue, 'queue');
   },
   async clear() {
     const d = await db();

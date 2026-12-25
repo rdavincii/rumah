@@ -16,6 +16,7 @@ import {
   spreadDiscounts,
   type ParsedReceipt,
 } from './receipt';
+import { normaliseReceiptName } from './receiptLines';
 import type { Category, Item, Op, ShoppingEntry } from './types';
 import { estimateLineMeal, isEatenFood, mealTypeAtHour, namesNote, type ReceiptMealLine } from './food/fromReceipt';
 import type { FoodRef } from './food/model';
@@ -283,6 +284,8 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
   let added = 0;
   let meals = 0;
   const knownItems = [...input.items];
+  /** Items created by this save, by receipt name: the same product printed on two lines is one item. */
+  const createdByName = new Map<string, Item>();
 
   for (const l of lines) {
     const name = l.name.trim();
@@ -291,6 +294,8 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
 
     if (l.kind === 'grocery') {
       let item = l.itemId ? knownItems.find((i) => i.id === l.itemId) : undefined;
+      const nameKey = normaliseReceiptName(l.rawName || name);
+      if (!item && l.addNew && nameKey) item = createdByName.get(nameKey);
       if (!item && l.addNew) {
         const readerCat = (l.category ?? '').trim().toLowerCase();
         item = {
@@ -309,6 +314,7 @@ export function planReceiptSave(input: ReceiptSaveInput): ReceiptSavePlan {
         };
         ops.push({ t: 'upsert', table: 'items', row: strip(item) });
         knownItems.push(item);
+        if (nameKey) createdByName.set(nameKey, item);
         added++;
       } else if (item && l.packG && l.packG > 0 && !(item.packG && item.packG > 0)) {
         ops.push({ t: 'upsert', table: 'items', row: { id: item.id, packG: l.packG } });

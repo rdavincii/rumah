@@ -92,7 +92,7 @@ export function TodayWater({ data: given, compact }: { data?: HabitData; compact
       <div className="flex-1 min-w-0 space-y-3">
         <div>
           <p className="font-semibold flex items-center gap-2"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
-          <p className="text-sm text-ink-2"><span className="tracking-tight text-xl text-ink">{value}</span> / {target} {unit}{reached ? ' Ã‚Â· goal reached' : ''}</p>
+          <p className="text-sm text-ink-2"><span className="tracking-tight text-xl text-ink">{value}</span> / {target} {unit}{reached ? ', goal reached' : ''}</p>
         </div>
         <div className="flex items-center gap-2">
           <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={18} /></IconButton>

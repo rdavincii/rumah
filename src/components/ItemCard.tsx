@@ -1,7 +1,7 @@
 import { Check, ListPlus, Plus, ShoppingCart, SkipForward, Undo2 } from 'lucide-react';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { appStore, useApp, useMe, type ItemWithForecast } from '@/app/state';
+import { appStore, useAppSelector, useMe, type ItemWithForecast } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { addToShopping, deleteItemOps, finishItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
@@ -62,7 +62,7 @@ const usageCache = new WeakMap<readonly ItemEvent[], Set<string>>();
 
 /** What each item is missing (see lib/completeness), with usage history from the events. */
 export function useMissing(): (item: Item) => DetailField[] {
-  const events = useApp().tables.events;
+  const events = useAppSelector((s) => s.tables.events);
   let known = usageCache.get(events);
   if (!known) {
     known = itemsWithUsage(events);
@@ -185,13 +185,14 @@ export function addItemToList(item: Item, f: Forecast, memberId?: string) {
   commitWithUndo(ops, `Added ${item.name} to shopping list`);
 }
 
-/** Delete with Undo (swipe left). */
+/** Delete with Undo (swipe right). */
 export function deleteItemWithUndo(item: Item) {
   commitWithUndo(deleteItemOps(item, appStore.getState().tables), `Deleted ${item.name}`);
 }
 
 /** Compact list row used in Inventory. Swipe right = delete; swipe left = shopping list and edit. */
-export function ItemRow({ item, f, location, owner }: ItemWithForecast & { location?: string; owner?: Member }) {
+export const ItemRow = memo(ItemRowImpl);
+function ItemRowImpl({ item, f, location, owner }: ItemWithForecast & { location?: string; owner?: Member }) {
   const navigate = useNavigate();
   const me = useMe();
   const { openItemForm } = useSheets();
@@ -228,19 +229,16 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
       >
         <ItemThumb item={item} size={42} />
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            {(() => {
-              const { title, sizeLabel } = itemDisplayParts(item);
-              return (
-                <p className="min-w-0 truncate text-[15px] font-medium">
-                  {title}
-                  {sizeLabel && <span className="ml-1.5 text-xs font-normal text-ink-3">{sizeLabel}</span>}
-                </p>
-              );
-            })()}
-            <StatusBadge f={f} />
-            <NeedsDetailsBadge item={item} />
-          </div>
+          {/* The name gets the whole line; badges sit on their own line below, so a long name is readable. */}
+          {(() => {
+            const { title, sizeLabel } = itemDisplayParts(item);
+            return (
+              <p className="min-w-0 truncate text-[15px] font-medium">
+                {title}
+                {sizeLabel && <span className="ml-1.5 text-xs font-normal text-ink-3">{sizeLabel}</span>}
+              </p>
+            );
+          })()}
           <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-ink-3 tabular-nums">
             {owner && <Avatar member={owner} size={14} />}
             <span className="min-w-0 truncate">
@@ -251,6 +249,10 @@ export function ItemRow({ item, f, location, owner }: ItemWithForecast & { locat
               {location ? ` · ${location}` : ''}
             </span>
           </p>
+          <div className="mt-1 flex flex-wrap gap-1 empty:hidden">
+            <StatusBadge f={f} />
+            <NeedsDetailsBadge item={item} />
+          </div>
         </div>
         <RowQuickButtons item={item} f={f} />
       </div>
@@ -285,7 +287,7 @@ export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
   return (
     <span
       aria-label={`${pct}% left`}
-      className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface/90 shadow-sm backdrop-blur-md"
+      className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface shadow-sm"
     >
       <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="absolute inset-0 -rotate-90">
         <circle cx="16" cy="16" r={r} fill="none" stroke="currentColor" strokeWidth="2.75" className="text-ink/15" />
@@ -317,7 +319,7 @@ export function TileActions({ item, f, className, noCount }: ItemWithForecast & 
   const q = useQuickActions();
   const out = item.qty <= 0;
   const count = item.countUses && !noCount;
-  const btn = 'hit-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-sm backdrop-blur-md active:opacity-60 disabled:opacity-35';
+  const btn = 'hit-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-sm active:opacity-60 disabled:opacity-35';
   return (
     <div className={cx('flex items-center justify-end gap-1', className)} onClick={(e) => e.stopPropagation()}>
       <PackPercentDonut item={item} f={f} />

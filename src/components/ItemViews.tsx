@@ -1,4 +1,4 @@
-import { useMemo, type KeyboardEvent } from 'react';
+import { memo, useMemo, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp, useLocationsMap, useMembersMap, type ItemWithForecast } from '@/app/state';
 import { categoryInfo } from '@/lib/categories';
@@ -68,7 +68,8 @@ function TilePhoto({ item, iconSize = 40 }: { item: Item; iconSize?: number }) {
   );
 }
 
-function ItemTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
+const ItemTile = memo(ItemTileImpl);
+function ItemTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
   const open = useOpenItem();
   const { title, sizeLabel } = itemDisplayParts(item);
   if (sorting) {
@@ -162,7 +163,8 @@ export function ItemGrid({ items, className, onReorder }: { items: ItemWithForec
 }
 
 /** Small tile: square photo with donut percentage + Used/Buy icons at bottom of photo, and 2-line name + weight below. */
-function SmallTile({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
+const SmallTile = memo(SmallTileImpl);
+function SmallTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: boolean }) {
   const open = useOpenItem();
   const { title, sizeLabel } = itemDisplayParts(item);
   return (
@@ -223,7 +225,8 @@ export function ItemSmallGrid({ items, className, onReorder }: { items: ItemWith
   );
 }
 
-function ItemDetailsRow({ item, f, last, location, owner }: ItemWithForecast & { last?: Purchase; location?: string; owner?: string }) {
+const ItemDetailsRow = memo(ItemDetailsRowImpl);
+function ItemDetailsRowImpl({ item, f, last, location, owner }: ItemWithForecast & { last?: Purchase; location?: string; owner?: string }) {
   const open = useOpenItem();
   const facts = itemFacts(item, f, { last, location, owner });
   if (usesShort(f)) facts.splice(1, 0, { label: 'Uses', value: usesShort(f) });

@@ -105,6 +105,20 @@ var NUMERIC = ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', '
   '_u'];
 var BOOLEAN = ['archived', 'checked', 'rotate', 'drink', 'mine', 'aiEnabled', 'keepMealPhotos', 'gamification_enabled', 'all_day', 'active', 'needsReview'];
 
+/**
+ * Hidden tab that remembers which changes were already applied (by the id the app gives each one).
+ * A phone re-sends a batch when the reply got lost on a weak signal; without this, "used 1" would
+ * be taken off the stock twice.
+ */
+var APPLIED_SHEET = 'Applied';
+/** Ids older than this are forgotten. */
+var APPLIED_KEEP_MS = 14 * 86400000;
+/**
+ * The field every new row of a table has. A change that only patches a few fields of a row that was
+ * deleted on another phone must not bring back a half-empty row, so it is skipped.
+ */
+var CREATE_FIELD = { items: 'name', events: 'itemId', purchases: 'name', chores: 'name', choreLog: 'choreId' };
+
 /** Hidden tab that remembers deleted rows, so phones can catch up incrementally. */
 var DELETED_SHEET = 'Deleted';
 /** Deletes older than this are forgotten; a phone that was away longer reloads everything. */
@@ -141,17 +155,27 @@ function doPost(e) {
           hasGroq: !!prop_('GROQ_API_KEY'),
           hasOpenRouter: !!prop_('OPENROUTER_API_KEY'),
         });
-      case 'pull':
-        return json_(Object.assign({ ok: true }, readChanges_(body.since)));
+      case 'pull': {
+        // Read under the lock when it is free, so a pull never sees a table half-way through a write.
+        // If another request holds it for long, read anyway rather than fail.
+        var readLock = LockService.getScriptLock();
+        var gotLock = readLock.tryLock(8000);
+        try {
+          return json_(Object.assign({ ok: true }, readChanges_(body.since)));
+        } finally {
+          if (gotLock) readLock.releaseLock();
+        }
+      }
       case 'push': {
         var lock = LockService.getScriptLock();
         lock.waitLock(30000);
         try {
           applyOps_(body.ops || []);
+          SpreadsheetApp.flush();
+          return json_(Object.assign({ ok: true }, readChanges_(body.since)));
         } finally {
           lock.releaseLock();
         }
-        return json_(Object.assign({ ok: true }, readChanges_(body.since)));
       }
       case 'ai':
         if (!body.prompt || !body.schema) throw new Error('ai needs a prompt and a schema.');
@@ -337,6 +361,42 @@ function readDeleted_(since) {
   return out;
 }
 
+function appliedSheet_() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(APPLIED_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(APPLIED_SHEET);
+    sh.getRange(1, 1, 1, 2).setValues([['oid', '_u']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, sh.getMaxRows(), 1).setNumberFormat('@');
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+/** Ids of changes already applied, as a lookup. */
+function readApplied_() {
+  var seen = {};
+  var sh = SpreadsheetApp.getActive().getSheetByName(APPLIED_SHEET);
+  if (!sh || sh.getLastRow() < 2) return seen;
+  var values = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (var i = 0; i < values.length; i++) if (values[i][0] !== '') seen[String(values[i][0])] = true;
+  return seen;
+}
+
+function logApplied_(ids, when) {
+  if (!ids.length) return;
+  var sh = appliedSheet_();
+  sh.getRange(sh.getLastRow() + 1, 1, ids.length, 2).setValues(ids.map(function (id) { return [id, when]; }));
+  // Forget old ids now and then so the tab stays small.
+  if (sh.getLastRow() > 6000) {
+    var values = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+    var keep = values.filter(function (r) { return Number(r[1]) > when - APPLIED_KEEP_MS; });
+    if (keep.length) sh.getRange(2, 1, keep.length, 2).setValues(keep);
+    if (values.length > keep.length) sh.getRange(2 + keep.length, 1, values.length - keep.length, 2).clearContent();
+  }
+}
+
 function logDeletes_(list, when) {
   if (!list.length) return;
   var sh = deletedSheet_();
@@ -345,8 +405,8 @@ function logDeletes_(list, when) {
   if (sh.getLastRow() > 3000) {
     var values = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
     var keep = values.filter(function (r) { return Number(r[2]) > when - DELETED_KEEP_MS; });
-    sh.getRange(2, 1, values.length, 3).clearContent();
     if (keep.length) sh.getRange(2, 1, keep.length, 3).setValues(keep);
+    if (values.length > keep.length) sh.getRange(2 + keep.length, 1, values.length - keep.length, 3).clearContent();
   }
 }
 
@@ -402,11 +462,27 @@ function applyOps_(ops) {
   var removed = [];
   var touched = [];
   var byTable = {};
+  // Changes this Sheet has already applied (the phone sent them again): skip them.
+  var seen = ops.some(function (op) { return op && op.oid; }) ? readApplied_() : {};
+  var done = [];
   ops.forEach(function (op) {
     if (!SHEETS[op.table]) throw new Error('Unknown table: ' + op.table);
+    if (op.oid && seen[String(op.oid)]) return;
+    if (op.oid) seen[String(op.oid)] = true; // also drops a repeat inside one batch
     (byTable[op.table] = byTable[op.table] || []).push(op);
   });
 
+  try {
+    applyByTable_(byTable, stamp, removed, touched, done);
+  } finally {
+    // Also when a later tab failed: what was written is remembered, so the retry does not repeat it.
+    logApplied_(done, stamp);
+    logDeletes_(removed.filter(function (d) { return touched.indexOf(d.table) >= 0; }), stamp);
+    if (touched.length) touchTables_(touched, stamp);
+  }
+}
+
+function applyByTable_(byTable, stamp, removed, touched, done) {
   for (var table in byTable) {
     var sh = getSheet_(table, true);
     if (sh.getLastRow() === 0) {
@@ -433,7 +509,7 @@ function applyOps_(ops) {
       if (c < 0) {
         headers.push(key);
         c = headers.length - 1;
-        data.forEach(function (row) { row.push(''); });
+        data.forEach(function (row) { if (row) row.push(''); }); // (a deleted row is null until the rewrite)
         sh.getRange(1, c + 1).setValue(key).setFontWeight('bold');
         formatColumn_(sh, c + 1, key);
       }
@@ -448,6 +524,9 @@ function applyOps_(ops) {
         var id = String(op.row.id);
         var i = index[id];
         if (i === undefined) {
+          // A patch for a row that is gone (deleted elsewhere): don't create a half-empty row.
+          var need = CREATE_FIELD[table];
+          if (need && (op.row[need] === undefined || op.row[need] === null || op.row[need] === '')) return;
           var fresh = headers.map(function () { return ''; });
           data.push(fresh);
           i = data.length - 1;
@@ -480,20 +559,26 @@ function applyOps_(ops) {
         deleted = true;
       }
     });
-    touched.push(table);
+    var ids = byTable[table].map(function (op) { return op.oid; }).filter(function (x) { return !!x; }).map(String);
+    var finish = function () {
+      touched.push(table);
+      for (var n = 0; n < ids.length; n++) done.push(ids[n]);
+    };
 
     if (deleted) {
-      // Rows shift up: rewrite the table.
+      // Rows shift up: rewrite the table. Write the new rows first and only then clear what is left
+      // over at the bottom, so a failed write can never leave the tab empty.
       data = data.filter(function (row) { return row !== null; });
       data.forEach(function (row) { while (row.length < headers.length) row.push(''); });
-      if (originalRows > 0) sh.getRange(2, 1, originalRows, headers.length).clearContent();
       if (data.length > 0) sh.getRange(2, 1, data.length, headers.length).setValues(data);
+      if (originalRows > data.length) sh.getRange(2 + data.length, 1, originalRows - data.length, headers.length).clearContent();
+      finish();
       continue;
     }
 
     // Otherwise write only the rows that changed, in as few calls as possible.
     var idx = Object.keys(dirty).map(Number).sort(function (a, b) { return a - b; });
-    if (!idx.length) continue;
+    if (!idx.length) { finish(); continue; }
     var runs = [];
     idx.forEach(function (n) {
       var last = runs[runs.length - 1];
@@ -506,9 +591,8 @@ function applyOps_(ops) {
       block.forEach(function (row) { while (row.length < headers.length) row.push(''); });
       sh.getRange(run[0] + 2, 1, block.length, headers.length).setValues(block);
     });
+    finish();
   }
-  logDeletes_(removed, stamp);
-  if (touched.length) touchTables_(touched, stamp);
 }
 
 // ---------------------------------------------------------------- Gemini

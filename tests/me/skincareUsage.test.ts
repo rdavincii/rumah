@@ -175,3 +175,30 @@ describe('ticking the skincare habit logs usage', () => {
     expect(server.tables.meals).toHaveLength(0);
   });
 });
+
+describe('one use is never a whole bottle', () => {
+  it('a bottle without portions keeps its stock when the routine is ticked', () => {
+    const wash = item({ usesPerUnit: undefined, qty: 2, routine: 'both' }); // count mode, no portions
+    const r1 = run(withItems(wash), 'am', true);
+    const r2 = run(r1.tables, 'pm', true);
+    expect(r2.tables.items[0]!.qty).toBe(2);
+    expect(r2.tables.events.filter((e) => e.type === 'used').map((e) => e.qty)).toEqual([0, 0]);
+    // and un-ticking takes the marker away without touching stock
+    const r3 = run(r2.tables, 'pm', false);
+    expect(r3.tables.items[0]!.qty).toBe(2);
+    expect(r3.tables.events).toHaveLength(1);
+  });
+
+  it('a "Count uses" product with uses per pack does not lose stock or end its pack on each tick', () => {
+    const serum = item({ usesPerUnit: undefined, countUses: true, usesPerPack: 60, qty: 2, routine: 'am' });
+    let t = withItems(serum);
+    for (const d of ['2026-10-19', '2026-10-20', '2026-10-21', TODAY]) t = run(t, 'am', true, d).tables;
+    expect(t.items[0]!.qty).toBe(2);
+    expect(t.events.every((e: ItemEvent) => e.qty === 0)).toBe(true);
+  });
+
+  it('a product split into portions still gives up one portion', () => {
+    const cleanser = item({ usesPerUnit: 100, qty: 2 });
+    expect(run(withItems(cleanser), 'am', true).tables.items[0]!.qty).toBeCloseTo(1.99, 5);
+  });
+});

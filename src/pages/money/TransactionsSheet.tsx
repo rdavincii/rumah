@@ -145,7 +145,7 @@ export function TransactionsSheet(p: TxSheetProps) {
           ) : (
             groups.map((g) => (
               <section key={g.day} aria-label={dayHeading(g.day)}>
-                <h4 className="sticky top-0 z-10 -mx-4 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-1.5 text-xs font-semibold text-ink-2 backdrop-blur">
+                <h4 className="sticky top-0 z-10 -mx-4 flex items-center justify-between border-b border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink-2">
                   <span>{dayHeading(g.day)}</span>
                   <span className="tabular-nums">{formatRM(g.totalSen)}</span>
                 </h4>
@@ -162,7 +162,7 @@ export function TransactionsSheet(p: TxSheetProps) {
         ) : (
           incomeGroups.map(([day, list]) => (
             <section key={day} aria-label={dayHeading(day)}>
-              <h4 className="sticky top-0 z-10 -mx-4 flex items-center justify-between border-b border-line bg-surface/95 px-4 py-1.5 text-xs font-semibold text-ink-2 backdrop-blur">
+              <h4 className="sticky top-0 z-10 -mx-4 flex items-center justify-between border-b border-line bg-surface px-4 py-1.5 text-xs font-semibold text-ink-2">
                 <span>{dayHeading(day)}</span>
                 <span className="text-ok tabular-nums">+{formatRM(list.reduce((s, x) => s + (Number(x.i.amountSen) || 0), 0))}</span>
               </h4>
@@ -174,7 +174,7 @@ export function TransactionsSheet(p: TxSheetProps) {
             </section>
           ))
         )}
-        <p className="mt-3 text-center text-[11px] text-ink-3">Tap to edit. Swipe right to edit, left to delete.</p>
+        <p className="mt-3 text-center text-[11px] text-ink-3">Tap to edit. Swipe left to edit, right to delete.</p>
       </Sheet>
 
       {filterOpen && (

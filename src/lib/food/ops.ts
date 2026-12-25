@@ -258,7 +258,13 @@ export function duplicateMealOps(meal: Meal, now: number): Op[] {
   void _e;
   void _ev;
   void _p;
-  return [{ t: 'upsert', table: 'meals', row: clean({ ...rest, id: newId(), ts: now }) }];
+  // The copy is not tied to the stock the original took: without this, removing a food from the
+  // copy would hand back stock that the original meal still counts as eaten.
+  const components = rest.components?.map(({ eventId: _c, ...c }) => {
+    void _c;
+    return c;
+  });
+  return [{ t: 'upsert', table: 'meals', row: clean({ ...rest, ...(components ? { components } : {}), id: newId(), ts: now }) }];
 }
 
 /** Save a food (My food or recipe) for a member. Re-uses the row id when the key already exists. */

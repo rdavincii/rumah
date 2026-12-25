@@ -9,10 +9,12 @@ import { IRRITATED_NOTE, parseSkincare } from './skincare';
 import { parseRoutines, stepsOn, type Routines } from './skincareRoutine';
 import { countUsageOn, skincareCountOps, skincareUsageOps } from './skincareUsage';
 import { consumeItem } from '@/lib/actions';
-import { eatLogPref, itemFood, mealFromUse } from '@/lib/food/stockMeals';
+import { eatLogPref, isFoodItem, itemFood, mealFromUse } from '@/lib/food/stockMeals';
+import { isDurationItem } from '@/lib/predict';
 import type { ItemEvent, Op } from '@/lib/types';
 import {
   addDays, addMonths, endOfWeek, startOfWeek, weekdayOf, type LocalDate, type Weekday,
+  deviceTimeZone,
 } from './dates';
 import {
   ACHIEVEMENTS, MIN_JOURNAL_CHARS, XP_VALUES, activeDays, earnedAchievementKeys, evaluateAward, keys as xpKey,
@@ -230,10 +232,14 @@ function syncHabitItemUsage(ctx: Ctx, habitId: string, date: LocalDate, done: bo
   if (!item) return;
   const when = date === ctx.today ? new Date() : new Date(`${date}T09:00:00`);
   if (!byId.has(useId) && item.qty > 0) {
-    const packStep = item.usesPerPack && item.usesPerPack > 0 && (!item.usesPerUnit || item.usesPerUnit <= 1)
-      ? Math.round((1 / item.usesPerPack) * 1000) / 1000
-      : undefined;
-    const consumed = consumeItem(item, { memberId: ctx.userId, now: when }, packStep);
+    // Take a portion when the item has portions, or one unit of a food counted by the piece.
+    // Anything else (a bottle of mouthwash, a tube tracked by days or by counted uses) keeps its
+    // stock: one tick is one use, not one bottle. It still gets a marker so the use shows in history.
+    const hasPortions = !!item.usesPerUnit && item.usesPerUnit > 1;
+    const takesStock = hasPortions || (isFoodItem(item) && !isDurationItem(item) && !item.countUses);
+    const consumed: Op[] = takesStock
+      ? consumeItem(item, { memberId: ctx.userId, now: when })
+      : [{ t: 'upsert', table: 'events', row: { id: useId, itemId: item.id, type: 'used', qty: 0, memberId: ctx.userId, at: when.toISOString() } }];
     let eventRow: ItemEvent | null = null;
     for (const op of consumed) {
       if (op.t === 'upsert' && op.table === 'events') {
@@ -244,7 +250,9 @@ function syncHabitItemUsage(ctx: Ctx, habitId: string, date: LocalDate, done: bo
       }
     }
     if (eventRow && eatLogPref(item)) {
-      const tz = ctx.engine.get('profiles', ctx.userId)?.timezone || 'Asia/Kuala_Lumpur';
+      // Same rule as the rest of Me: the phone's time zone unless the person fixed one.
+      const prof = ctx.engine.get('profiles', ctx.userId);
+      const tz = prof?.tz_mode === 'fixed' && prof.timezone ? prof.timezone : deviceTimeZone();
       const meal = mealFromUse({ item, event: eventRow, memberId: ctx.userId, food: itemFood(item, foods), tz });
       const cleanMeal: { id: string } & Record<string, unknown> = { id: mealId };
       for (const [k, v] of Object.entries({ ...meal, id: mealId, eventId: useId })) {

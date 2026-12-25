@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
-import { useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
+import { useAnimeCountUp, useStaggerScanItems } from '@/components/scanMotion';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, cx } from '@/components/ui';
 import { StoreInput } from '@/components/BuySheet';

@@ -50,7 +50,7 @@ export function WeekCard({ entries, today }: { entries: Entry[]; today: string }
           type="button"
           aria-label="Previous week"
           onClick={() => setWeekOffset((v) => v - 1)}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60"
+          className="hit-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60"
         >
           <ChevronLeft size={15} />
         </button>
@@ -66,7 +66,7 @@ export function WeekCard({ entries, today }: { entries: Entry[]; today: string }
           aria-label="Next week"
           disabled={weekOffset >= 0}
           onClick={() => setWeekOffset((v) => Math.min(0, v + 1))}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-35"
+          className="hit-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-35"
         >
           <ChevronRight size={15} />
         </button>

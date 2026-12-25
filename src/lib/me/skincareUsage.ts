@@ -111,13 +111,15 @@ export function skincareUsageOps(input: UsageInput): Op[] {
   for (const item of activeItems) {
     const id = skincareUsageId(memberId, item.id, date, period);
     if (byId.has(id)) continue; // already counted
-    // If usesPerPack is set, or the item is linked in a custom routine step with portions/uses, deduct 1 use from stock.
-    const stepFromPack = item.usesPerPack && item.usesPerPack > 0 ? Math.round((1 / item.usesPerPack) * 1000) / 1000 : 0;
-    const linkedPortions = linkedSet.has(item.id) && item.usesPerUnit && item.usesPerUnit > 1 ? Math.round((1 / item.usesPerUnit) * 1000) / 1000 : 0;
-    const deductAmount = stepFromPack || linkedPortions;
-    if (isDurationItem(item) && !deductAmount) {
+    // Stock only goes down by a portion (a pump, a sheet) when the item is split into portions.
+    // One use never takes a whole bottle: those are tracked by days in use, or by counted uses
+    // ("Count uses" items get their +1 from skincareCountOps), so here they only get a marker.
+    const hasPortions = !!item.usesPerUnit && item.usesPerUnit > 1;
+    const linkedPortions = linkedSet.has(item.id) && hasPortions ? Math.round((1 / item.usesPerUnit!) * 1000) / 1000 : 0;
+    const deductAmount = linkedPortions;
+    if (!deductAmount && (isDurationItem(item) || !hasPortions || item.countUses)) {
       ops.push({ t: 'upsert', table: 'events', row: { id, itemId: item.id, type: 'used', qty: 0, memberId, at: when.toISOString() } });
-      if (!item.openedAt && item.qty > 0) {
+      if (isDurationItem(item) && !item.openedAt && item.qty > 0) {
         const at = when.toISOString();
         ops.push({ t: 'upsert', table: 'events', row: { id: skincareOpenId(memberId, item.id, date, period), itemId: item.id, type: 'opened', qty: 0, memberId, at } });
         ops.push({ t: 'upsert', table: 'items', row: { id: item.id, openedAt: at } });

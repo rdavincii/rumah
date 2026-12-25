@@ -205,7 +205,7 @@ export function ShoppingPage() {
                     type="button"
                     onClick={() => tick(r)}
                     aria-label={`Got ${r.name}`}
-                    className="group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
+                    className="hit-44 group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
                   >
                     <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-line text-transparent transition group-hover:border-accent group-hover:text-accent">
                       <Check size={14} strokeWidth={3} />
@@ -227,7 +227,7 @@ export function ShoppingPage() {
                     type="button"
                     onClick={() => remove(r)}
                     aria-label={r.suggested ? `Hide ${r.name}` : `Remove ${r.name}`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
+                    className="hit-44 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-muted"
                   >
                     <X size={16} />
                   </button>

@@ -415,10 +415,14 @@ input[type='number'] {
 .row-in {
   display: grid;
   grid-template-rows: 1fr;
+  /* One column that may shrink: without it the row grows as wide as its longest line of text
+     and pushes the buttons off the right edge. */
+  grid-template-columns: minmax(0, 1fr);
   animation: row-in var(--duration-base) var(--ease-out);
 }
 .row-in > * {
   min-height: 0;
+  min-width: 0;
 }
 .row-out {
   overflow: hidden;

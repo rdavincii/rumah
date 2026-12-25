@@ -13,12 +13,22 @@ import { InventoryPage } from '@/pages/Inventory';
 import { ItemDetailPage } from '@/pages/ItemDetail';
 import { ShoppingPage } from '@/pages/Shopping';
 import { ChoresPage } from '@/pages/Chores';
-import { SettingsPage, applyTheme, getTheme } from '@/pages/Settings';
-import { PickMember, SetupPage } from '@/pages/Setup';
-const SpendingPage = lazy(() => import('@/pages/Spending').then((m) => ({ default: m.SpendingPage })));
-const FoodRoutes = lazy(() => import('@/pages/food/FoodRoutes').then((m) => ({ default: m.FoodRoutes })));
-const MeRoutes = lazy(() => import('@/features/me/MeRoutes').then((m) => ({ default: m.MeRoutes })));
-const ShortcutSetupPage = lazy(() => import('@/pages/settings/ShortcutSetup').then((m) => ({ default: m.ShortcutSetupPage })));
+import { applyTheme, getTheme } from '@/lib/theme';
+import { chunks, preloadChunks } from '@/app/chunks';
+import { markRouteChange } from '@/lib/motion';
+// A page that had to be fetched appears a moment after the tap: mark that moment, so its list rows
+// are drawn as a page (no per-row insert animation).
+const arrived = <T,>(v: T): T => {
+  markRouteChange();
+  return v;
+};
+const SpendingPage = lazy(() => chunks.spending().then((m) => arrived({ default: m.SpendingPage })));
+const FoodRoutes = lazy(() => chunks.food().then((m) => arrived({ default: m.FoodRoutes })));
+const MeRoutes = lazy(() => chunks.me().then((m) => arrived({ default: m.MeRoutes })));
+const SettingsPage = lazy(() => chunks.settings().then((m) => arrived({ default: m.SettingsPage })));
+const ShortcutSetupPage = lazy(() => chunks.shortcut().then((m) => ({ default: m.ShortcutSetupPage })));
+const SetupPage = lazy(() => chunks.setup().then((m) => ({ default: m.SetupPage })));
+const PickMember = lazy(() => chunks.setup().then((m) => ({ default: m.PickMember })));
 const lazyPage = (el: ReactNode) => <Suspense fallback={<Splash />}>{el}</Suspense>;
 
 /** Background sync triggers: tab visible again, back online, and every minute. */
@@ -49,11 +59,17 @@ export function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Once the household is on screen, fetch the other tabs and sheets in the background.
+  const signedIn = ready && config.mode !== 'none';
+  useEffect(() => {
+    if (signedIn) preloadChunks();
+  }, [signedIn]);
+
   if (!ready) return <Splash />;
   if (config.mode === 'none') {
     // A fresh install starts on setup: it has nothing to catch up on, so skip the release notes.
     markWhatsNewSeen();
-    return <SetupPage />;
+    return lazyPage(<SetupPage />);
   }
 
   const me = tables.members.find((m) => m.id === config.memberId);
@@ -64,7 +80,9 @@ export function App() {
     return (
       <div className="mx-auto min-h-dvh max-w-md px-5 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
         <h1 className="mb-6 text-[34px] font-semibold leading-tight tracking-[-0.02em]">Rumah</h1>
-        <PickMember />
+        <Suspense fallback={null}>
+          <PickMember />
+        </Suspense>
       </div>
     );
   }
@@ -83,7 +101,7 @@ export function App() {
             <Route path="money" element={<Navigate to="/spending" replace />} />
             <Route path="food/*" element={lazyPage(<FoodRoutes />)} />
             <Route path="me/*" element={lazyPage(<MeRoutes />)} />
-            <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings" element={lazyPage(<SettingsPage />)} />
             <Route path="settings/shortcut" element={lazyPage(<ShortcutSetupPage />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

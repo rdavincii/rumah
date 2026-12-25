@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { markRouteChange } from '@/lib/motion';
 import { ChevronRight } from 'lucide-react';
 import { DateTimeField } from '@/components/DateTimeField';
 import { isoDate } from '@/lib/dates';
@@ -283,7 +284,11 @@ export function Sheet({
   if (open) last.current = { title, children, footer, header };
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
-  if (open && !mounted) setMounted(true);
+  if (open && !mounted) {
+    setMounted(true);
+    // The sheet's rows are all new at once: don't play the "row inserted" animation for each.
+    markRouteChange();
+  }
   live.current = open && shown;
   if (open) releasedAt.current = 0;
 
@@ -335,6 +340,7 @@ export function Sheet({
     const token = {};
     const wasEmpty = sheetStack.length === 0;
     const savedY = wasEmpty ? window.scrollY : 0;
+    const lockedAt = location.href;
     sheetStack.push(token);
     // Only the top-most sheet closes on Escape (sheets can open inside sheets).
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && sheetStack[sheetStack.length - 1] === token && closeRef.current();
@@ -362,7 +368,8 @@ export function Sheet({
         body.style.left = '';
         body.style.right = '';
         body.style.width = '';
-        window.scrollTo(0, savedY);
+        // If the sheet took you to another page, that page starts at the top.
+        window.scrollTo(0, location.href === lockedAt ? savedY : 0);
       }
     };
   }, [open]);

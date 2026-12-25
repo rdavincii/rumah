@@ -19,8 +19,9 @@ import { DefaultPaymentSheet } from './money/DefaultPaymentSheet';
 import { useMoneyPrefs } from './money/prefs';
 import { defaultPaymentLabel } from '@/lib/moneyForm';
 import { useUnitPrefs } from '@/lib/units';
+import { applyTheme, getTheme, type Theme } from '@/lib/theme';
 
-type Theme = 'light' | 'dark' | 'system';
+export { applyTheme, getTheme };
 
 // Settings rhythm: iOS inset grouped lists, 44pt rows (60 with a hint), hairlines that start at the text.
 const HAIRLINE = 'border-sep';
@@ -44,16 +45,6 @@ function Heading({ children }: { children: ReactNode }) {
       <h2 className="text-[22px] font-semibold leading-7 tracking-tight">{children}</h2>
     </div>
   );
-}
-
-export function getTheme(): Theme {
-  return (localStorage.getItem('rumah.theme') as Theme) || 'system';
-}
-
-export function applyTheme(t: Theme) {
-  const dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#f2f2f7');
 }
 
 export function SettingsPage() {
@@ -409,9 +400,17 @@ function ConnectSheet({ onClose }: { onClose: () => void }) {
       const { tables: raw } = await api.pull(cfg);
       const remote = normalizeTables(raw);
       let final: Tables = remote;
-      if (remote.members.length === 0) {
+      // A first upload that stopped half-way (weak signal) leaves the Sheet partly filled. Remember
+      // that it is ours, so trying again finishes the upload instead of offering to replace this
+      // phone's data with the partial copy. Sending the same rows again is harmless.
+      const UPLOADING = 'rumah.uploadingTo';
+      const resuming = localStorage.getItem(UPLOADING) === cfg.url;
+      const uploaded = remote.members.length === 0 || resuming;
+      if (uploaded) {
+        localStorage.setItem(UPLOADING, cfg.url);
         const ops = tablesToOps(tables);
         for (let i = 0; i < ops.length; i += 400) final = normalizeTables((await api.push(cfg, ops.slice(i, i + 400))).tables);
+        localStorage.removeItem(UPLOADING);
       } else if (!confirm(`"${ping.sheetName}" already has a household. Use its data instead of what's on this device?`)) {
         setBusy(false);
         return;
@@ -421,7 +420,7 @@ function ConnectSheet({ onClose }: { onClose: () => void }) {
         url: cfg.url,
         passcode,
         hasGemini: ping.hasGemini,
-        memberId: remote.members.length === 0 ? appStore.getState().config.memberId : undefined,
+        memberId: uploaded ? appStore.getState().config.memberId : undefined,
       });
       appStore.replaceTables(final);
       toast('Connected to Google Sheets');

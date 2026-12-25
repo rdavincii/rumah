@@ -138,7 +138,8 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
   const [usesPerPack, setUsesPerPack] = useState<number | undefined>(numOrUndef(base.usesPerPack));
   const [packPercent, setPackPercent] = useState<number | undefined>(numOrUndef(base.packPercent));
   const memberProfile = useMemo(
-    () => tables.profiles.find((p) => p.id === (me?.id ?? '')) ?? tables.profiles[0],
+    // Only this person's own profile: never fall back to someone else's routine.
+    () => tables.profiles.find((p) => p.id === (me?.id ?? '')),
     [tables.profiles, me?.id],
   );
   const linkedStepRoutine = useMemo(() => {
@@ -421,7 +422,9 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
         routine: fields.routine as Routine | '',
         days,
       });
-      ops.push({
+      // Write the routine only when this save changed it, and never for another person's product.
+      const othersItem = !!fields.ownerId && fields.ownerId !== memberProfile.id;
+      if (!othersItem && JSON.stringify(syncedRoutines) !== JSON.stringify(curRoutines)) ops.push({
         t: 'upsert',
         table: 'profiles',
         row: {

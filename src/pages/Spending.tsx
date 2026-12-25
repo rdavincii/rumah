@@ -6,7 +6,7 @@ import { useApp, useMe } from '@/app/state';
 import { PageHeader } from '@/components/Layout';
 import { commitWithUndo } from '@/components/toast';
 import { Button, Card, Empty, IconButton, ProgressBar, SectionTitle, Segmented, cx } from '@/components/ui';
-import { formatDate, monthLabel } from '@/lib/dates';
+import { formatDate, isoDate, monthLabel } from '@/lib/dates';
 import { formatRM, rmToSen } from '@/lib/food/money';
 import { formatSen } from '@/lib/price';
 import { deleteExpenseOps } from '@/lib/food/ops';
@@ -171,7 +171,7 @@ export function SpendingPage() {
     let value = 0;
     const list: { name: string; value: number }[] = [];
     for (const e of tables.events) {
-      if (e.type !== 'expired' || !e.at.startsWith(selected)) continue;
+      if (e.type !== 'expired' || !isoDate(e.at).startsWith(selected)) continue;
       const item = items.get(e.itemId);
       const v = (item?.defaultPrice ?? 0) * e.qty;
       value += v;
@@ -503,7 +503,7 @@ export function SpendingPage() {
               <EntryRow key={e.kind + e.id} e={e} onEdit={onEdit} onDelete={onDelete} />
             ))}
           </Card>
-          <p className="mt-1 text-[11px] text-ink-3">Swipe a spend right to edit, left to delete. Or tap it.</p>
+          <p className="mt-1 text-[11px] text-ink-3">Swipe a spend left to edit, right to delete. Or tap it.</p>
           {inMonth.length > 8 && (
             <Button variant="ghost" className="mt-1 w-full" onClick={() => setShowAll(!showAll)}>
               {showAll ? 'Show fewer' : `Show all (${inMonth.length})`}

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Pencil, Plus, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import { appStore, useApp, useForecasts, useMe } from '@/app/state';
+import { appStore, useApp, useAppSelector, useForecasts, useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { Avatar, IconButton, SegmentThumb, Sheet, cx } from './ui';
 import { Toaster, toast } from './toast';
@@ -52,11 +52,11 @@ const ME_FAB_KEY = 'rumah.meFab';
 
 function useShoppingCount() {
   const forecasts = useForecasts();
-  const { tables } = useApp();
-  return (
-    tables.shopping.filter((s) => !s.checked).length +
-    forecasts.filter(({ item, f }) => f.needsRestock && !tables.shopping.some((s) => s.itemId === item.id)).length
-  );
+  const shopping = useAppSelector((s) => s.tables.shopping);
+  return useMemo(() => {
+    const listed = new Set(shopping.map((s) => s.itemId));
+    return shopping.filter((s) => !s.checked).length + forecasts.filter(({ item, f }) => f.needsRestock && !listed.has(item.id)).length;
+  }, [forecasts, shopping]);
 }
 
 /** Long-press (≈550ms) without moving: fires `cb` and swallows the following click. */
@@ -99,7 +99,68 @@ function useLongPress(cb: () => void) {
   };
 }
 
+/** Where each visited page was scrolled to, by history entry. */
+const scrollMemory = new Map<string, number>();
+
+/**
+ * A page you open starts at the top; going back returns to where you were.
+ * (The window is the scroller, so without this a new page opened at the old page's position.)
+ */
+function useScrollMemory() {
+  const loc = useLocation();
+  const { pathname } = loc;
+  // Entries opened by typing an address all share the key "default": tell them apart by page.
+  const key = loc.key === 'default' ? `default:${pathname}${loc.search}` : loc.key;
+  const navType = useNavigationType();
+  const current = useRef(key);
+  const lastPath = useRef(pathname);
+
+  useEffect(() => {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    const save = () => {
+      // An open sheet pins the page (it reads as scrolled to 0): keep the position saved before it opened.
+      if (document.body.style.position === 'fixed') return;
+      scrollMemory.set(current.current, window.scrollY);
+    };
+    // Saved while scrolling, and again just before a tap or Back changes the page.
+    window.addEventListener('scroll', save, { passive: true });
+    window.addEventListener('click', save, { capture: true, passive: true });
+    window.addEventListener('popstate', save, { capture: true });
+    return () => {
+      window.removeEventListener('scroll', save);
+      window.removeEventListener('click', save, { capture: true });
+      window.removeEventListener('popstate', save, { capture: true });
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const samePage = lastPath.current === pathname;
+    current.current = key;
+    lastPath.current = pathname;
+    if (navType === 'POP') {
+      const y = scrollMemory.get(key) ?? 0;
+      window.scrollTo(0, y);
+      // Once more after layout, in case the page was not tall enough yet.
+      const id = requestAnimationFrame(() => {
+        if (current.current === key && Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+      });
+      return () => cancelAnimationFrame(id);
+    }
+    // Only the filter in the address changed (same page): stay put.
+    if (!samePage) window.scrollTo(0, 0);
+    if (scrollMemory.size > 60) scrollMemory.delete(scrollMemory.keys().next().value!);
+    return undefined;
+  }, [key, pathname, navType]);
+}
+
 export function Layout() {
+  // First screen after start: its rows are not "new", so they must not each animate in.
+  const started = useRef(false);
+  if (!started.current) {
+    started.current = true;
+    markRouteChange();
+  }
+  useScrollMemory();
   useForecastUpload();
   useReminders();
   const { pathname } = useLocation();
@@ -171,8 +232,23 @@ export function Layout() {
       </nav>
       {arrangeTabs && <TabOrderSheet onClose={() => setArrangeTabs(false)} />}
       <JobTray />
+      <StorageWarning />
       <Toaster />
       <ConfirmHost />
+    </div>
+  );
+}
+
+/** Shown while this phone cannot write its data down (storage full or blocked). */
+function StorageWarning() {
+  const message = useAppSelector((s) => s.storageError);
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="fixed inset-x-0 bottom-[calc(50px+env(safe-area-inset-bottom))] z-30 bg-danger px-4 py-2 text-center text-[13px] font-medium text-white"
+    >
+      {message}
     </div>
   );
 }
@@ -355,7 +431,7 @@ export function PageHeader({
           {back && (
             <button
               type="button"
-              aria-label={`Back to ${back.label}`}
+              aria-label={back.label === 'Back' ? 'Back' : `Back to ${back.label}`}
               title={back.label}
               onClick={() => (back.to === -1 ? navigate(-1) : navigate(back.to))}
               className="-ml-3 grid size-11 shrink-0 place-items-center text-accent active:opacity-60"
@@ -461,7 +537,7 @@ export function SyncIndicator() {
   if (config.mode !== 'sheets') return null;
   if (sync.status === 'syncing')
     return (
-      <span title="Syncing with Google Sheets" className="p-2 text-ink-3">
+      <span title="Syncing with Google Sheets" role="status" aria-label="Syncing with Google Sheets" className="p-2 text-ink-3">
         <Loader2 size={18} className="animate-spin" />
       </span>
     );
@@ -474,7 +550,7 @@ export function SyncIndicator() {
     );
   if (sync.status === 'error')
     return (
-      <span title={sync.error} className="p-2 text-danger">
+      <span title={sync.error} role="img" aria-label={`Sync problem: ${sync.error ?? 'unknown'}`} className="p-2 text-danger">
         <AlertCircle size={18} />
       </span>
     );

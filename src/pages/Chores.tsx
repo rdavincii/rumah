@@ -12,7 +12,6 @@ import type { Chore } from '@/lib/types';
 import { useSettings } from '@/lib/me/data';
 import { addDays as addLocalDays, relativeDay } from '@/lib/me/dates';
 import type { Plan } from '@/lib/me/db';
-import { ConfirmHost } from '@/features/me/ui/Confirm';
 import '@/features/me/me.css';
 import { PlanRow } from '@/features/me/planner/PlanRow';
 import { PlanForm } from '@/features/me/planner/PlanForm';
@@ -409,7 +408,6 @@ export function ChoresPage() {
       )}
       {adding === 'plan' && <PlanForm open onClose={() => setAdding(null)} defaultDate={today} />}
       {editing && <ChoreForm chore={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
-      <ConfirmHost />
     </>
   );
 }

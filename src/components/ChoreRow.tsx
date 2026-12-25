@@ -32,7 +32,7 @@ export function ChoreRow({ chore, onOpen }: { chore: Chore; onOpen?: () => void 
         type="button"
         onClick={done}
         aria-label={`Mark ${chore.name} done`}
-        className="group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
+        className="hit-44 group -m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:opacity-60"
       >
         <span
           className={cx(

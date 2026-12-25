@@ -1,64 +1,12 @@
 // Shared Anime.js v4 scan & reveal animations for Receipt, Barcode, and Meal scanning.
 // Follows Apple HIG & Emil Kowalski motion rules: transform/opacity only, outQuart easing,
 // and full prefers-reduced-motion support via motionOff().
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { animate, stagger } from 'animejs';
 import { Loader2 } from 'lucide-react';
 import { cx, motionOff } from './ui';
 
-/**
- * Counts a number up from 0 -> target using Anime.js (`outQuart`) the first time `active` is true,
- * then tracks live edits immediately.
- */
-export function useAnimeCountUp(target: number, active = true, duration = 680): number {
-  const [shown, setShown] = useState(() => (motionOff() ? target : 0));
-  const hasRun = useRef(false);
-
-  useEffect(() => {
-    if (!active) return;
-    if (hasRun.current || motionOff() || target === 0) {
-      hasRun.current = true;
-      setShown(target);
-      return;
-    }
-    hasRun.current = true;
-    const state = { val: 0 };
-    const anim = animate(state, {
-      val: target,
-      duration,
-      ease: 'outQuart',
-      onUpdate: () => setShown(state.val),
-      onComplete: () => setShown(target),
-    });
-    return () => {
-      anim.pause();
-    };
-  }, [target, active, duration]);
-
-  return shown;
-}
-
-/**
- * Staggers `[data-scan-item]` children inside `containerRef` when `triggerKey` changes.
- */
-export function useStaggerScanItems(containerRef: React.RefObject<HTMLElement | null>, triggerKey: unknown) {
-  useEffect(() => {
-    const root = containerRef.current;
-    if (!root || motionOff()) return;
-    const items = root.querySelectorAll<HTMLElement>('[data-scan-item]');
-    if (!items.length) return;
-    const anim = animate(items, {
-      opacity: [0, 1],
-      translateY: [8, 0],
-      delay: stagger(32, { start: 40 }),
-      duration: 280,
-      ease: 'outQuart',
-    });
-    return () => {
-      anim.pause();
-    };
-  }, [containerRef, triggerKey]);
-}
+export { useAnimeCountUp, useStaggerScanItems } from './scanMotion';
 
 /**
  * Photo scanning stage powered by Anime.js: shows the receipt or meal photo with animated

@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { BellOff, ChevronLeft, ListPlus, Pencil, Plus, RotateCcw, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { ItemThumb, QuickActions, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping, useMissing } from '@/components/ItemCard';
@@ -11,7 +10,7 @@ import { commitWithUndo, toast } from '@/components/toast';
 import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
-import { fmtQty, formatPriceInput, itemDisplayParts, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
+import { fmtQty, itemDisplayParts, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
 import { macrosLine, macrosPerPortion } from '@/lib/itemNutrition';
 import { daysLeftLabel, routineLabel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { photoUrl } from '@/lib/photos';
@@ -20,6 +19,9 @@ import type { EventType, Item } from '@/lib/types';
 import { PACKS_AVERAGED, usesLeftLabel } from '@/lib/uses';
 import { EatLogToggle } from '@/pages/food/EatLogToggle';
 import { removeUse } from '@/pages/food/stockLog';
+
+// The chart library is large: load it only when an item has a price history to draw.
+const PriceChart = lazy(() => import('@/pages/item/PriceChart').then((m) => ({ default: m.PriceChart })));
 
 const EVENT_LABEL: Record<EventType, string> = {
   used: 'Used',
@@ -59,8 +61,8 @@ export function ItemDetailPage() {
   const [zoom, setZoom] = useState(false);
   const missingOf = useMissing();
 
+  // (The layout opens each page at the top and restores the position on Back.)
   useEffect(() => {
-    window.scrollTo(0, 0);
     setShowAll(false);
   }, [id]);
 
@@ -241,7 +243,7 @@ export function ItemDetailPage() {
         {f.skipped && (
           <p className="mt-3 text-sm text-ink-2">Skipped this trip. It comes back on the list after the next shop.</p>
         )}
-        <div className="mt-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           {!onList && (
             <Button
               size="sm"
@@ -394,20 +396,9 @@ export function ItemDetailPage() {
             </div>
             {priceData.length >= 2 && (
               <div className="h-40 p-3">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={priceData} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-                    <CartesianGrid stroke="var(--line)" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} tickFormatter={(v) => formatPriceInput(Number(v))} />
-                    <Tooltip
-                      formatter={(v) => [rm(Number(v)), 'Price']}
-                      contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' }}
-                      itemStyle={{ color: 'var(--ink)' }}
-                      labelStyle={{ color: 'var(--ink-2)', fontWeight: 600 }}
-                    />
-                    <Line type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
-                  </LineChart>
-                </ResponsiveContainer>
+                <Suspense fallback={null}>
+                  <PriceChart data={priceData} />
+                </Suspense>
               </div>
             )}
             {prices.points.slice(0, 5).map((p) => (

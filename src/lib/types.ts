@@ -360,11 +360,29 @@ export const JSON_DEFAULTS: Record<string, () => unknown> = {
   log: () => ({}),
 };
 
-/** A change to the data. Applied locally right away and queued for the Sheet. */
-export type Op =
+/**
+ * A change to the data. Applied locally right away and queued for the Sheet.
+ * `oid` is set by the store when the change is queued: the Sheet remembers the ids it has applied,
+ * so a change that is sent twice (the reply got lost on a weak signal) is applied only once.
+ */
+export type Op = (
   | { t: 'upsert'; table: TableName; row: { id: string } & Record<string, unknown> }
   | { t: 'delete'; table: TableName; id: string }
-  | { t: 'inc'; table: TableName; id: string; field: string; delta: number };
+  | { t: 'inc'; table: TableName; id: string; field: string; delta: number }
+) & { oid?: string };
+
+/**
+ * The field every new row of a table has. A change that only patches a few fields of a row that no
+ * longer exists (it was deleted on another phone, or before a slow photo upload finished) must not
+ * bring back a half-empty row, so such a patch is dropped. Tables not listed accept any first write.
+ */
+export const CREATE_FIELD: Partial<Record<TableName, string>> = {
+  items: 'name',
+  events: 'itemId',
+  purchases: 'name',
+  chores: 'name',
+  choreLog: 'choreId',
+};
 
 export function emptyTables(): Tables {
   return {
