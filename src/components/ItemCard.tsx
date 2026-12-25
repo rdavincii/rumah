@@ -6,6 +6,7 @@ import { useSheets } from '@/app/sheets';
 import { addToShopping, deleteItemOps, finishItem, finishUnit, openItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { itemDisplayParts, stockLabel } from '@/lib/format';
+import { itemIcon } from '@/lib/itemIcon';
 import { photoUrl, usePendingPhoto } from '@/lib/photos';
 import { daysLeftLabel, openPackPercent, routineLabel, stockLevel, suggestedBuyQty, type Forecast } from '@/lib/predict';
 import { skipTripOps, unskipOps } from '@/lib/shoppingTrip';
@@ -20,7 +21,7 @@ import { askConfirm } from '@/features/me/ui/Confirm';
 
 export function ItemThumb({ item, size = 48 }: { item: Item; size?: number }) {
   const cat = categoryInfo(item.category);
-  const Icon = cat.icon;
+  const Icon = itemIcon(item.name, cat.icon);
   const pending = usePendingPhoto(item.id);
   const src = pending ?? photoUrl(item.imageUrl, size * 3);
   if (src) {
@@ -109,10 +110,10 @@ export function useQuickActions() {
 }
 
 /** +1 use with an Undo toast that says how many this pack has had. */
-export function countUseWithUndo(item: Item, memberId?: string) {
+export function countUseWithUndo(item: Item, memberId?: string, uses = 1) {
   const { tables } = appStore.getState();
-  const n = packUses(item, tables.events).current + 1;
-  commitWithUndo(countUseOps(item, { memberId }), `${item.name}: ${n} use${n === 1 ? '' : 's'} this pack`);
+  const n = packUses(item, tables.events).current + uses;
+  commitWithUndo(countUseOps(item, { memberId }, uses), `${item.name}: ${n} use${n === 1 ? '' : 's'} this pack`);
 }
 
 /** "Skip next shopping": off the auto list until this trip ends. */
@@ -160,12 +161,12 @@ export function ItemCard({ item, f }: ItemWithForecast) {
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <p className="min-w-0 truncate font-medium">{item.name}</p>
-            <span className="shrink-0 text-xs text-ink-3 tabular-nums">{daysLeftLabel(f)}</span>
+            <span className="shrink-0 text-xs text-ink-3">{daysLeftLabel(f)}</span>
           </div>
           <div className="mt-2">
             <ProgressBar value={stockLevel(item, f)} tone={barTone(f)} />
           </div>
-          <p className="mt-1.5 text-xs text-ink-3 tabular-nums">
+          <p className="mt-1.5 text-xs text-ink-3">
             {stockLabel(item)} left
           </p>
         </div>
@@ -240,14 +241,14 @@ function ItemRowImpl({ item, f, location, owner }: ItemWithForecast & { location
               </p>
             );
           })()}
-          <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-ink-3 tabular-nums">
+          <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-ink-3">
             {owner && <Avatar member={owner} size={14} />}
             <span className="min-w-0 truncate">
               {stockLabel(item)}
-              {duration && item.routine ? ` · ${routineLabel(item, true)}` : ''}
-              {usesShort(f) ? ` · ${usesShort(f)}` : f.daysLeft != null && f.status !== 'out' ? ` · ${daysLeftLabel(f)}` : ''}
-              {f.skipped ? ' · Skipped this trip' : ''}
-              {location ? ` · ${location}` : ''}
+              {duration && item.routine ? `, ${routineLabel(item, true)}` : ''}
+              {usesShort(f) ? `, ${usesShort(f)}` : f.daysLeft != null && f.status !== 'out' ? `, ${daysLeftLabel(f)}` : ''}
+              {f.skipped ? ', Skipped this trip' : ''}
+              {location ? `, ${location}` : ''}
             </span>
           </p>
           <div className="mt-1 flex flex-wrap gap-1 empty:hidden">
@@ -276,7 +277,7 @@ export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
         aria-label="100% left"
         className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok text-white shadow-sm dark:text-black"
       >
-        <span className="text-[11px] font-semibold leading-none tabular-nums">100</span>
+        <span className="text-xs font-semibold leading-none">100</span>
       </span>
     );
   }
@@ -307,7 +308,7 @@ export function PackPercentDonut({ item, f }: { item: Item; f: Forecast }) {
           />
         )}
       </svg>
-      <span className="relative text-[11px] font-semibold leading-none text-ink tabular-nums">{pct}</span>
+      <span className="relative text-xs font-semibold leading-none text-ink">{pct}</span>
     </span>
   );
 }

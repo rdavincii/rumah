@@ -1,53 +1,75 @@
-// The order (and visibility) of the cards on the Today page. Saved per device, per person.
+// The order (and visibility) of what is on the Today page. Saved per device, per person.
 import { useCallback, useState } from 'react';
 
 export const TODAY_SECTIONS = [
-  { key: 'stats', label: 'Expiring / low / chores counts' },
-  { key: 'quickadd', label: 'Quick add' },
-  { key: 'me', label: 'Habits, check-in and level (one line)' },
-  { key: 'food', label: 'Food today' },
-  { key: 'skincare', label: 'Skincare and journal (side by side)' },
+  { key: 'day', label: 'Your day' },
+  { key: 'todo', label: 'To-dos' },
+  { key: 'shelf', label: 'Stock' },
+  { key: 'groceries', label: 'Shopping list and groceries' },
+] as const;
+
+/** What is on the "Your day" board. */
+export const TRACKERS = [
+  { key: 'food', label: 'Food' },
+  { key: 'water', label: 'Water' },
+  { key: 'habits', label: 'Habits' },
+  { key: 'skincare', label: 'Skincare' },
+  { key: 'journal', label: 'Journal' },
   { key: 'workout', label: 'Workout' },
-  { key: 'water', label: 'Calories and water (side by side)' },
-  { key: 'low', label: 'Running low' },
-  { key: 'expiring', label: 'Use soon' },
-  { key: 'chores', label: 'Chores today' },
-  { key: 'groceries', label: 'Groceries this month' },
 ] as const;
 
 export type TodayKey = (typeof TODAY_SECTIONS)[number]['key'];
+export type TrackerKey = (typeof TRACKERS)[number]['key'];
 export interface TodayLayout {
   order: TodayKey[];
   hidden: TodayKey[];
+  trackers: TrackerKey[];
+  /** Trackers that are hidden. */
+  off: TrackerKey[];
 }
 
 const ALL = TODAY_SECTIONS.map((s) => s.key) as TodayKey[];
+const ALL_TRACKERS = TRACKERS.map((s) => s.key) as TrackerKey[];
 
-/** Clean a saved layout: drop unknown keys, add any new sections at the end in their default spot. */
+/** Where the cards of the older Today page live now. The counts and the quick-add box became part of other things. */
+const MOVED: Record<string, TodayKey> = {
+  me: 'day', food: 'day', skincare: 'day', workout: 'day', water: 'day', checkin: 'day', game: 'day', habits: 'day',
+  low: 'shelf', expiring: 'shelf', chores: 'todo', groceries: 'groceries',
+};
+const TRACKER_OF: Record<string, TrackerKey[]> = {
+  me: ['habits'], habits: ['habits'], food: ['food'], water: ['water'], skincare: ['skincare', 'journal'], workout: ['workout'],
+};
+
+const pick = <K extends string>(raw: unknown[], all: readonly K[]) => [...new Set(raw.filter((k): k is K => (all as readonly unknown[]).includes(k)))];
+const complete = <K extends string>(order: K[], all: readonly K[]) => [...order, ...all.filter((k) => !order.includes(k))];
+
+/** Clean a saved layout: drop unknown keys, add new ones at the end, and carry over a layout from the older page. */
 export function normalizeLayout(saved: unknown): TodayLayout {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<Record<keyof TodayLayout, unknown>>;
-  const isKey = (k: unknown): k is TodayKey => typeof k === 'string' && (ALL as string[]).includes(k);
-  const raw = Array.isArray(s.order) ? [...(s.order as unknown[])] : [];
-  // Check-in, Level and Habits moved to the Me tab; Today shows one summary line where the first of them was.
-  const OLD_ME = ['checkin', 'game', 'habits'];
-  const firstOld = raw.findIndex((k) => typeof k === 'string' && OLD_ME.includes(k));
-  if (firstOld >= 0 && !raw.includes('me')) raw.splice(firstOld, 0, 'me');
-  const order = [...new Set(raw.filter(isKey))];
-  for (const k of ALL) if (!order.includes(k)) order.push(k);
-  const rawHidden = Array.isArray(s.hidden) ? [...(s.hidden as unknown[])] : [];
-  if (OLD_ME.every((k) => rawHidden.includes(k)) && !rawHidden.includes('me')) rawHidden.push('me');
-  const hidden = [...new Set(rawHidden.filter(isKey))];
-  return { order, hidden };
-}
-
-/** Move one key up (-1) or down (+1). */
-export function moveKey(order: TodayKey[], key: TodayKey, dir: -1 | 1): TodayKey[] {
-  const i = order.indexOf(key);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= order.length) return order;
-  const next = [...order];
-  [next[i], next[j]] = [next[j]!, next[i]!];
-  return next;
+  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+  if (Array.isArray(s.trackers)) {
+    return {
+      order: complete(pick(list(s.order), ALL), ALL),
+      hidden: pick(list(s.hidden), ALL),
+      trackers: complete(pick(list(s.trackers), ALL_TRACKERS), ALL_TRACKERS),
+      off: pick(list(s.off), ALL_TRACKERS),
+    };
+  }
+  const order = list(s.order).filter((k): k is string => typeof k === 'string');
+  const gone = new Set(list(s.hidden));
+  const off = pick(order.concat([...gone] as string[]).flatMap((k) => (gone.has(k) ? TRACKER_OF[k] ?? [] : [])), ALL_TRACKERS);
+  const hiddenIf: [TodayKey, boolean][] = [
+    ['day', off.length === ALL_TRACKERS.length],
+    ['todo', gone.has('chores')],
+    ['shelf', gone.has('low') && gone.has('expiring')],
+    ['groceries', gone.has('groceries')],
+  ];
+  return {
+    order: complete(pick(order.map((k) => MOVED[k]), ALL), ALL),
+    hidden: hiddenIf.filter(([, h]) => h).map(([k]) => k),
+    trackers: complete(pick(order.flatMap((k) => TRACKER_OF[k] ?? []), ALL_TRACKERS), ALL_TRACKERS),
+    off,
+  };
 }
 
 const storeKey = (memberId: string) => `rumah.today.${memberId || 'default'}`;

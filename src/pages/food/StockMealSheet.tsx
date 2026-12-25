@@ -128,7 +128,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
       onClose={onClose}
       title="Log from stock"
       footer={
-        <Button variant="primary" className="w-full tabular-nums" disabled={!ok} onClick={log}>
+        <Button variant="primary" className="w-full" disabled={!ok} onClick={log}>
           Log meal{comp.kcal != null ? ` \u00b7 ${en.fmt(comp.kcal)}` : ''}
         </Button>
       }
@@ -137,9 +137,9 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
         <p className="mb-3 truncate text-[17px] font-semibold">{live.name}</p>
         <div className="grid min-w-0 grid-cols-2 items-end gap-2">
           <Field label={`How many (${word})`}>
-            <Input {...decimalInputProps} name="portions" className="text-right tabular-nums" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
+            <Input {...decimalInputProps} name="portions" className="text-right" value={qtyText} onChange={(e) => setQtyText(e.target.value)} />
           </Field>
-          <div className="mb-3 flex h-11 items-center justify-end rounded-xl bg-muted px-3 tabular-nums" aria-label="Calories" role="status">
+          <div className="mb-3 flex h-11 items-center justify-end rounded-xl bg-muted px-3" aria-label="Calories" role="status">
             <span className="text-[17px] font-medium">{comp.kcal == null ? '\u2013' : en.s(comp.kcal)}</span>
             <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
           </div>
@@ -161,7 +161,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
               </p>
             </div>
             {status === 'suggested' ? (
-              <dl className="grid grid-cols-4 gap-2 tabular-nums">
+              <dl className="grid grid-cols-4 gap-2">
                 {macros.map(([k, label]) => (
                   <div key={k} className="min-w-0 rounded-lg bg-surface px-2 py-1.5 text-right">
                     <dt className="truncate text-[13px] text-ink-3">{label}</dt>
@@ -177,7 +177,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
                       {...(k === 'kcal' ? integerInputProps : decimalInputProps)}
                       name={`suggest-${k}`}
                       aria-label={`${label} per ${word}`}
-                      className="bg-surface! px-2! text-right tabular-nums"
+                      className="bg-surface! px-2! text-right"
                       placeholder={'\u2013'}
                       value={texts[k]}
                       onChange={(e) => {
@@ -199,7 +199,7 @@ export function StockMealSheet({ item, onClose }: { item: Item; onClose: () => v
             </div>
           </section>
         )}
-        {status === 'kept' && <p className="mb-3 px-1 text-[13px] text-ink-3">Saved to {live.name}. Edit it any time in Inventory.</p>}
+        {status === 'kept' && <p className="mb-3 px-1 text-[13px] text-ink-3">Saved to {live.name}. Change it any time in Stock.</p>}
 
         <div className="mb-3">
           <span className="mb-1 block text-[13px] font-medium text-ink-2">Meal</span>

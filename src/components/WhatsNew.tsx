@@ -37,7 +37,7 @@ export function WhatsNewSheet({ open, onClose }: { open: boolean; onClose: () =>
                 Version {e.version}
                 {i === 0 && <span className="ml-2 text-[13px] font-medium text-accent">Latest</span>}
               </h4>
-              <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">{releaseDate(e.date)}</span>
+              <span className="shrink-0 text-[13px] text-ink-3">{releaseDate(e.date)}</span>
             </div>
             <ul className="space-y-1.5 text-[15px] leading-snug text-ink-2">
               {e.items.map((t) => (

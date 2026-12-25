@@ -29,7 +29,7 @@ export function GratitudeSheet({ open, onClose, date, onDateChange }: { open: bo
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={`Gratitude · ${formatDate(date, dateFormat)}`} wide
+    <Sheet open={open} onClose={onClose} title={`Gratitude, ${formatDate(date, dateFormat)}`} wide
       footer={<div className="flex gap-3">
         {live && <Button variant="ghost" className="text-danger" onClick={() => {
           const snap: Partial<Record<GratitudeField, string | null>> = {};

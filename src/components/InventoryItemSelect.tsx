@@ -49,7 +49,7 @@ export function InventoryPickerTile({
         )}
         <span
           className={cx(
-            'absolute right-1 top-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-3.5 tabular-nums shadow-xs backdrop-blur-md',
+            'absolute right-1 top-1 rounded-full px-1.5 py-0.5 text-xs font-semibold leading-3.5 shadow-xs backdrop-blur-md',
             out ? 'bg-danger-soft text-danger' : 'bg-surface/90 text-ink',
           )}
         >
@@ -62,12 +62,12 @@ export function InventoryPickerTile({
         )}
       </div>
       <div className="flex min-h-[2.6em] items-start justify-between gap-1 px-2 pb-1.5 pt-1.5">
-        <p className={cx('line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[12px] font-medium leading-[1.25] break-words', out && 'text-ink-3')}>
+        <p className={cx('line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-xs font-medium leading-[1.25] break-words', out && 'text-ink-3')}>
           {title}
         </p>
-        {sizeLabel && <span className="shrink-0 pt-0.5 text-[11px] text-ink-3 tabular-nums">{sizeLabel}</span>}
+        {sizeLabel && <span className="shrink-0 pt-0.5 text-xs text-ink-3">{sizeLabel}</span>}
       </div>
-      {subtitle && <p className="truncate px-2 pb-1.5 text-[11px] text-ink-3 tabular-nums">{subtitle}</p>}
+      {subtitle && <p className="truncate px-2 pb-1.5 text-xs text-ink-3">{subtitle}</p>}
     </button>
   );
 }
@@ -228,7 +228,7 @@ export function InventoryItemSelect({
                 const { title, sizeLabel } = itemDisplayParts(item);
                 const active = selectedItem?.id === item.id;
                 const out = item.qty <= 0;
-                const sub = [item.brand?.trim(), sizeLabel, out ? 'Out of stock' : `${stockLabel(item)} left`].filter(Boolean).join(' · ');
+                const sub = [item.brand?.trim(), sizeLabel, out ? 'Out of stock' : `${stockLabel(item)} left`].filter(Boolean).join(', ');
                 return (
                   <li key={item.id}>
                     <button
@@ -241,7 +241,7 @@ export function InventoryItemSelect({
                         <span className={cx('block truncate text-[15px] font-medium', out ? 'text-ink-3' : 'text-ink')}>
                           {title}
                         </span>
-                        <span className="block truncate text-xs text-ink-3 tabular-nums">{sub}</span>
+                        <span className="block truncate text-xs text-ink-3">{sub}</span>
                       </span>
                       {active && <Check size={16} className="shrink-0 text-accent" />}
                     </button>

@@ -1,11 +1,14 @@
 // Me tab: habits, workouts, skincare routine, journal, progress, badges (ported from Daymark).
 // Nested routes live under /me/* so this feature owns its own pages.
 import { useState, type ReactNode } from 'react';
-import { ArrangeButton, ArrangeSheet, Slot } from '@/components/Arrange';
+import { ArrangeSheet } from '@/components/Arrange';
+import { ArrangeFooter } from '@/components/Layout';
+import { cx } from '@/components/ui';
+import { useWide } from '@/lib/useMedia';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 import { applyOrder, toggleHidden, useListOrder, useSectionLayout } from '@/lib/order';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
-import { BookLock, ChartLine, Dumbbell, ListChecks, Medal, Search, Settings, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { BookLock, ChartLine, ChevronRight, Droplet, Dumbbell, ListChecks, Medal, Search, Settings, type LucideIcon } from 'lucide-react';
 import { Card } from '@/features/me/ui/Card';
 import { MeHeader } from '@/features/me/ui/MeHeader';
 import { useMemberId, useSettings } from '@/lib/me/data';
@@ -47,16 +50,16 @@ export function MeReminders() {
   return null;
 }
 
-// Check-in and water share one half-and-half row (like Today's water and calories), so 'water' is no longer its own section.
+// Check-in and water share one half-and-half row, so 'water' is not its own section.
 const ME_SECTIONS = ['habits', 'game', 'checkin', 'workout', 'skincare', 'more'] as const;
 type MeSection = (typeof ME_SECTIONS)[number];
 const ME_SECTION_LABELS: Record<MeSection, string> = {
   habits: 'Habits today',
-  game: 'Level & quests',
+  game: 'Level and quests',
   checkin: 'Check-in and water (side by side)',
   workout: 'Workout',
   skincare: 'Skincare week',
-  more: 'More',
+  more: 'Links to everything in Me',
 };
 
 function MeHome() {
@@ -65,52 +68,66 @@ function MeHome() {
   const [layout, saveLayout] = useSectionLayout<MeSection>(`rumah.layout.me.${memberId}`, ME_SECTIONS);
   const hubOrder = useListOrder('meHub');
   const [arrange, setArrange] = useState(false);
-  const hub: { to: string; icon: ReactNode; title: string; note: string }[] = [
-    { to: '/me/habits', icon: <ListChecks size={18} />, title: 'Habits', note: 'Add, edit, reorder and archive' },
-    { to: '/me/workout', icon: <Dumbbell size={18} />, title: 'Workout', note: 'Routine, sessions, body map and goals' },
-    { to: '/me/skincare', icon: <Sparkles size={18} />, title: 'Skincare routine', note: 'Morning and night steps with your products' },
-    { to: '/me/journal', icon: <BookLock size={18} />, title: 'Journal', note: 'Private, locked with your passcode' },
-    { to: '/me/progress', icon: <ChartLine size={18} />, title: 'Progress', note: 'Charts, streaks and records' },
-    { to: '/me/badges', icon: <Medal size={18} />, title: gamification ? 'Badges & garden' : 'Garden', note: gamification ? 'Level, quests, badges and your garden' : 'Your habit garden' },
-    { to: '/me/search', icon: <Search size={18} />, title: 'Search', note: 'Habits, to-dos and your journal' },
-    { to: '/me/settings', icon: <Settings size={18} />, title: 'Me settings', note: 'Rewards, week, reminders and privacy' },
+  const hub: { to: string; icon: LucideIcon; title: string; note: string }[] = [
+    { to: '/me/habits', icon: ListChecks, title: 'Habits', note: 'Add, edit, reorder and archive' },
+    { to: '/me/workout', icon: Dumbbell, title: 'Workout', note: 'Routine, sessions, body map and goals' },
+    { to: '/me/skincare', icon: Droplet, title: 'Skincare routine', note: 'Morning and night steps with your products' },
+    { to: '/me/journal', icon: BookLock, title: 'Journal', note: 'Private, locked with your passcode' },
+    { to: '/me/progress', icon: ChartLine, title: 'Progress', note: 'Charts, streaks and records' },
+    { to: '/me/badges', icon: Medal, title: gamification ? 'Badges and garden' : 'Garden', note: gamification ? 'Level, quests, badges and your garden' : 'Your habit garden' },
+    { to: '/me/search', icon: Search, title: 'Search', note: 'Habits, to-dos and your journal' },
+    { to: '/me/settings', icon: Settings, title: 'Me settings', note: 'Rewards, week, reminders and privacy' },
   ];
   const hubSorted = applyOrder(hub, hubOrder.order, (h) => h.to);
+  const blocks: Record<MeSection, ReactNode> = {
+    habits: <TodayHabits />,
+    game: gamification && <TodayGame />,
+    checkin: (
+      <div className="grid grid-cols-2 gap-3">
+        <TodayCheckin compact />
+        <TodayWater compact />
+      </div>
+    ),
+    workout: <TodayWorkout />,
+    skincare: <TodaySkincareWeek />,
+    more: (
+      <Card>
+        <ul className="divide-y divide-line [--sep-inset:52px]">
+          {hubSorted.map(({ to, icon: Icon, title, note }) => (
+            <li key={to}>
+              <Link to={to} className="flex min-h-15 items-center gap-4 px-4 py-2 hover:bg-muted">
+                <Icon size={20} strokeWidth={1.75} className="shrink-0 text-ink-3" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium">{title}</span>
+                  <span className="block truncate text-[13px] text-ink-3">{note}</span>
+                </span>
+                <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    ),
+  };
+  const shown = layout.order.filter((k) => !layout.hidden.includes(k));
+  const wide = useWide();
+  const RIGHT: MeSection[] = ['checkin', 'skincare', 'more'];
+  const left = shown.filter((k) => !RIGHT.includes(k));
+  const right = shown.filter((k) => RIGHT.includes(k));
+  const columns = wide && left.length && right.length ? [left, right] : [shown];
   return (
-    <div className="flex flex-col gap-5 pb-4">
-      <MeHeader
-        title="Me"
-        back={null}
-        actions={
-          <Link to="/me/settings" aria-label="Me settings" title="Me settings" className="press grid size-10 place-items-center rounded-full text-accent">
-            <SlidersHorizontal size={20} strokeWidth={1.75} aria-hidden />
-          </Link>
-        }
-        sort={<ArrangeButton onClick={() => setArrange(true)} />}
-        main
-      />
-
-      <Slot layout={layout} k="habits"><TodayHabits /></Slot>
-      <Slot layout={layout} k="game"><TodayGame /></Slot>
-      <Slot layout={layout} k="checkin">
-        <div className="grid grid-cols-2 gap-3">
-          <TodayCheckin compact />
-          <TodayWater compact />
-        </div>
-      </Slot>
-      <Slot layout={layout} k="workout"><TodayWorkout /></Slot>
-      <Slot layout={layout} k="skincare"><TodaySkincareWeek /></Slot>
-
-      <Slot layout={layout} k="more">
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-ink-2">More</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {hubSorted.map((h) => (
-              <HubTile key={h.to} {...h} />
+    <>
+      <MeHeader title="Me" back={null} main />
+      <div className={cx(columns.length > 1 && 'grid grid-cols-2 gap-x-14')}>
+        {columns.map((keys, i) => (
+          <div key={i} className="flex min-w-0 flex-col gap-7 *:empty:hidden">
+            {keys.map((k) => (
+              <div key={k}>{blocks[k]}</div>
             ))}
           </div>
-        </section>
-      </Slot>
+        ))}
+      </div>
+      <ArrangeFooter onClick={() => setArrange(true)} />
 
       {arrange && (
         <ArrangeSheet
@@ -126,7 +143,7 @@ function MeHome() {
           }}
           onClose={() => setArrange(false)}
         >
-          <h3 className="mb-2 mt-5 text-sm font-semibold text-ink-2">More links</h3>
+          <h3 className="mb-2 mt-6 text-[15px] font-semibold">Links at the end</h3>
           <Card className="bg-muted/40">
             <SortableList
               className="divide-y divide-line"
@@ -135,26 +152,11 @@ function MeHome() {
               getId={(h) => h.to}
               getLabel={(h) => h.title}
               onReorder={(ids) => hubOrder.save(ids)}
-              renderItem={(h, { handle }) => <SortRow leading={<span className="text-accent">{h.icon}</span>} title={h.title} handle={handle} />}
+              renderItem={(h, { handle }) => <SortRow leading={<h.icon size={18} className="text-ink-3" />} title={h.title} handle={handle} />}
             />
           </Card>
         </ArrangeSheet>
       )}
-    </div>
-  );
-}
-
-function HubTile({ to, icon, title, note }: { to: string; icon: ReactNode; title: string; note: string }) {
-  return (
-    <Link
-      to={to}
-      className="press flex min-h-28 flex-col gap-2 rounded-2xl bg-surface p-4"
-    >
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent" aria-hidden>{icon}</span>
-      <span className="min-w-0">
-        <span className="block truncate text-[15px] font-semibold text-ink">{title}</span>
-        <span className="mt-0.5 line-clamp-2 text-xs text-ink-2">{note}</span>
-      </span>
-    </Link>
+    </>
   );
 }

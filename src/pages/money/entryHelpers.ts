@@ -81,12 +81,6 @@ export function buildBillRow(f: BillFields, newIdFn: () => string, nowIso = new 
   };
 }
 
-/** Font size (px) for the big amount so "RM 1,234.56" still fits between the side buttons. */
-export function amountFontPx(text: string): number {
-  const len = Math.max(4, text.length);
-  return Math.max(20, Math.min(44, Math.floor(140 / ((len + 0.5) * 0.6))));
-}
-
 /** Eased count-up value for frame `t` (0..1). */
 export function countUp(target: number, t: number): number {
   const k = Math.min(1, Math.max(0, t));

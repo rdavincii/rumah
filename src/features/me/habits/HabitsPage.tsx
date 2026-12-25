@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ListChecks, Plus } from 'lucide-react';
 import { Button } from '@/features/me/ui/Button';
 import { Chip } from '@/features/me/ui/Field';
@@ -7,14 +7,13 @@ import { useHabitData } from './habitData';
 import { HabitRow } from './HabitRow';
 import { HabitForm, categoryLabel } from './HabitForm';
 import { StarterPicker } from './StarterPicker';
-import { Garden } from './Garden';
 import { reorderHabits, restoreHabit } from '@/lib/me/actions';
 import { SortToggle } from '@/components/Arrange';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 import { useSettings } from '@/lib/me/data';
 import { Icon } from '@/features/me/ui/Icon';
 import { toast } from '@/lib/me/toast';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { MeHeader } from '@/features/me/ui/MeHeader';
 
 export function HabitsPage() {
@@ -24,6 +23,14 @@ export function HabitsPage() {
   const [filter, setFilter] = useState<string>('all');
   const [showArchived, setShowArchived] = useState(false);
   const [sorting, setSorting] = useState(false);
+
+  // The Add button opens the form here: ?add=1
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (!params.has('add')) return;
+    setAdding(true);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
 
   const cats = useMemo(() => [...new Set(data.active.map(h => h.category))], [data.active]);
   const shown = filter === 'all' ? data.active : data.active.filter(h => h.category === filter);
@@ -39,7 +46,6 @@ export function HabitsPage() {
         </div>
       ) : (
         <>
-          <Card className="p-3"><Garden data={data} /><p className="text-xs text-ink-2 text-center mt-1">Each habit is a flower. It grows a little every day you do it.</p></Card>
           {cats.length > 1 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by category">
               <Chip selected={filter === 'all'} onClick={() => setFilter('all')}>All</Chip>
@@ -48,8 +54,8 @@ export function HabitsPage() {
           )}
           {sorting && data.active.length > 1 ? (
             <section className="space-y-2">
-              <p className="text-sm text-ink-2">Drag the handles to reorder your habits. The order syncs to your other devices.</p>
-              <div className="rounded-2xl bg-muted/40">
+              <p className="text-[13px] text-ink-3">Drag a handle to move a habit. The order follows you to your other devices.</p>
+              <div className="panel">
                 <SortableList
                   className="divide-y divide-line"
                   itemClassName={SORT_ITEM}
@@ -58,13 +64,13 @@ export function HabitsPage() {
                   getLabel={(h) => h.name}
                   onReorder={(ids) => reorderHabits(ctx, ids)}
                   renderItem={(h, { handle }) => (
-                    <SortRow leading={<span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Icon name={h.icon} size={18} /></span>} title={h.name} subtitle={categoryLabel(h.category)} handle={handle} />
+                    <SortRow leading={<span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-ink-2"><Icon name={h.icon} size={18} /></span>} title={h.name} subtitle={categoryLabel(h.category)} handle={handle} />
                   )}
                 />
               </div>
             </section>
           ) : shown.length === 0 ? <p className="text-ink-2 text-center py-6">No active habits in this category.</p> : (
-            <ul className="space-y-2.5 dm-stagger">{shown.map(h => <HabitRow key={h.id} habit={h} map={data.mapFor(h.id)} showDots />)}</ul>
+            <Card><ul className="divide-y divide-line [--sep-inset:68px]">{shown.map(h => <HabitRow key={h.id} habit={h} data={data} />)}</ul></Card>
           )}
         </>
       )}
@@ -72,14 +78,14 @@ export function HabitsPage() {
       {data.archived.length > 0 && (
         <section>
           <button type="button" aria-expanded={showArchived} onClick={() => setShowArchived(s => !s)}
-            className="press flex items-center gap-2 text-sm font-medium text-ink-2 min-h-11">
+            className="press flex items-center gap-2 text-[15px] font-medium text-ink-2 min-h-11">
             <ChevronDown size={16} className={showArchived ? '' : '-rotate-90'} aria-hidden /> Archived ({data.archived.length})
           </button>
           {showArchived && (
-            <ul className="space-y-2 mt-1">
+            <ul className="mt-1 divide-y divide-line panel [--sep-inset:64px]">
               {data.archived.map(h => (
-                <li key={h.id} className="flex items-center gap-3 bg-muted rounded-2xl px-3 py-2.5">
-                  <span className="size-9 rounded-xl grid place-items-center bg-surface text-ink-2"><Icon name={h.icon} size={18} /></span>
+                <li key={h.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="size-9 rounded-xl grid place-items-center bg-muted text-ink-2"><Icon name={h.icon} size={18} /></span>
                   <Link to={`/me/habits/${h.id}`} className="flex-1 min-w-0 truncate text-ink-2">{h.name}</Link>
                   <Button size="sm" variant="secondary" onClick={() => { restoreHabit(ctx, h.id); toast(`${h.name} restored`, { kind: 'success' }); }}>Restore</Button>
                 </li>

@@ -1,68 +1,70 @@
+/* Hallmark v2.0.0, app scope: custom direction "Dot board", see DESIGN.md. */
+/* Rumah "Dot board": near-black cards, figures and levels in small dots, gold for what matters. Dark first, light follows. Rules in DESIGN.md. */
+@import '@fontsource-variable/familjen-grotesk/index.css';
 @import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens: iOS semantic system colours (grouped background, secondary grouped cells, fills,
-   labels, separator), iOS text styles, one system tint per tab. See DESIGN.md. */
+/* Design tokens. Colours are declared in :root (light) and .dark below; everything else in the app uses the names. */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
-  /* Big figures (kcal, RM totals, counts): SF Pro Rounded on Apple devices. */
-  --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Familjen Grotesk Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Big figures use the same face, a touch tighter (.font-rounded below). */
+  --font-rounded: 'Familjen Grotesk Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* iOS text styles. The stock Tailwind names are remapped onto the iOS scale so the whole app follows it:
-     xs = Caption 1, sm = Subhead, base = Body, lg = Title 3, xl = Title 2, 2xl = Title 1. */
+  /* Type scale: 12, 13, 15, 17, 20, 24, 30. The older iOS names point at the same steps. */
   --text-xs: 12px;
   --text-xs--line-height: 16px;
   --text-sm: 15px;
   --text-sm--line-height: 20px;
   --text-base: 17px;
-  --text-base--line-height: 22px;
+  --text-base--line-height: 24px;
   --text-lg: 20px;
-  --text-lg--line-height: 25px;
-  --text-xl: 22px;
-  --text-xl--line-height: 28px;
-  --text-2xl: 28px;
+  --text-lg--line-height: 26px;
+  --text-xl: 24px;
+  --text-xl--line-height: 30px;
+  --text-2xl: 30px;
   --text-2xl--line-height: 34px;
-  --text-caption2: 11px;
-  --text-caption2--line-height: 13px;
+  --text-caption2: 12px;
+  --text-caption2--line-height: 16px;
   --text-footnote: 13px;
   --text-footnote--line-height: 18px;
   --text-subhead: 15px;
   --text-subhead--line-height: 20px;
-  --text-callout: 16px;
-  --text-callout--line-height: 21px;
+  --text-callout: 15px;
+  --text-callout--line-height: 20px;
   --text-body: 17px;
-  --text-body--line-height: 22px;
+  --text-body--line-height: 24px;
   --text-headline: 17px;
-  --text-headline--line-height: 22px;
+  --text-headline--line-height: 24px;
   --text-headline--font-weight: 600;
   --text-title3: 20px;
-  --text-title3--line-height: 25px;
-  --text-title2: 22px;
-  --text-title2--line-height: 28px;
-  --text-title1: 28px;
+  --text-title3--line-height: 26px;
+  --text-title2: 24px;
+  --text-title2--line-height: 30px;
+  --text-title1: 30px;
   --text-title1--line-height: 34px;
-  --text-largetitle: 34px;
-  --text-largetitle--line-height: 41px;
+  --text-largetitle: 30px;
+  --text-largetitle--line-height: 34px;
 
-  /* iOS corner radii: controls 10, grouped sections 12, sheets 14. */
+  /* Corners: small controls 8, controls 12, panels 18, sheets 24. */
   --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-2xl: 12px;
-  --radius-3xl: 14px;
+  --radius-xl: 12px;
+  --radius-2xl: 18px;
+  --radius-3xl: 24px;
 
   /* Motion tokens (DESIGN.md: Motion). Ease-out only on entrances; transform and opacity only. */
   --ease-ios: cubic-bezier(0.32, 0.72, 0, 1); /* sheets, pushes, swipe settle */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* small UI: fades, toasts, rows, thumbs */
   --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* things moving across the screen, e.g. segmented thumb */
-  /* Gentle spring (bounce ~0.15) for a release after a drag: swipe rows, sheet snap back. */
+  /* Gentle spring (bounce ~0.15) for a release after a drag: swipe rows, sheet snap back, a jar settling. */
   --ease-spring: linear(0, 0.157 4.6%, 0.494 11%, 0.786 17.6%, 0.976 24.4%, 1.071 31%, 1.097 37.3%, 1.083 44%, 1.046 51.6%, 1.012 60.5%, 0.995 70%, 0.997 84%, 1);
 
   --duration-press: 90ms;
   --duration-fast: 160ms;
   --duration-base: 240ms;
-  --duration-page: 320ms;
-  --duration-sheet: 360ms;
+  --duration-page: 280ms;
+  --duration-sheet: 340ms;
+  --duration-fill: 620ms; /* contents settling in a jar, a bar or a ring */
 
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -72,104 +74,121 @@
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-accent: var(--accent);
+  --background-color-accent: var(--pop); /* fills are gold in both themes; as text it is --accent */
+  --border-color-accent: var(--hot);
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
+  --color-pop: var(--pop);
+  --color-pop-ink: var(--pop-ink);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-danger-fill: var(--danger-fill);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
-  --color-level-high: var(--level-high);
-  --color-level-mid: var(--level-mid);
-  --color-level-low: var(--level-low);
   --color-bar: var(--bar);
   --color-sep: var(--sep);
   --color-raised: var(--raised);
+  --color-thumb: var(--thumb);
+  /* Dots: unlit, lit, and the one that matters. */
+  --color-dot: var(--dot);
+  --color-lit: var(--lit);
+  --color-hot: var(--hot);
+  --color-lit-2: var(--lit-2);
+  --color-lit-3: var(--lit-3);
+  --color-edge: var(--edge);
+  --color-grey: var(--grey);
+  --color-rail: var(--rail);
+  --color-scrim: var(--scrim);
+  --color-cam: var(--cam);
+  --color-cam-ink: var(--cam-ink);
+  --color-cam-ok: var(--cam-ok);
+  --color-cam-shade: var(--cam-shade);
 }
 
-/* Light: systemGroupedBackground, secondarySystemGroupedBackground, tertiarySystemFill, opaqueSeparator,
-   label / secondary / tertiary label (secondary and tertiary use the iOS "increase contrast" values so
-   small text passes WCAG AA on both backgrounds). */
+/* Light: the same board in daylight. Ink dots on white cards, a warm grey wall, gold fills with dark text. */
 :root {
-  --bg: #f2f2f7;
+  --bg: #efeeeb;
   --surface: #ffffff;
   --raised: #ffffff;
-  --muted: rgb(118 118 128 / 0.12);
-  --line: #c6c6c8;
-  --sep: rgb(60 60 67 / 0.29);
-  --bar: rgb(249 249 249 / 0.78);
-  --ink: #000000;
-  --ink-2: #3c3c43;
-  --ink-3: #636366;
-  --accent: #0040dd;
-  --accent-ink: #ffffff;
-  --warn: #a05a00;
-  --danger: #d70015;
-  --ok: #1f7a35;
-  /* How full a pack is (the ring on item tiles). For shapes, never for text. */
-  --level-high: #ffcc00;
-  --level-mid: #ff9500;
-  --level-low: #ff3b30;
-  --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--surface));
-  --warn-soft: color-mix(in srgb, var(--warn) 9%, var(--surface));
-  --danger-soft: color-mix(in srgb, var(--danger) 8%, var(--surface));
-  --ok-soft: color-mix(in srgb, var(--ok) 9%, var(--surface));
+  --muted: rgb(20 20 22 / 0.06);
+  --line: #d5d3cd;
+  --edge: rgb(20 20 22 / 0.09);
+  --sep: rgb(20 20 22 / 0.11);
+  --bar: rgb(239 238 235);
+  --thumb: #ffffff;
+  --rail: #e7e5e1;
+  --grey: #55545a;
+  --ink: #17171a;
+  --ink-2: #434248;
+  --ink-3: #636268;
+  --accent: #7a5000;
+  --accent-ink: #1a1200;
+  --pop: #edb84c;
+  --pop-ink: #1a1200;
+  --warn: #7a5000;
+  --danger: #b3261e;
+  --danger-fill: #c5352c;
+  --ok: #1d6b3f;
+  --accent-soft: #f7ebcf;
+  --warn-soft: #f7ebcf;
+  --danger-soft: color-mix(in srgb, var(--danger) 9%, var(--surface));
+  --ok-soft: color-mix(in srgb, var(--ok) 10%, var(--surface));
+  /* Dots. For shapes, never for text. */
+  --dot: #dfddd8;
+  --lit: #2a2a2e;
+  --lit-2: #8d8c93;
+  --lit-3: #4f82b5;
+  --hot: #b97a00;
+  --scrim: rgb(20 20 22 / 0.42);
+  --shade: rgb(20 20 22 / 0.16);
+  /* Plants, and the four skincare actives. */
+  --leaf: #4d8a56;
+  --rose: #c25d4e;
+  /* Guides drawn over the camera picture, whatever the theme. */
+  --cam: #edb84c;
+  --cam-ink: #1a1200;
+  --cam-ok: #7fcf9a;
+  --cam-shade: rgb(10 10 11 / 0.55);
   color-scheme: light;
 }
 
-/* Dark: systemBackground black, secondarySystemGroupedBackground #1c1c1e, tertiary #2c2c2e. */
+/* Dark: the board at night. Neutral near-black, hairline edges, white dots, one gold. */
 .dark {
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --raised: #2c2c2e;
-  --muted: rgb(118 118 128 / 0.24);
-  --line: #38383a;
-  --sep: rgb(84 84 88 / 0.65);
-  --bar: rgb(22 22 23 / 0.8);
-  --ink: #ffffff;
-  --ink-2: rgb(235 235 245 / 0.8);
-  --ink-3: #a1a1a8;
-  --accent: #0a84ff;
-  --accent-ink: #ffffff;
-  --warn: #ffb340;
-  --danger: #ff6961;
-  --ok: #30d158;
-  --level-high: #ffd60a;
-  --level-mid: #ff9f0a;
-  --level-low: #ff453a;
-  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  --warn-soft: color-mix(in srgb, var(--warn) 16%, var(--surface));
-  --danger-soft: color-mix(in srgb, var(--danger) 15%, var(--surface));
-  --ok-soft: color-mix(in srgb, var(--ok) 16%, var(--surface));
+  --bg: #0a0a0b;
+  --surface: #151517;
+  --raised: #1b1b1e;
+  --muted: rgb(255 255 255 / 0.075);
+  --line: #38383c;
+  --edge: rgb(255 255 255 / 0.075);
+  --sep: rgb(255 255 255 / 0.09);
+  --bar: rgb(10 10 11);
+  --thumb: #3b3b40;
+  --rail: #101012;
+  --grey: #3b3b40;
+  --ink: #f1f0ed;
+  --ink-2: #c4c3c2;
+  --ink-3: #98979a;
+  --accent: #edb84c;
+  --warn: #edb84c;
+  --danger: #ff7f75;
+  --ok: #86cf9c;
+  --accent-soft: #33291a;
+  --warn-soft: #33291a;
+  --danger-soft: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  --ok-soft: color-mix(in srgb, var(--ok) 13%, var(--surface));
+  --dot: #2c2c30;
+  --lit: #f1f0ed;
+  --lit-2: #85848a;
+  --lit-3: #86b4e2;
+  --hot: #edb84c;
+  --scrim: rgb(0 0 0 / 0.62);
+  --shade: rgb(0 0 0 / 0.5);
+  --leaf: #7fbf8a;
+  --rose: #e58a7c;
   color-scheme: dark;
 }
-
-/* Each tab has its own iOS system tint so you always know where you are.
-   Today = systemOrange, Home = systemPink, Food = systemCyan, Me = systemPurple, Money = systemGreen.
-   Light uses the accessible (increase contrast) variants so white text on a tint fill passes AA;
-   dark uses the brighter accessible variants so tint text on a soft fill passes AA. */
-:root {
-  --tab-today: #c93400;
-  --tab-home: #d30f45;
-  --tab-food: #0071a4;
-  --tab-me: #8944ab;
-  --tab-money: #1f7a35;
-}
-.dark {
-  --tab-today: #ffb340;
-  --tab-home: #ff6482;
-  --tab-food: #70d7ff;
-  --tab-me: #da8fff;
-  --tab-money: #30db5b;
-}
-html[data-tab='today'] { --accent: var(--tab-today); }
-html[data-tab='home'] { --accent: var(--tab-home); }
-html[data-tab='food'] { --accent: var(--tab-food); }
-html[data-tab='me'] { --accent: var(--tab-me); }
-html[data-tab='money'] { --accent: var(--tab-money); }
-/* Dark tints are bright, so labels on a tint fill are black (AA contrast on every tab). */
-html.dark { --accent-ink: #000000; }
 
 html,
 body,
@@ -199,10 +218,8 @@ html {
 
 body {
   @apply bg-bg text-ink font-sans antialiased;
-  /* iOS Body text style. */
   font-size: 17px;
-  line-height: 22px;
-  letter-spacing: -0.01em;
+  line-height: 24px;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-x pan-y;
   /* Receipt figures: every digit lines up, everywhere (RM amounts, counts, kcal). */
@@ -279,11 +296,104 @@ input[type='number'] {
 :where(.press-dim):active:not(:disabled) {
   scale: 1;
 }
-/* Translucent material for the navigation bar and tab bar. */
+/* The page header once the page has scrolled under it: solid, so nothing shows through the title. */
 .ios-bar {
   background: var(--bar);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* ---------- The dot board (signature) ---------- */
+
+/* A panel on the board: one hairline edge, no shadow. Never inside another panel. */
+@layer components {
+  .panel {
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-2xl);
+    background-color: var(--surface);
+  }
+}
+/* The tab bar floats over the page; the page fades out under it. */
+.tab-fade {
+  background: linear-gradient(to top, var(--bg) 58%, transparent);
+}
+
+/* Turns whatever moves inside into round dots, so a bar grows by lighting dots. --p is one dot's place. */
+.dot-mask {
+  --p: 8px;
+  -webkit-mask: radial-gradient(circle, #000 calc(var(--p) * 0.34), transparent calc(var(--p) * 0.34 + 0.6px)) left bottom / var(--p) var(--p);
+  mask: radial-gradient(circle, #000 calc(var(--p) * 0.34), transparent calc(var(--p) * 0.34 + 0.6px)) left bottom / var(--p) var(--p);
+}
+/* A faint field of dots behind a line chart. */
+.dot-field {
+  background: radial-gradient(circle, var(--dot) 1.1px, transparent 1.7px) left bottom / 12px 12px;
+}
+
+/* What is inside a bar settles to its new level. Only transform moves. */
+.fill {
+  transition: transform var(--duration-fill) var(--ease-out);
+}
+.fill[data-live] {
+  transition: none;
+}
+/* The first time a gauge appears its dots light row by row. */
+@keyframes dots-up {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes dots-along {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.dots-up {
+  /* --n is the number of rows or columns, so a whole one lights at a time and no dot is ever cut. */
+  animation: dots-up var(--duration-fill) steps(var(--n, 8)) backwards;
+}
+.dots-along {
+  animation: dots-along var(--duration-fill) steps(var(--n, 16)) backwards;
+}
+
+/* The line that shows where typing goes on in a dotted amount. */
+@keyframes caret {
+  50% {
+    visibility: hidden;
+  }
+}
+.dot-caret {
+  animation: caret 1.1s step-end infinite;
+}
+
+/* Something that opens in place: it drops out from under the row you touched. */
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+.drawer-in {
+  animation: drawer-in var(--duration-base) var(--ease-out) backwards;
+}
+
+/* A counted number that just changed gives one small nudge. */
+@keyframes bump {
+  40% {
+    transform: translateY(-3px);
+  }
+}
+.bump {
+  display: inline-block;
+  animation: bump var(--duration-base) var(--ease-out);
+}
+
+/* Big figures sit a little tighter than running text. */
+.font-rounded {
+  letter-spacing: -0.02em;
 }
 
 /* Inset grouped list: rows separated by a hairline that starts at the text, not the cell edge.
@@ -297,7 +407,7 @@ input[type='number'] {
   top: 0;
   right: 0;
   left: var(--sep-inset, 16px);
-  height: 0.5px;
+  height: 1px;
   background: var(--sep);
   pointer-events: none;
 }
@@ -317,17 +427,17 @@ input[type='number'] {
   top: 0;
   right: 0;
   left: var(--sep-inset, 16px);
-  height: 0.5px;
+  height: 1px;
   background: var(--sep);
   pointer-events: none;
   z-index: 1;
 }
 
 .hairline-b {
-  box-shadow: inset 0 -0.5px 0 var(--sep);
+  box-shadow: inset 0 -1px 0 var(--sep);
 }
 .hairline-t {
-  box-shadow: inset 0 0.5px 0 var(--sep);
+  box-shadow: inset 0 1px 0 var(--sep);
 }
 
 .scrollbar-none {
@@ -380,18 +490,18 @@ input[type='number'] {
 }
 
 /* Route changes. Push: the new page comes in from the right. Pop: it comes back from the left.
-   Tab switch: a quick crossfade. ackwards only, so no transform is left behind (a leftover
+   Tab switch: a quick crossfade. backwards only, so no transform is left behind (a leftover
    transform would trap fixed children such as the round button). */
 @keyframes page-push {
   from {
     opacity: 0;
-    transform: translateX(28%);
+    transform: translateX(32px);
   }
 }
 @keyframes page-pop {
   from {
     opacity: 0;
-    transform: translateX(-20%);
+    transform: translateX(-24px);
   }
 }
 .page-push {
@@ -475,6 +585,7 @@ input[type='number'] {
   .animate-sheet,
   .page-push,
   .page-pop,
+  .drawer-in,
   .animate-fab-item {
     animation-name: fade-in;
   }
@@ -516,6 +627,7 @@ input[type='number'] {
   .page-pop,
   .page-fade,
   .animate-fab-item,
+  .drawer-in,
   .row-in {
     animation-duration: var(--duration-fast) !important;
   }

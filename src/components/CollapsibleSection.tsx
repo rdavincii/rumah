@@ -45,9 +45,9 @@ export function CollapsibleSection({
             onClick={() => set(!open)}
             className="flex h-10 w-full min-w-0 items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <span className="truncate text-[22px] font-semibold tracking-tight">{title}</span>
+            <span className="truncate text-lg font-semibold ">{title}</span>
             {!open && (
-              <span className="shrink-0 text-[15px] font-normal text-ink-3 tabular-nums" aria-label={`${count} ${count === 1 ? 'item' : 'items'}`}>
+              <span className="shrink-0 text-[15px] font-normal text-ink-3" aria-label={`${count} ${count === 1 ? 'item' : 'items'}`}>
                 {count}
               </span>
             )}

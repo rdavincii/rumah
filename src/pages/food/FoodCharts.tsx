@@ -1,8 +1,8 @@
 // Calorie trend (7 / 30 days) and weight log with chart.
 import { useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { commit } from '@/app/state';
+import { Bars, LineGraph, Readout, useScrub } from '@/components/Chart';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Button, Card, Input, Segmented } from '@/components/ui';
 import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/decimal';
@@ -15,51 +15,49 @@ import { newId } from '@/lib/ops';
 import { bodyWeightLabel, formatBodyWeight, kgTo, toKg, useUnitPrefs } from '@/lib/units';
 import { TZ } from './useFood';
 
-export const tooltipProps = {
-  contentStyle: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' },
-  itemStyle: { color: 'var(--ink)' },
-  labelStyle: { color: 'var(--ink-2)', fontWeight: 600 },
-};
-const tick = { fontSize: 11, fill: 'var(--ink-3)' };
 const shortDay = (key: string) => {
   const [, m, d] = key.split('-').map(Number);
   return `${d}/${m}`;
+};
+
+const dayName = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 };
 
 export function CalorieTrend({ meals, todayKey, target }: { meals: MealLike[]; todayKey: string; target: number }) {
   const [n, setN] = useState<'7' | '30'>('7');
   const en = useEnergy();
   const data = useMemo(
-    () => calorieTrend(meals, todayKey, TZ, Number(n)).map((d) => ({ ...d, kcal: d.kcal == null ? d.kcal : en.n(d.kcal), label: shortDay(d.day) })),
+    () => calorieTrend(meals, todayKey, TZ, Number(n)).map((d) => ({ ...d, kcal: d.kcal == null ? d.kcal : en.n(d.kcal) })),
     [meals, todayKey, n, en],
   );
+  const scrub = useScrub(data.length);
   const avg = averageIntake(data);
   const goal = en.n(target);
+  const at = scrub.at == null ? null : data[scrub.at]!;
+  const say = (v: number) => `${v.toLocaleString('en-MY')} ${en.unit}`;
+  const note = (v: number) => (goal > 0 ? (v > goal ? `${say(v - goal)} over the target` : `${say(goal - v)} under the target`) : 'eaten');
   return (
     <Card className="p-4">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-[15px] text-ink-3">Daily average</p>
-          <p className="text-xl font-semibold tabular-nums">{avg ? `${avg.avg.toLocaleString('en-MY')} ${en.unit}` : '–'}</p>
-          {avg && <p className="text-[13px] text-ink-3 tabular-nums">over {avg.days} logged day{avg.days > 1 ? 's' : ''}</p>}
-        </div>
-        <div className="w-36">
-          <Segmented aria-label="Calorie trend period" value={n} onChange={setN} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} />
-        </div>
-      </div>
-      <div className="h-40">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
-            <CartesianGrid stroke="var(--line)" vertical={false} />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={tick} interval={n === '7' ? 0 : 6} />
-            <YAxis tickLine={false} axisLine={false} tick={tick} width={44} domain={[0, (max: number) => Math.ceil(Math.max(max, goal) * 1.05)]} />
-            <Tooltip cursor={{ fill: 'var(--muted)' }} formatter={(v) => [v == null ? 'Not logged' : `${v} ${en.unit}`, 'Eaten']} {...tooltipProps} />
-            <ReferenceLine y={goal} stroke="var(--warn)" strokeDasharray="4 4" />
-            <Bar dataKey="kcal" fill="var(--accent)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="mt-1 text-center text-[13px] text-ink-3">Dashed line: your target ({en.fmt(target)})</p>
+      <Readout
+        figure={at ? (at.kcal == null ? 'Nothing logged' : say(at.kcal)) : avg ? say(avg.avg) : 'No days yet'}
+        note={at ? `${dayName(at.day)}${at.kcal != null ? `, ${note(at.kcal)}` : ''}` : avg ? `a day on average, over ${avg.days} logged day${avg.days > 1 ? 's' : ''}` : 'Log a meal and this fills in'}
+        aside={
+          <div className="w-32 shrink-0">
+            <Segmented aria-label="Calorie trend period" value={n} onChange={setN} options={[{ value: '7', label: '7 d' }, { value: '30', label: '30 d' }]} />
+          </div>
+        }
+      />
+      <Bars
+        label="Calories by day"
+        cols={data.map((d) => ({ label: n === '7' ? dayName(d.day).slice(0, 3) : shortDay(d.day), value: d.kcal ?? null, spoken: `${dayName(d.day)}: ${d.kcal == null ? 'nothing logged' : say(d.kcal)}` }))}
+        scrub={scrub}
+        goal={goal}
+        goalText="Target"
+        mark={data.length - 1}
+        tickText={(v) => v.toLocaleString('en-MY')}
+      />
     </Card>
   );
 }
@@ -73,7 +71,9 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
   const kg = typed == null ? undefined : toKg(typed, system);
   const [showAll, setShowAll] = useState(false);
   const latest = weights[weights.length - 1];
-  const data = weights.slice(-60).map((w) => ({ label: shortDay(dayKey(w.ts, TZ)), kg: shown(w.weightKg) }));
+  const data = weights.slice(-60).map((w) => ({ day: dayKey(w.ts, TZ), kg: shown(w.weightKg) }));
+  const scrub = useScrub(data.length);
+  const at = scrub.at == null ? null : data[scrub.at]!;
   const first = weights[0];
   const change = latest && first && latest !== first ? Math.round((shown(latest.weightKg) - shown(first.weightKg)) * 10) / 10 : null;
 
@@ -91,29 +91,27 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
   const rows = [...weights].reverse();
   return (
     <Card className="p-4">
-      <div className="flex items-end justify-between">
-        <div>
-          <p className="text-[15px] text-ink-3">Latest</p>
-          <p className="text-xl font-semibold tabular-nums">{latest ? formatBodyWeight(latest.weightKg, system) : '–'}</p>
-        </div>
-        <div className="text-right text-[13px] text-ink-3 tabular-nums">
-          {change != null && <p>{change > 0 ? '+' : ''}{change} {wu} since {formatDate(dayKey(first!.ts, TZ), true)}</p>}
-          {profile?.targetWeightKg && <p>Goal {formatBodyWeight(profile.targetWeightKg, system)}{profile.targetWeightDate ? ` by ${formatDate(profile.targetWeightDate, true)}` : ''}</p>}
-        </div>
-      </div>
+      <Readout
+        figure={at ? `${at.kg} ${wu}` : latest ? formatBodyWeight(latest.weightKg, system) : 'Not weighed yet'}
+        note={
+          at
+            ? dayName(at.day)
+            : [
+                change != null && `${change > 0 ? '+' : ''}${change} ${wu} since ${formatDate(dayKey(first!.ts, TZ), true)}`,
+                profile?.targetWeightKg && `goal ${formatBodyWeight(profile.targetWeightKg, system)}${profile.targetWeightDate ? ` by ${formatDate(profile.targetWeightDate, true)}` : ''}`,
+              ]
+                .filter(Boolean)
+                .join(', ') || 'Save a weight to start the line'
+        }
+      />
       {data.length > 1 && (
-        <div className="mt-3 h-36">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
-              <CartesianGrid stroke="var(--line)" vertical={false} />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={tick} minTickGap={24} />
-              <YAxis tickLine={false} axisLine={false} tick={tick} width={44} domain={['dataMin - 1', 'dataMax + 1']} />
-              <Tooltip formatter={(v) => [`${v} ${wu}`, 'Weight']} {...tooltipProps} />
-              {profile?.targetWeightKg && <ReferenceLine y={shown(profile.targetWeightKg)} stroke="var(--warn)" strokeDasharray="4 4" />}
-              <Line dataKey="kg" stroke="var(--accent)" strokeWidth={2} dot={{ r: 2.5 }} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <LineGraph
+          label="Weight"
+          points={data.map((d) => ({ label: shortDay(d.day), value: d.kg, spoken: `${dayName(d.day)}: ${d.kg} ${wu}` }))}
+          scrub={scrub}
+          goal={profile?.targetWeightKg ? shown(profile.targetWeightKg) : undefined}
+          goalText="Goal"
+        />
       )}
       <form
         className="mt-3 flex gap-2"
@@ -129,7 +127,7 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
           onChange={(e) => setKgText(cleanDecimalTyping(e.target.value))}
           placeholder={`Today’s weight (${wu})`}
           aria-label={`Today’s weight in ${wu}`}
-          className="min-w-0 flex-1 tabular-nums"
+          className="min-w-0 flex-1"
         />
         <Button type="submit" variant="primary" className="h-11" disabled={!kg}>Save</Button>
       </form>
@@ -138,7 +136,7 @@ export function WeightCard({ weights, memberId, profile }: { weights: WeightRow[
           {(showAll ? rows : rows.slice(0, 3)).map((w) => (
             <li key={w.id} className="flex items-center gap-2 py-2 text-[15px]">
               <span className="min-w-0 flex-1 text-ink-2">{formatDate(dayKey(w.ts, TZ), true)}</span>
-              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{formatBodyWeight(w.weightKg, system)}</span>
+              <span className="shrink-0 whitespace-nowrap font-medium">{formatBodyWeight(w.weightKg, system)}</span>
               <button
                 type="button"
                 aria-label={`Delete weight ${formatBodyWeight(w.weightKg, system)} on ${formatDate(dayKey(w.ts, TZ), true)}`}

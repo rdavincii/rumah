@@ -107,11 +107,11 @@ export function RecipeSheet({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-medium text-ink">{r.name}</p>
-                    <p className="truncate text-xs text-ink-3 tabular-nums">
-                      {r.serving} · P {r.proteinG}g · C {r.carbsG}g · F {r.fatG}g
+                    <p className="truncate text-xs text-ink-3">
+                      {r.serving}, P {r.proteinG}g, C {r.carbsG}g, F {r.fatG}g
                     </p>
                   </div>
-                  <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{en.fmt(r.kcal)}</span>
+                  <span className="shrink-0 text-[15px] font-semibold text-ink">{en.fmt(r.kcal)}</span>
                 </button>
               </li>
             ))}
@@ -331,7 +331,7 @@ export function PhotoSheet({ onClose, onReview, myFoods, initialFile }: Common &
         <p className="mt-3 rounded-xl bg-muted p-3 text-center text-[13px] text-ink-2">Photo AI is off. {AI_SETUP_HINT}</p>
       ) : null}
       {busy && (
-        <div className="mx-auto mt-3 max-w-[300px] overflow-hidden rounded-[22px] bg-muted text-center text-[15px] text-ink-2">
+        <div className="mx-auto mt-3 max-w-[300px] overflow-hidden rounded-3xl bg-muted text-center text-[15px] text-ink-2">
           <PhotoScanStage photoUrl={previewUrl} alt="Photo being scanned" label="Reading your photo…" heightClass="aspect-[3/4] w-full" />
           <div className="p-2">
             <Button size="sm" variant="ghost" onClick={() => { toast('Reading in the background. Keep using Rumah.'); onClose(); }}>

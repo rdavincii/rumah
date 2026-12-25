@@ -1,10 +1,9 @@
 // Recipes and My foods: saved foods you log often, and recipes built from ingredients.
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, ChefHat, LayoutGrid, List, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, ChefHat, LayoutGrid, List, Plus, Trash2 } from 'lucide-react';
 import { commit } from '@/app/state';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, Button, Card, cx, Empty, Field, IconButton, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
+import { Badge, Button, Card, cx, Empty, Field, Input, NumberInput, Segmented, SectionTitle, Sheet } from '@/components/ui';
 import { attachPhotoTo, photoUrl, usePendingPhoto } from '@/lib/photos';
 import { PageHeader } from '@/components/Layout';
 import type { FoodRef } from '@/lib/food/model';
@@ -28,7 +27,6 @@ type Tab = 'foods' | 'recipes' | 'stock';
 type Editing = { kind: 'food'; row?: FoodRow } | { kind: 'recipe'; row?: FoodRow } | null;
 
 export function FoodLibrary() {
-  const nav = useNavigate();
   const { foodRows, myFoods, memberId } = useFood();
   const en = useEnergy();
   const [tab, setTab] = useState<Tab>('foods');
@@ -58,18 +56,14 @@ export function FoodLibrary() {
   return (
     <>
       <PageHeader
-        title="Recipes & my foods"
-        actions={
-          <IconButton label="Back to Food" onClick={() => nav('/food')}>
-            <ArrowLeft size={20} />
-          </IconButton>
-        }
+        title="My foods and recipes"
+        back={{ to: '/food', label: 'Meals' }}
       />
       <Segmented
         aria-label="Library"
         value={tab}
         onChange={setTab}
-        options={[{ value: 'foods', label: 'My foods' }, { value: 'recipes', label: 'Recipes' }, { value: 'stock', label: 'Inventory' }]}
+        options={[{ value: 'foods', label: 'My foods' }, { value: 'recipes', label: 'Recipes' }, { value: 'stock', label: 'Stock' }]}
       />
       {tab === 'stock' ? (
         <>
@@ -125,12 +119,12 @@ export function FoodLibrary() {
                 <button type="button" onClick={() => setEditing({ kind: f.ingredients?.length ? 'recipe' : 'food', row: f })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-muted">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-medium">{f.name}</p>
-                    <p className="truncate text-[13px] text-ink-3 tabular-nums">
-                      {f.serving} · P {f.proteinG}g · C {f.carbsG}g · F {f.fatG}g
+                    <p className="truncate text-[13px] text-ink-3">
+                      {f.serving}, P {f.proteinG}g, C {f.carbsG}g, F {f.fatG}g
                     </p>
                   </div>
                   {!f.memberId && <Badge>Shared</Badge>}
-                  <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums">{en.fmt(f.kcal)}</span>
+                  <span className="shrink-0 whitespace-nowrap text-[15px] font-semibold">{en.fmt(f.kcal)}</span>
                 </button>
               </li>
             ))}
@@ -183,7 +177,7 @@ const VIEW_OPTIONS = [
 /** Same icon segmented control as the inventory views, with just Grid and List. */
 function RecipeViewToggle({ value, onChange }: { value: RecipeView; onChange: (v: RecipeView) => void }) {
   return (
-    <div className="inline-flex shrink-0 rounded-[9px] bg-muted p-0.5" role="group" aria-label="View recipes as">
+    <div className="inline-flex shrink-0 rounded-xl bg-muted p-0.5" role="group" aria-label="View recipes as">
       {VIEW_OPTIONS.map(({ value: v, label, icon: Icon }) => {
         const active = value === v;
         return (
@@ -195,8 +189,8 @@ function RecipeViewToggle({ value, onChange }: { value: RecipeView; onChange: (v
             aria-pressed={active}
             onClick={() => onChange(v)}
             className={cx(
-              'flex h-8 w-9 items-center justify-center rounded-[7px] transition-[background-color,color,box-shadow] active:opacity-60',
-              active ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink-2',
+              'flex h-8 w-9 items-center justify-center rounded-[9px] transition-[background-color,color,box-shadow] active:opacity-60',
+              active ? 'bg-thumb text-ink shadow-[0_1px_3px_var(--shade)]' : 'text-ink-2',
             )}
           >
             <Icon size={17} strokeWidth={1.75} />
@@ -213,7 +207,7 @@ function RecipeTile({ row, onOpen }: { row: FoodRow; onOpen: () => void }) {
   const pending = usePendingPhoto(row.id);
   const src = pending ?? photoUrl(row.photoUrl, 400);
   return (
-    <button type="button" onClick={onOpen} aria-label={`${row.name}, ${en.fmt(row.kcal)} per serving`} className="min-w-0 overflow-hidden rounded-2xl bg-surface text-left active:opacity-60">
+    <button type="button" onClick={onOpen} aria-label={`${row.name}, ${en.fmt(row.kcal)} per serving`} className="min-w-0 overflow-hidden panel text-left active:opacity-60">
       {src ? (
         <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="aspect-square w-full bg-muted object-cover" />
       ) : (
@@ -223,7 +217,7 @@ function RecipeTile({ row, onOpen }: { row: FoodRow; onOpen: () => void }) {
       )}
       <span className="block px-2.5 pt-2 pb-2.5">
         <span className="line-clamp-2 min-h-[2.5em] text-[15px] leading-[1.25] font-medium break-words">{row.name}</span>
-        <span className="mt-1 block truncate text-[13px] text-ink-3 tabular-nums">{en.fmt(row.kcal)} per serving</span>
+        <span className="mt-1 block truncate text-[13px] text-ink-3">{en.fmt(row.kcal)} per serving</span>
       </span>
     </button>
   );
@@ -379,7 +373,7 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
           </div>
           <div className="min-w-0 [&>label]:mb-0">
             <Field label="Servings">
-              <NumberInput aria-label="Servings" className="px-2! text-right tabular-nums" value={servings} onChange={setServings} min={1} step={1} />
+              <NumberInput aria-label="Servings" className="px-2! text-right" value={servings} onChange={setServings} min={1} step={1} />
             </Field>
           </div>
         </div>
@@ -413,10 +407,10 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
                     onChange={(u) => update(i, (x) => setLineUnit(x, u, units))}
                     className="min-w-0"
                   />
-                  <span className="min-w-0 truncate text-right text-[15px] font-medium tabular-nums">{en.fmt(m.kcal)}</span>
+                  <span className="min-w-0 truncate text-right text-[15px] font-medium">{en.fmt(m.kcal)}</span>
                 </div>
-                <p className="mt-1 truncate text-[13px] text-ink-3 tabular-nums">
-                  Protein {m.proteinG}g · Carbs {m.carbsG}g · Fat {m.fatG}g
+                <p className="mt-1 truncate text-[13px] text-ink-3">
+                  Protein {m.proteinG}g, Carbs {m.carbsG}g, Fat {m.fatG}g
                 </p>
               </li>
             );
@@ -444,9 +438,9 @@ function RecipeEditor({ row, memberId, foodRows, myFoods, onClose }: { row?: Foo
         )}
         {lines.length > 0 && (
           <div className="rounded-xl bg-muted p-3 text-[15px]" aria-live="polite">
-            <p className="font-semibold tabular-nums">Per serving: {en.fmt(total.kcal)}</p>
-            <p className="text-ink-2 tabular-nums">
-              Protein {total.proteinG}g · Carbs {total.carbsG}g · Fat {total.fatG}g
+            <p className="font-semibold">Per serving: {en.fmt(total.kcal)}</p>
+            <p className="text-ink-2">
+              Protein {total.proteinG}g, Carbs {total.carbsG}g, Fat {total.fatG}g
             </p>
           </div>
         )}

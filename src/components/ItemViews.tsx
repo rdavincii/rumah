@@ -74,7 +74,7 @@ function ItemTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: boole
   const { title, sizeLabel } = itemDisplayParts(item);
   if (sorting) {
     return (
-      <div className="pointer-events-none relative overflow-hidden rounded-2xl bg-surface">
+      <div className="pointer-events-none relative overflow-hidden panel">
         <div className="relative">
           <TilePhoto item={item} />
           <span className="absolute bottom-1.5 right-1.5 z-10">
@@ -86,9 +86,9 @@ function ItemTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: boole
             <p className="line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[15px] font-medium leading-[1.25] break-words">
               {title}
             </p>
-            {sizeLabel && <span className="shrink-0 pt-0.5 text-xs font-normal text-ink-3 tabular-nums">{sizeLabel}</span>}
+            {sizeLabel && <span className="shrink-0 pt-0.5 text-xs font-normal text-ink-3">{sizeLabel}</span>}
           </div>
-          <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{stockLabel(item)}</p>
+          <p className="mt-1 truncate text-xs text-ink-3">{stockLabel(item)}</p>
           <div className="mt-1.5 min-h-[20px]">
             <StatusBadge f={f} />
           </div>
@@ -97,7 +97,7 @@ function ItemTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: boole
     );
   }
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-surface">
+    <div className="relative overflow-hidden panel">
       <div className="relative">
         <div
           role="button"
@@ -121,9 +121,9 @@ function ItemTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: boole
           <p className="line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[15px] font-medium leading-[1.25] break-words">
             {title}
           </p>
-          {sizeLabel && <span className="shrink-0 pt-0.5 text-xs font-normal text-ink-3 tabular-nums">{sizeLabel}</span>}
+          {sizeLabel && <span className="shrink-0 pt-0.5 text-xs font-normal text-ink-3">{sizeLabel}</span>}
         </div>
-        <p className="mt-1 truncate text-xs text-ink-3 tabular-nums">{tileSubtitle(item, f)}</p>
+        <p className="mt-1 truncate text-xs text-ink-3">{tileSubtitle(item, f)}</p>
         <div className="mt-1.5 flex min-h-[20px] flex-wrap gap-1">
           <StatusBadge f={f} />
           <NeedsDetailsBadge item={item} />
@@ -135,7 +135,7 @@ function ItemTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: boole
 
 /** Stock, then uses left ("Count uses") or "Skipped this trip" when they apply. */
 function tileSubtitle(item: Item, f: ItemWithForecast['f']): string {
-  return [stockLabel(item), usesShort(f), f.skipped ? 'Skipped this trip' : ''].filter(Boolean).join(' · ');
+  return [stockLabel(item), usesShort(f), f.skipped ? 'Skipped this trip' : ''].filter(Boolean).join(', ');
 }
 
 /** Photo tiles: 2 columns on a phone, 3 from 640px. Pass `onReorder` (sort mode) to drag the tiles in place. */
@@ -195,7 +195,7 @@ function SmallTileImpl({ item, f, sorting }: ItemWithForecast & { sorting?: bool
         <p className="line-clamp-2 max-h-[2.5em] min-w-0 flex-1 overflow-hidden text-[13px] font-medium leading-[1.25] break-words">
           {title}
         </p>
-        {sizeLabel && <span className="shrink-0 pt-0.5 text-[11px] font-normal text-ink-3 tabular-nums">{sizeLabel}</span>}
+        {sizeLabel && <span className="shrink-0 pt-0.5 text-xs font-normal text-ink-3">{sizeLabel}</span>}
       </div>
     </div>
   );
@@ -247,7 +247,7 @@ function ItemDetailsRowImpl({ item, f, last, location, owner }: ItemWithForecast
           <NeedsDetailsBadge item={item} />
         </div>
         {item.brand && <p className="text-xs text-ink-3 break-words">{item.brand}</p>}
-        <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs tabular-nums">
+        <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
           {facts.map((fact) => (
             <div key={fact.label} className="contents">
               <dt className="text-ink-3">{fact.label}</dt>

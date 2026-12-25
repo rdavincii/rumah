@@ -13,7 +13,7 @@ import { newId } from '@/lib/ops';
 
 export const periodWord = (p: BudgetPeriod) => (p === 'daily' ? 'today' : p === 'weekly' ? 'this week' : 'this month');
 export const budgetName = (b: Budget) =>
-  `${b.memberId ? 'My' : 'Household'} ${b.category || 'spending'} · ${b.period === 'daily' ? 'daily' : b.period === 'weekly' ? 'weekly' : 'monthly'}`;
+  `${b.memberId ? 'My' : 'Household'} ${b.category || 'spending'}, ${b.period === 'daily' ? 'daily' : b.period === 'weekly' ? 'weekly' : 'monthly'}`;
 
 export function BudgetsSheet({ memberId, onClose }: { memberId: string; onClose: () => void }) {
   const { tables } = useApp();

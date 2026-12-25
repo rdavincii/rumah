@@ -28,7 +28,7 @@ describe('item nutrition', () => {
   });
 
   it('formats a short line, skipping blanks', () => {
-    expect(macrosLine(macrosPerPortion(loaf))).toBe('99.5 kcal · P 3.5 g · C 18 g · F 1.3 g');
+    expect(macrosLine(macrosPerPortion(loaf))).toBe('99.5 kcal, P 3.5 g, C 18 g, F 1.3 g');
     expect(macrosLine({ kcal: 80 })).toBe('80 kcal');
     expect(macrosLine(null)).toBe('');
   });

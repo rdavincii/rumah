@@ -22,10 +22,10 @@ export function TodayMeSummary() {
     <Link to="/me" className="press block" aria-label={`Me: ${parts.join(', ')}`}>
       <Card className="flex min-h-14 items-center gap-3 px-4 py-3">
         <ListChecks size={18} className="shrink-0 text-ink-3" aria-hidden />
-        <p className="min-w-0 flex-1 truncate text-[15px] tabular-nums">
+        <p className="min-w-0 flex-1 truncate text-[15px]">
           {parts.map((p, i) => (
             <span key={p as string} className={i === 0 ? 'text-ink' : 'text-ink-2'}>
-              {i > 0 && <span className="px-1.5 text-ink-3" aria-hidden>·</span>}
+              {i > 0 && <span className="px-1.5 text-ink-3" aria-hidden>,</span>}
               {p}
             </span>
           ))}

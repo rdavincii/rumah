@@ -47,15 +47,15 @@ const purchase = (over: Partial<Purchase>): Purchase => ({
 });
 
 describe('view mode', () => {
-  it('parses saved values and falls back to list', () => {
+  it('parses saved values and falls back to the gauges', () => {
     expect(parseViewMode('grid')).toBe('grid');
-    expect(parseViewMode('small')).toBe('small');
-    expect(VIEW_MODES).toEqual(['small', 'grid', 'list', 'details']);
+    expect(parseViewMode('shelf')).toBe('shelf');
+    expect(VIEW_MODES).toEqual(['shelf', 'grid', 'list', 'details']);
     expect(parseViewMode('details')).toBe('details');
     expect(parseViewMode('list')).toBe('list');
-    expect(parseViewMode(null)).toBe('list');
-    expect(parseViewMode('cards')).toBe('list');
-    expect(VIEW_KEYS).toEqual({ inventory: 'rumah.view.inventory', home: 'rumah.view.home' });
+    expect(parseViewMode(null)).toBe('shelf');
+    expect(parseViewMode('small')).toBe('shelf');
+    expect(VIEW_KEYS).toEqual({ inventory: 'rumah.view.stock' });
   });
 });
 

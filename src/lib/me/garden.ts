@@ -35,3 +35,9 @@ export function speciesFor(habitId: string): Species {
   for (const c of habitId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return SPECIES[h % SPECIES.length]!;
 }
+
+/** The habit's flower, in the colour the person picked for it (if any). */
+export function flowerOf(habit: { id: string; color?: string | null }): Species {
+  const s = speciesFor(habit.id);
+  return habit.color ? { ...s, petal: habit.color } : s;
+}

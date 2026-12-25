@@ -16,9 +16,7 @@
   --c-warn: var(--warn);
   --c-warn-soft: var(--warn-soft);
   --c-ok: var(--ok);
-  --c-overlay: rgb(0 0 0 / 0.4);
-  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --c-overlay: var(--scrim);
   --dur-fast: 120ms;
   --dur-base: 220ms;
   --dur-slow: 420ms;
@@ -60,16 +58,10 @@
   animation: dm-shimmer 1.4s infinite linear;
 }
 
-@keyframes dm-wave { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes dm-bubble { from { transform: translateY(0); opacity: 0; } 20% { opacity: 0.7; } to { transform: translateY(-34px); opacity: 0; } }
 /* The water moves for a few seconds when the page opens, then rests (each cycle ends where it began). */
-.dm-wave { animation: dm-wave 3.2s linear 4; }
-.dm-wave-slow { animation: dm-wave 5.5s linear 2 reverse; }
-.dm-bubble { animation: dm-bubble 3s ease-in 3; }
-.dm-water-level { transition: transform 700ms var(--ease-out); }
 
 @media (prefers-reduced-motion: reduce) {
-  .dm-bar, .dm-wave, .dm-wave-slow, .dm-bubble, .dm-stagger > *, .dm-pop, .dm-rise, .dm-page { animation: none; }
+  .dm-bar, .dm-stagger > *, .dm-pop, .dm-rise, .dm-page { animation: none; }
 }
 
 dialog.dm-sheet {

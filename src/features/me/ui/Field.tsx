@@ -1,6 +1,6 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cn } from '@/features/me/ui/cn';
-import { DateInput, TimeInput } from '@/components/ui';
+import { DateInput, TimeInput, SwitchTrack } from '@/components/ui';
 
 const CONTROL = 'w-full min-w-0 bg-muted text-ink text-[17px] border-0 rounded-xl px-3 min-h-11 placeholder:text-ink-3 outline-none focus-visible:ring-2 focus-visible:ring-accent/40 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-danger';
 
@@ -72,9 +72,9 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
       </div>
       <button
         id={id} type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-        className={cn('relative shrink-0 w-[51px] h-[31px] rounded-full transition-colors duration-200', checked ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}
+        className="shrink-0 rounded-full disabled:opacity-40"
       >
-        <span className={cn('absolute top-0.5 left-0.5 size-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', checked && 'translate-x-5')} />
+        <SwitchTrack on={checked} />
       </button>
     </div>
   );
@@ -85,13 +85,13 @@ export function Segmented<T extends string | number>({ value, onChange, options,
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; aria?: string }[]; label: string; className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex w-full min-w-0 p-0.5 rounded-[9px] bg-muted', className)}>
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex w-full min-w-0 p-0.5 rounded-xl bg-muted', className)}>
       {options.map(o => (
         <button
           key={String(o.value)} type="button" role="radio" aria-checked={o.value === value} aria-label={o.aria}
           onClick={() => onChange(o.value)}
-          className={cn('min-w-0 flex-1 min-h-8 truncate px-2 rounded-[7px] text-[13px] font-medium transition-[background-color,box-shadow] duration-200',
-            o.value === value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink')}
+          className={cn('min-w-0 flex-1 min-h-8 truncate px-2 rounded-[9px] text-[13px] font-medium transition-[background-color,box-shadow] duration-200',
+            o.value === value ? 'bg-thumb text-ink shadow-[0_1px_3px_var(--shade)]' : 'text-ink')}
         >{o.label}</button>
       ))}
     </div>

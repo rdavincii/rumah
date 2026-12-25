@@ -38,7 +38,7 @@ describe('routine on specific days', () => {
   });
 
   it('labels', () => {
-    expect(routineLabel({ routine: 'pm', routineDays: 'Mon,Wed,Fri' })).toBe('PM · Mon, Wed, Fri');
+    expect(routineLabel({ routine: 'pm', routineDays: 'Mon,Wed,Fri' })).toBe('PM, Mon, Wed, Fri');
     expect(routineLabel({ routine: 'both' }, true)).toBe('AM+PM');
     expect(routineLabel({})).toBe('');
   });

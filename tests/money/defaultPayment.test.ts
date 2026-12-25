@@ -9,7 +9,7 @@ describe('default payment', () => {
   it('sets and labels the default', () => {
     const p = setDefaultPayment({}, 'QR', 'Maybank');
     expect(p).toMatchObject({ defaultPayment: 'QR', defaultAccount: 'Maybank' });
-    expect(defaultPaymentLabel(p)).toBe('QR · Maybank');
+    expect(defaultPaymentLabel(p)).toBe('QR, Maybank');
     expect(defaultPaymentLabel(setDefaultPayment(p, '', 'Maybank'))).toBe('Maybank');
     expect(defaultPaymentLabel({})).toBe('');
   });

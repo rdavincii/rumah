@@ -346,7 +346,7 @@ export function setDefaultPayment(prefs: MoneyPrefs, payment: string, account: s
 
 /** "QR · Maybank", "QR", "Maybank" or '' for the default payment. */
 export function defaultPaymentLabel(prefs: MoneyPrefs): string {
-  return [prefs.defaultPayment, prefs.defaultAccount].filter((x) => x && x.trim()).join(' · ');
+  return [prefs.defaultPayment, prefs.defaultAccount].filter((x) => x && x.trim()).join(', ');
 }
 
 /** Saves a payment / account name (and un-hides it if it was removed before). */

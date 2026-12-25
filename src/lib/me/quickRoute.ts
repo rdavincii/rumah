@@ -139,7 +139,7 @@ export function describeFood(drafts: readonly Draft[]): string {
   const spend = drafts.reduce((s, d) => s + (d.expense?.amountSen ?? 0), 0);
   const what = meals && spend ? 'Meal + spend' : meals ? 'Meal' : 'Spend';
   const name = first.item || first.meal?.foodName || 'entry';
-  return `${what}: ${name}${drafts.length > 1 ? ` +${drafts.length - 1} more` : ''}${spend ? ` · ${money(spend)}` : ''} (review before saving)`;
+  return `${what}: ${name}${drafts.length > 1 ? ` +${drafts.length - 1} more` : ''}${spend ? `, ${money(spend)}` : ''} (review before saving)`;
 }
 
 export function routeQuickText(text: string, o: RouteOptions): QuickRoute {
@@ -164,7 +164,7 @@ export function routeQuickText(text: string, o: RouteOptions): QuickRoute {
       if (hit.amount !== null && h.target_value) {
         const now = o.currentValue?.(h.id, hit.date) ?? 0;
         const total = round2(now + hit.amount);
-        label = `Add ${hit.amount}${h.target_unit ? ' ' + h.target_unit : ''}${hit.unitNote} to “${h.name}”${when} · ${total} / ${h.target_value}${h.target_unit ? ' ' + h.target_unit : ''}`;
+        label = `Add ${hit.amount}${h.target_unit ? ' ' + h.target_unit : ''}${hit.unitNote} to “${h.name}”${when}, ${total} / ${h.target_value}${h.target_unit ? ' ' + h.target_unit : ''}`;
       } else label = `Tick “${h.name}”${when}`;
       return { kind: 'habit', habit: h, date: hit.date, amount: hit.amount, label };
     }
@@ -182,6 +182,6 @@ export function routeQuickText(text: string, o: RouteOptions): QuickRoute {
   const parsed = parseQuickAdd(t, o.today, df);
   if (!parsed.title) return { kind: 'empty' };
   const when = parsed.date ? formatDate(parsed.date, df) : formatDate(o.today, df);
-  const label = `To-do: ${parsed.title} · ${when}${parsed.startTime ? ' ' + formatTime(parsed.startTime, tf) : ''}`;
+  const label = `To-do: ${parsed.title}, ${when}${parsed.startTime ? ' ' + formatTime(parsed.startTime, tf) : ''}`;
   return { kind: 'plan', parsed, label };
 }

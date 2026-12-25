@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Camera, Loader2, PenLine, Plus, ScanBarcode } from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
+import { Camera, PenLine, Plus, ScanBarcode } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '@/app/state';
 import { sheetsRef, useSheets } from '@/app/sheets';
@@ -106,7 +107,7 @@ export function ScanSheet({ onClose }: { onClose: () => void }) {
       <BarcodeScanner onDetected={handle} paused={!!busy || !!live || !!unknown} />
       {busy && (
         <p className="mt-3 flex items-center gap-2 text-sm text-ink-2" role="status">
-          <Loader2 size={16} className="animate-spin" /> {busy}
+          <DotSpinner size={16} /> {busy}
         </p>
       )}
       {message && <p className="mt-3 text-sm text-danger" role="alert">{message}</p>}
@@ -164,7 +165,7 @@ export function ScanSheet({ onClose }: { onClose: () => void }) {
             <ItemThumb item={live} />
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{live.name}</p>
-              <p className="text-xs text-ink-3 tabular-nums">
+              <p className="text-xs text-ink-3">
                 {stockLabel(live)} in stock
               </p>
             </div>

@@ -86,7 +86,7 @@ export default function BadgesPage() {
       {!gamification ? null : (
         <>
           {!sorting && <TodayGame />}
-          <Section title={`Badges · ${earned.length} of ${ACHIEVEMENTS.length}`}>
+          <Section title={`Badges, ${earned.length} of ${ACHIEVEMENTS.length}`}>
             {sorting ? (
               <SortableGrid
                 className="grid grid-cols-2 gap-2"
@@ -205,7 +205,7 @@ function SortMenu({ mode, onMode, sorting, onStartSorting, onDone, earnedLabel, 
               items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
             }
           }}
-          className="absolute right-0 top-12 z-30 w-56 rounded-2xl bg-surface p-1 shadow-lg shadow-black/20">
+          className="absolute right-0 top-12 z-30 w-56 panel p-1 shadow-lg shadow-black/20">
           {options.map(o => (
             <button key={o.value} type="button" role="menuitemradio" aria-checked={mode === o.value}
               onClick={() => { onMode(o.value); close(); }}

@@ -1,3 +1,4 @@
+import { DotSpinner } from '@/components/Dots';
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/features/me/ui/cn';
 
@@ -6,16 +7,16 @@ type Size = 'sm' | 'md' | 'lg';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-accent text-accent-ink',
-  // Same system as Button in components/ui.tsx: filled (primary), tinted (secondary/soft), plain (ghost), destructive (danger).
-  secondary: 'bg-accent-soft text-accent',
-  soft: 'bg-accent-soft text-accent',
+  // Same system as Button in components/ui.tsx: filled (primary), quiet (secondary/soft), plain (ghost), destructive (danger).
+  secondary: 'bg-muted text-ink',
+  soft: 'bg-muted text-ink',
   ghost: 'text-accent',
   danger: 'bg-danger-soft text-danger',
 };
 const SIZES: Record<Size, string> = {
-  sm: 'hit-44 min-h-[34px] px-3.5 text-[15px] rounded-xl',
+  sm: 'hit-44 min-h-9 px-3.5 text-[15px] rounded-xl',
   md: 'min-h-11 px-4 text-[17px] rounded-xl',
-  lg: 'min-h-[50px] px-5 text-[17px] rounded-xl',
+  lg: 'min-h-13 px-5 text-[17px] rounded-xl',
 };
 
 interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -35,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
       )}
       {...rest}
     >
-      {loading ? <span className="size-4 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden /> : icon}
+      {loading ? <DotSpinner size={16} /> : icon}
       {children}
     </button>
   );
@@ -47,8 +48,8 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
       <button
         ref={ref} type={type} aria-label={label} title={label}
         className={cn(
-          'press inline-grid place-items-center size-11 rounded-full shrink-0',
-          variant === 'ghost' && 'text-accent',
+          'press inline-grid place-items-center size-11 rounded-xl shrink-0',
+          variant === 'ghost' && 'text-ink-2',
           variant === 'soft' && 'bg-accent-soft text-accent',
           variant === 'secondary' && 'bg-muted text-ink',
           className,

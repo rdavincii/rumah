@@ -97,7 +97,7 @@ export function BuySheet({ itemId, onClose }: { itemId: string; onClose: () => v
       title={`Bought: ${item.name}`}
       footer={
         <Button variant="primary" size="lg" className="w-full" onClick={save} disabled={!qty || qty <= 0}>
-          <ShoppingCart size={18} /> Add to stock{total > 0 ? <span className="tabular-nums">{` · ${rm(total)}`}</span> : ''}
+          <ShoppingCart size={18} /> {total > 0 ? `Add to stock, ${rm(total)}` : 'Add to stock'}
         </Button>
       }
     >
@@ -109,18 +109,18 @@ export function BuySheet({ itemId, onClose }: { itemId: string; onClose: () => v
           <NumberInput value={price} onChange={setPrice} min={0} step={0.01} placeholder="0.00" money aria-label="Price per unit (RM)" />
         </Field>
       </div>
-      <Field label="Store">
-        <StoreInput value={store} onChange={setStore} />
-      </Field>
       <div className="grid grid-cols-2 gap-3">
+        <Field label="Store">
+          <StoreInput value={store} onChange={setStore} />
+        </Field>
         <Field label="Date bought">
           <DateInput value={date} onChange={setDate} clearable={false} max={isoDate()} aria-label="Date bought" />
         </Field>
-        <Field label="Expiry date (optional)">
-          <DateInput value={expiry} onChange={setExpiry} aria-label="Expiry date" />
-        </Field>
       </div>
-      <p className="text-xs text-ink-3 tabular-nums">
+      <Field label="Expiry date (optional)">
+        <DateInput value={expiry} onChange={setExpiry} aria-label="Expiry date" />
+      </Field>
+      <p className="text-xs text-ink-3">
         Stock goes from {stockLabel(item)} to {stockLabel({ ...item, qty: item.qty + (qty ?? 0) })}. It will also be
         removed from the shopping list.
       </p>

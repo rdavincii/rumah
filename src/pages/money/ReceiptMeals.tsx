@@ -1,7 +1,7 @@
 // The "Log as meal" cards under a scanned receipt in the money sheet: one per food line, with the
 // suggested nutrition counting up like the scanned amount, tap to check or edit before saving.
 import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
 import { NumberInput, Switch, cx } from '@/components/ui';
 import type { Energy } from '@/lib/food/energy';
 import type { Macros, ReceiptMealLine } from '@/lib/food/fromReceipt';
@@ -84,8 +84,8 @@ export function ReceiptMeals({
             <PhotoButton src={r.photoUrl ?? null} name={r.name} onPick={(f) => onPhoto(r.key, f)} onRemove={() => onPhoto(r.key, null)} className="bg-surface" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[17px] text-ink">{r.name}</p>
-              <p className="truncate text-[13px] tabular-nums text-ink-3">
-                {r.qty > 1 ? `${r.qty} × ${formatRM(Math.round(r.amountSen / r.qty))} · ${formatRM(r.amountSen)}` : formatRM(r.amountSen)}
+              <p className="truncate text-[13px] text-ink-3">
+                {r.qty > 1 ? `${r.qty} × ${formatRM(Math.round(r.amountSen / r.qty))}, ${formatRM(r.amountSen)}` : formatRM(r.amountSen)}
               </p>
             </div>
             <span className="shrink-0 text-[15px] text-ink-2">Log as meal</span>
@@ -95,7 +95,7 @@ export function ReceiptMeals({
             <section aria-label={`Nutrition for ${r.name}`} className="px-4 pb-4">
               {r.photoState === 'reading' ? (
                 <p role="status" className="mb-1 flex min-h-8 items-center gap-2 text-[13px] text-ink-3">
-                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                  <DotSpinner size={13} />
                   Reading the photo…
                 </p>
               ) : r.photoState === 'failed' ? (
@@ -105,7 +105,7 @@ export function ReceiptMeals({
               ) : null}
               {r.lookup === 'looking' ? (
                 <p role="status" className="flex min-h-11 items-center gap-2 text-[15px] text-ink-3">
-                  <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                  <DotSpinner size={15} />
                   Looking up calories…
                 </p>
               ) : (
@@ -121,7 +121,7 @@ export function ReceiptMeals({
                       type="button"
                       onClick={() => onChange(r.key, { lookup: 'editing' })}
                       aria-label={`Edit the nutrition for ${r.name}`}
-                      className="grid w-full grid-cols-4 gap-2 text-left tabular-nums active:opacity-70"
+                      className="grid w-full grid-cols-4 gap-2 text-left active:opacity-70"
                     >
                       {KEYS.map((k) => (
                         <span key={k} className="min-w-0 rounded-lg bg-surface px-2 py-1.5 text-right">

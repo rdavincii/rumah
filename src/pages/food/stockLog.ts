@@ -20,13 +20,13 @@ import type { Meal } from '@/lib/food/types';
 import { TZ } from './useFood';
 import { askConfirm } from '@/features/me/ui/Confirm';
 
-/** "Used" tap: takes stock as before and, when the item's "Log to Food" is on, logs a meal (one Undo for both). */
-export function tapUsed(item: Item, memberId: string | undefined): void {
-  const amount = Math.min(tapAmount(item), item.qty);
+/** "Used" tap (or a pull on the gauge, with its own `take`): takes stock and, when the item's "Log to Food" is on, logs a meal (one Undo for both). */
+export function tapUsed(item: Item, memberId: string | undefined, take?: number): void {
+  const amount = Math.min(take ?? tapAmount(item), item.qty);
   const tables = appStore.getState().tables;
   const logMeal = !!memberId && eatLogPref(item);
   const food = logMeal ? itemFood(item, tables.foods) : null;
-  const { ops, meal } = consumeWithMealOps(item, { memberId }, { logMeal, memberId, food, tz: TZ });
+  const { ops, meal } = consumeWithMealOps(item, { memberId }, { logMeal, memberId, food, tz: TZ, amount: take });
   const base = `Used ${usedLabel(item, amount)} of ${item.name}. ${stockLabel({ ...item, qty: item.qty - amount })} left.`;
   const own = macrosLine(macrosForUnits(item, amount));
   const logged = meal ? ` Logged to Food${meal.kcal !== undefined ? ` (${meal.kcal} kcal)` : ''}.` : own ? ` ${own}` : '';

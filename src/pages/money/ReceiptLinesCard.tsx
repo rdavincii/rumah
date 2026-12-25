@@ -46,7 +46,7 @@ export function ReceiptLinesCard({
           <section key={kind} className="mt-3 min-w-0">
             <div className="mb-1.5 flex items-baseline justify-between px-4">
               <h3 className="text-[13px] font-medium text-ink-3">{label}</h3>
-              <span className="text-[13px] tabular-nums text-ink-3">{formatRM(linesTotalSen(rows))}</span>
+              <span className="text-[13px] text-ink-3">{formatRM(linesTotalSen(rows))}</span>
             </div>
             <div className="overflow-hidden rounded-2xl bg-muted">
               {rows.map((l, i) => {
@@ -55,9 +55,9 @@ export function ReceiptLinesCard({
                 const to = item ? `/item/${item.id}` : meal ? '/food' : null;
                 const qtyText = l.qty > 1 ? `${l.qty} × ${formatRM(Math.round((Number(l.totalSen) || 0) / l.qty))}` : '';
                 const sub = item
-                  ? [qtyText, item.name !== l.name ? item.name : ''].filter(Boolean).join(' · ') || 'In inventory'
+                  ? [qtyText, item.name !== l.name ? item.name : ''].filter(Boolean).join(', ') || 'In inventory'
                   : meal
-                    ? `Logged in Food${meal.kcal != null ? ` · ${Math.round(meal.kcal)} kcal` : ''}`
+                    ? `Logged in Food${meal.kcal != null ? `, ${Math.round(meal.kcal)} kcal` : ''}`
                     : qtyText;
                 const body = (
                   <>
@@ -65,7 +65,7 @@ export function ReceiptLinesCard({
                       <span className="block truncate text-[17px] text-ink">{l.name}</span>
                       {sub && <span className="block truncate text-[13px] text-ink-3">{sub}</span>}
                     </span>
-                    <span className="shrink-0 text-[17px] tabular-nums text-ink-2">{formatRM(Number(l.totalSen) || 0)}</span>
+                    <span className="shrink-0 text-[17px] text-ink-2">{formatRM(Number(l.totalSen) || 0)}</span>
                     {to && <ChevronRight size={16} className="shrink-0 text-ink-3" aria-hidden="true" />}
                   </>
                 );

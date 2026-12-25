@@ -2,7 +2,8 @@
 // Accepts PDF bank statements, screenshots/photos, or CSV files, parses 130.45- as Expense
 // and 20.00+ as Income, flags already-logged rows to prevent duplicates, and lets you edit before saving.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, FileText, Image as ImageIcon, Loader2, RotateCcw } from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
+import { Check, FileText, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import { remoteConfig, useApp, useMe } from '@/app/state';
 import { PhotoScanStage, useAnimeCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
@@ -199,8 +200,8 @@ export function StatementReview({ initialFile, onClose }: { initialFile?: File; 
         <div className="space-y-4 py-2">
           <p className="text-sm text-ink-2">
             Upload a bank statement PDF, CSV, or screenshot (e.g. Maybank MAE, CIMB, Touch ’n Go). Amounts ending with{' '}
-            <span className="font-medium text-ink tabular-nums">130.45-</span> count as expenses and{' '}
-            <span className="font-medium text-ok tabular-nums">20.00+</span> as income. Transactions already in your log are skipped automatically.
+            <span className="font-medium text-ink">130.45-</span> count as expenses and{' '}
+            <span className="font-medium text-ok">20.00+</span> as income. Transactions already in your log are skipped automatically.
           </p>
           <div className="grid grid-cols-2 gap-2.5">
             <Button variant="primary" size="lg" onClick={() => docRef.current?.click()}>
@@ -219,7 +220,7 @@ export function StatementReview({ initialFile, onClose }: { initialFile?: File; 
             <PhotoScanStage photoUrl={previewUrl} alt="Statement being read" label={`Reading ${fileName || 'statement'}…`} heightClass="h-64" />
           ) : (
             <div className="flex h-48 flex-col items-center justify-center gap-3 p-6 text-center">
-              <Loader2 size={26} className="animate-spin text-accent" />
+              <DotSpinner size={26} className="text-accent" />
               <p className="text-[15px] font-medium text-ink">Reading {fileName || 'statement'}…</p>
               <p className="text-xs text-ink-3">Checking amounts, +/- signs, and matching against your existing log.</p>
             </div>
@@ -247,13 +248,13 @@ export function StatementReview({ initialFile, onClose }: { initialFile?: File; 
           <div className="grid grid-cols-2 gap-2" data-scan-item>
             <div className="rounded-2xl bg-muted p-3">
               <p className="text-xs text-ink-3">Expenses ({summary.expenseCount})</p>
-              <p className="mt-0.5 font-rounded text-xl font-semibold tabular-nums text-ink">
+              <p className="mt-0.5 font-rounded text-xl font-semibold text-ink">
                 −{formatRM(Math.round(animExpSen))}
               </p>
             </div>
             <div className="rounded-2xl bg-muted p-3">
               <p className="text-xs text-ink-3">Income ({summary.incomeCount})</p>
-              <p className="mt-0.5 font-rounded text-xl font-semibold tabular-nums text-ok">
+              <p className="mt-0.5 font-rounded text-xl font-semibold text-ok">
                 +{formatRM(Math.round(animIncSen))}
               </p>
             </div>
@@ -280,7 +281,7 @@ export function StatementReview({ initialFile, onClose }: { initialFile?: File; 
 
           {dupCount > 0 && (
             <p className="rounded-xl bg-muted/70 px-3 py-2 text-xs text-ink-2" data-scan-item>
-              <span className="font-semibold text-ink tabular-nums">{dupCount}</span> transaction{dupCount === 1 ? ' matches' : 's match'} your existing log and {dupCount === 1 ? 'is' : 'are'} unticked so nothing duplicates.
+              <span className="font-semibold text-ink">{dupCount}</span> transaction{dupCount === 1 ? ' matches' : 's match'} your existing log and {dupCount === 1 ? 'is' : 'are'} unticked so nothing duplicates.
             </p>
           )}
 
@@ -335,13 +336,13 @@ function StatementRowCard({
           className="min-w-0 flex-1 text-left"
         >
           <p className="truncate text-[15px] font-medium text-ink">{row.description}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3 tabular-nums">
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
             <span>{formatDate(row.date)}</span>
-            <span>·</span>
+            <span>,</span>
             <span>{row.category}</span>
             {row.paymentMethod && (
               <>
-                <span>·</span>
+                <span>,</span>
                 <span>{row.paymentMethod}</span>
               </>
             )}
@@ -359,7 +360,7 @@ function StatementRowCard({
           }}
           aria-label={row.kind === 'expense' ? 'Expense (tap to switch to Income)' : 'Income (tap to switch to Expense)'}
           className={cx(
-            'shrink-0 rounded-lg px-2 py-1 text-right text-sm font-semibold tabular-nums active:opacity-70',
+            'shrink-0 rounded-lg px-2 py-1 text-right text-sm font-semibold active:opacity-70',
             row.kind === 'income' ? 'bg-ok/15 text-ok' : 'bg-surface text-ink',
           )}
         >
@@ -399,7 +400,7 @@ function StatementRowCard({
             onBlur={() => setAmtText((t) => settlePriceText(t))}
             placeholder="0.00"
             aria-label="Amount (RM)"
-            className="text-right tabular-nums"
+            className="text-right"
           />
           {row.kind === 'expense' ? (
             <Select value={row.category} onChange={(e) => onChange({ category: e.target.value })} aria-label="Category">

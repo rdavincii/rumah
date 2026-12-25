@@ -12,12 +12,12 @@ import type { RoutineState } from './skincareData';
 
 export const SHORT: Record<StepActive, string> = { vitamin_c: 'Vit C', niacinamide: 'Niac', retinol: 'Retin', aha_bha: 'Acid' };
 
-/** Per-active colours: vitamin C orange, niacinamide light blue, retinol light red, acids green. Tuned for light and dark mode. */
+/** One colour per active, with its name always written next to it. */
 export const ACTIVE_TONE: Record<StepActive, { border: string; text: string; fill: string; dot: string }> = {
-  vitamin_c: { border: 'border-orange-400', text: 'text-orange-700 dark:text-orange-300', fill: 'bg-orange-400/20 dark:bg-orange-400/25', dot: 'bg-orange-400' },
-  niacinamide: { border: 'border-sky-300 dark:border-sky-400', text: 'text-sky-700 dark:text-sky-300', fill: 'bg-sky-300/30 dark:bg-sky-400/25', dot: 'bg-sky-300 dark:bg-sky-400' },
-  retinol: { border: 'border-red-300 dark:border-red-400', text: 'text-red-700 dark:text-red-300', fill: 'bg-red-300/30 dark:bg-red-400/25', dot: 'bg-red-300 dark:bg-red-400' },
-  aha_bha: { border: 'border-emerald-400', text: 'text-emerald-700 dark:text-emerald-300', fill: 'bg-emerald-400/20 dark:bg-emerald-400/25', dot: 'bg-emerald-400' },
+  vitamin_c: { border: 'border-(--hot)', text: 'text-ink', fill: 'bg-[color-mix(in_oklab,var(--hot)_22%,transparent)]', dot: 'bg-(--hot)' },
+  niacinamide: { border: 'border-(--lit-3)', text: 'text-ink', fill: 'bg-[color-mix(in_oklab,var(--lit-3)_22%,transparent)]', dot: 'bg-(--lit-3)' },
+  retinol: { border: 'border-(--rose)', text: 'text-ink', fill: 'bg-[color-mix(in_oklab,var(--rose)_22%,transparent)]', dot: 'bg-(--rose)' },
+  aha_bha: { border: 'border-(--leaf)', text: 'text-ink', fill: 'bg-[color-mix(in_oklab,var(--leaf)_22%,transparent)]', dot: 'bg-(--leaf)' },
 };
 /** A routine with no active that day (just the basics). */
 const PLAIN_TONE = { border: 'border-line', text: 'text-ink-2', fill: 'bg-muted', dot: 'bg-line' };
@@ -80,7 +80,7 @@ export function WeekStrip({
           if (!future) logSkincare(ctx, period, date, done ? 'none' : 'done');
         }}
         className={cn(
-          'press flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg border-2 px-0.5 py-1 text-[11px] font-medium leading-tight',
+          'press flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg border-2 px-0.5 py-1 text-xs font-medium leading-tight',
           tone.border, tone.text,
           done && tone.fill,
           future && 'opacity-65',
@@ -145,7 +145,7 @@ export function WeekStrip({
                 aria-pressed={onSelectDay ? isSelected : undefined}
                 aria-label={`${long}${isToday ? ' (today)' : ''}: view or edit routine`}
                 className={cn(
-                  'press mx-auto block w-full rounded-full py-0.5 text-[11px] font-semibold transition-colors',
+                  'press mx-auto block w-full rounded-full py-0.5 text-xs font-semibold transition-colors',
                   isSelected
                     ? 'bg-accent text-accent-ink'
                     : isToday

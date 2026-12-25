@@ -18,22 +18,22 @@ export interface CategoryInfo {
   id: Category;
   label: string;
   icon: LucideIcon;
-  /** Chart colour. */
+  /** A colour for the category, for the older charts. Mid tones that read on dark and on white. */
   color: string;
 }
 
 export const CATEGORIES: CategoryInfo[] = [
-  { id: 'pantry', label: 'Pantry', icon: Wheat, color: '#0f5e5c' },
-  { id: 'fresh', label: 'Fresh', icon: Apple, color: '#3f8f6b' },
-  { id: 'frozen', label: 'Frozen', icon: Snowflake, color: '#5b8db8' },
-  { id: 'beverages', label: 'Beverages', icon: Coffee, color: '#8a6a4f' },
-  { id: 'bath', label: 'Bath', icon: Bath, color: '#4aa3a1' },
-  { id: 'skincare', label: 'Skincare', icon: Sparkles, color: '#c78a9b' },
-  { id: 'toiletries', label: 'Toiletries', icon: Droplets, color: '#7c8fc4' },
-  { id: 'cleaning', label: 'Cleaning', icon: SprayCan, color: '#d29a3a' },
-  { id: 'laundry', label: 'Laundry', icon: Shirt, color: '#9a7cc4' },
-  { id: 'household', label: 'Household', icon: Wrench, color: '#7a8580' },
-  { id: 'other', label: 'Other', icon: Package, color: '#a3a8a5' },
+  { id: 'pantry', label: 'Pantry', icon: Wheat, color: '#c98f45' },
+  { id: 'fresh', label: 'Fresh', icon: Apple, color: '#5fa869' },
+  { id: 'frozen', label: 'Frozen', icon: Snowflake, color: '#5f9fcc' },
+  { id: 'beverages', label: 'Beverages', icon: Coffee, color: '#a8684a' },
+  { id: 'bath', label: 'Bath', icon: Bath, color: '#37a3a0' },
+  { id: 'skincare', label: 'Skincare', icon: Sparkles, color: '#cf7b93' },
+  { id: 'toiletries', label: 'Toiletries', icon: Droplets, color: '#7a8dd6' },
+  { id: 'cleaning', label: 'Cleaning', icon: SprayCan, color: '#b5a637' },
+  { id: 'laundry', label: 'Laundry', icon: Shirt, color: '#9d7cd4' },
+  { id: 'household', label: 'Household', icon: Wrench, color: '#7d92a3' },
+  { id: 'other', label: 'Other', icon: Package, color: '#93a0ab' },
 ];
 
 const BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));

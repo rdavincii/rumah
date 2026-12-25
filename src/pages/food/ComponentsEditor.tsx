@@ -5,7 +5,8 @@
 // The globe button next to the name looks it up online and fills that same row. "From inventory"
 // adds a stock item; saving the meal takes those portions from stock. Totals follow the items.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Loader2, Package, Plus, Trash2 } from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
+import { Globe, Package, Plus, Trash2 } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { Input } from '@/components/ui';
 import { SwipeActions } from '@/components/SwipeActions';
@@ -96,12 +97,12 @@ export function ComponentsEditor({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-medium">{p.name || `Item ${i + 1}`}</span>
-                    <span className="block truncate text-[13px] text-ink-3 tabular-nums">
+                    <span className="block truncate text-[13px] text-ink-3">
                       {portionText(p.qty, p.unit) || 'Tap to set portion'}
-                      {p.itemId ? (p.eventId ? ' · taken from stock' : ' · from stock') : ''}
+                      {p.itemId ? (p.eventId ? ', taken from stock' : ', from stock') : ''}
                     </span>
                   </span>
-                  <span className="shrink-0 text-right whitespace-nowrap tabular-nums">
+                  <span className="shrink-0 text-right whitespace-nowrap">
                     <span className={p.kcal == null ? 'text-[15px] text-warn' : 'text-[15px]'}>{p.kcal == null ? '–' : en.s(p.kcal)}</span>
                     <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
                   </span>
@@ -141,10 +142,10 @@ export function ComponentsEditor({
           </li>
         )}
       </ul>
-      <p className="flex min-w-0 items-baseline gap-3 pt-2 text-[13px] tabular-nums">
+      <p className="flex min-w-0 items-baseline gap-3 pt-2 text-[13px]">
         <span className="shrink-0 text-ink-2">Total</span>
         <span className="min-w-0 flex-1 truncate text-right text-ink-3">
-          P {t.proteinG ?? '–'} · C {t.carbsG ?? '–'} · F {t.fatG ?? '–'} g
+          P {t.proteinG ?? '–'}, C {t.carbsG ?? '–'}, F {t.fatG ?? '–'} g
         </span>
         <span className="shrink-0 text-[15px] font-medium text-ink">{t.kcal == null ? '– ' + en.unit : en.fmt(t.kcal)}</span>
       </p>
@@ -185,7 +186,7 @@ function PartEditor({
   };
   const label = part.name || `item ${index + 1}`;
   const n = partNutrition(bp);
-  const macros = [n.proteinG != null && `P ${n.proteinG}`, n.carbsG != null && `C ${n.carbsG}`, n.fatG != null && `F ${n.fatG} g`].filter(Boolean).join(' · ');
+  const macros = [n.proteinG != null && `P ${n.proteinG}`, n.carbsG != null && `C ${n.carbsG}`, n.fatG != null && `F ${n.fatG} g`].filter(Boolean).join(', ');
 
   // Suggestions show live once the name is typed in this editor, and hide after a pick.
   const [typed, setTyped] = useState(fresh);
@@ -302,7 +303,7 @@ function PartEditor({
           className="flex size-11 items-center justify-center rounded-xl bg-muted text-ink-2 active:opacity-60 disabled:opacity-60"
         >
           {busy ? (
-            <Loader2 size={18} strokeWidth={1.75} className="animate-spin motion-reduce:animate-none" aria-hidden />
+            <DotSpinner size={18} />
           ) : (
             <Globe size={18} strokeWidth={1.75} aria-hidden />
           )}
@@ -367,7 +368,7 @@ function PartEditor({
         >
           <Trash2 size={18} strokeWidth={1.75} aria-hidden />
         </button>
-        <span className="min-w-0 flex-1 truncate text-right text-[13px] text-ink-3 tabular-nums">{macros}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[13px] text-ink-3">{macros}</span>
         <button
           type="button"
           onClick={onDone}
@@ -387,9 +388,9 @@ function SuggestionRow({ name, portion, tag, kcal, onPick }: { name: string; por
       <button type="button" onClick={onPick} className="flex min-h-11 w-full min-w-0 items-center gap-3 px-3 py-1.5 text-left active:opacity-60">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px]">{name}</span>
-          <span className="block truncate text-[13px] text-ink-3">{[portion, tag].filter(Boolean).join(' · ')}</span>
+          <span className="block truncate text-[13px] text-ink-3">{[portion, tag].filter(Boolean).join(', ')}</span>
         </span>
-        <span className="shrink-0 text-[15px] tabular-nums">
+        <span className="shrink-0 text-[15px]">
           {kcal == null ? '–' : en.s(kcal)}
           <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
         </span>

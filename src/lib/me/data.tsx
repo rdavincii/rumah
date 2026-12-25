@@ -15,7 +15,7 @@ import type { Profile, TableMap, TableName } from './db';
 export { PROFILE_DEFAULTS };
 
 setToastSink((text, opts) => {
-  const msg = opts.detail ? `${text} - ${opts.detail}` : text;
+  const msg = opts.detail ? `${text}. ${opts.detail}` : text;
   rumahToast(msg, opts.action?.run, opts.ms ?? (opts.action ? 6000 : 3200));
 });
 

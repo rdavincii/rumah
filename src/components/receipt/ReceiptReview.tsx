@@ -4,6 +4,7 @@
 // logs the meals with their prices and ticks the shopping list, all in one commitWithUndo.
 // Pure planning lives in src/lib/receiptSave.ts; matching / discounts / duplicates in src/lib/receipt.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Figure } from '@/components/Dots';
 import { AlertTriangle, Camera, Check, ChevronRight, Images, LayoutGrid, Link2, List, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
 import { sheetsRef } from '@/app/sheets';
@@ -79,7 +80,7 @@ function GroupHeader({ children, sen }: { children: ReactNode; sen?: number }) {
   return (
     <div className="mb-1.5 mt-5 flex items-baseline justify-between px-4">
       <h3 className="text-[13px] font-medium text-ink-3">{children}</h3>
-      {sen != null && <span className="text-[13px] tabular-nums text-ink-3">{formatRM(sen)}</span>}
+      {sen != null && <span className="text-[13px] text-ink-3">{formatRM(sen)}</span>}
     </div>
   );
 }
@@ -88,9 +89,9 @@ function GroupHeader({ children, sen }: { children: ReactNode; sen?: number }) {
 function ActionSheet({ title, actions, onClose }: { title?: string; actions: { label: string; run: () => void; destructive?: boolean }[]; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title ?? 'Options'}>
-      <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="animate-fade absolute inset-0 bg-scrim" onClick={onClose} />
       <div className="animate-sheet pb-safe relative w-full max-w-lg px-2 pb-2">
-        <div className="divide-y divide-line overflow-hidden rounded-[14px] bg-surface">
+        <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface">
           {title && <p className="px-4 py-3 text-center text-[13px] text-ink-3">{title}</p>}
           {actions.map((a) => (
             <button
@@ -106,7 +107,7 @@ function ActionSheet({ title, actions, onClose }: { title?: string; actions: { l
             </button>
           ))}
         </div>
-        <button type="button" onClick={onClose} className="mt-2 h-14 w-full rounded-[14px] bg-surface text-[20px] font-semibold text-accent active:bg-muted">
+        <button type="button" onClick={onClose} className="mt-2 h-14 w-full rounded-xl bg-surface text-[20px] font-semibold text-accent active:bg-muted">
           Cancel
         </button>
       </div>
@@ -290,7 +291,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
           nutritionSource: 'ai',
           confidence: 'medium',
           note: f.note,
-          basis: `${q === 1 ? f.serving : `${q} × ${f.serving}`} · AI estimate`,
+          basis: `${q === 1 ? f.serving : `${q} × ${f.serving}`}, AI estimate`,
         });
       })
       .catch(() => done({ lookup: 'none' }));
@@ -328,7 +329,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
             nutritionSource: typed.length ? 'manual' : 'ai',
             confidence: 'medium',
             servingLabel: r.qty > 1 ? `${r.qty} servings, from photo` : '1 serving, from photo',
-            basis: 'From your photo · AI estimate',
+            basis: 'From your photo, AI estimate',
           };
         }),
       );
@@ -399,7 +400,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
     if (plan.added) parts.push(`${plan.added} new item${plan.added === 1 ? '' : 's'}`);
     if (plan.meals) parts.push(`${plan.meals} meal${plan.meals === 1 ? '' : 's'} logged`);
     const alert = checkBudget({ add: { id: plan.expenseId, ts: Date.now(), amountSen: plan.amountSen, category: pickedCat, scope, memberId } });
-    commitWithUndo(plan.ops, withAlert(parts.join(' · '), alert));
+    commitWithUndo(plan.ops, withAlert(parts.join(', '), alert));
 
     // Dish photos go onto their meals, unless "keep meal photos" is off (then they only read the macros).
     const logged = mealCards.filter((r) => r.on && plan.mealIds[r.key]);
@@ -437,7 +438,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         value={r.amountSen / 100}
         onChange={(n) => update(r.key, { amountSen: Math.round((n ?? 0) * 100) })}
         aria-label={`Price of ${r.name} in RM`}
-        className="bg-surface! px-2! text-right tabular-nums"
+        className="bg-surface! px-2! text-right"
       />
     </div>
   );
@@ -470,7 +471,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         footer={
           phase === 'review' ? (
             <Button variant="primary" size="lg" className="w-full" disabled={totalSen <= 0} onClick={() => save()}>
-              Save receipt · {formatRM(totalSen)}
+              Save receipt, {formatRM(totalSen)}
             </Button>
           ) : undefined
         }
@@ -516,7 +517,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         )}
 
         {phase === 'reading' && (
-          <div className="mx-auto mt-2 max-w-[300px] overflow-hidden rounded-[22px] bg-muted" role="status" aria-live="polite">
+          <div className="mx-auto mt-2 max-w-[300px] overflow-hidden rounded-3xl bg-muted" role="status" aria-live="polite">
             <PhotoScanStage
               photoUrl={photoUrl}
               alt="Receipt being read"
@@ -553,13 +554,12 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
         {phase === 'review' && (
           <div ref={reviewRef} className="min-w-0 pb-2">
             <div className="flex flex-col items-center pt-4" data-scan-item>
-              <p className="font-rounded text-[40px] font-semibold tabular-nums tracking-tight text-ink" aria-label={`Total ${formatRM(totalSen)}`}>
-                <span className="mr-1.5 text-[26px] text-ink-3">RM</span>
-                {(Math.round(shown) / 100).toFixed(2)}
+              <p aria-label={`Total ${formatRM(totalSen)}`}>
+                <Figure size="xl">{`RM ${(Math.round(shown) / 100).toFixed(2)}`}</Figure>
               </p>
-              <p className="text-[13px] text-ink-3">
+              <p className="mt-3 text-[13px] text-ink-3">
                 {rows.length} line{rows.length === 1 ? '' : 's'}
-                {store ? ` · ${store}` : ''}
+                {store ? `, ${store}` : ''}
               </p>
             </div>
 
@@ -648,7 +648,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
                       role="radio"
                       aria-checked={scope === v}
                       onClick={() => setScope(v)}
-                      className={cx('h-8 rounded-[7px] px-3 text-[13px] font-medium', scope === v ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink')}
+                      className={cx('h-8 rounded-[9px] px-3 text-[13px] font-medium', scope === v ? 'bg-thumb text-ink shadow-[0_1px_3px_var(--shade)]' : 'text-ink')}
                     >
                       {label}
                     </button>
@@ -673,13 +673,13 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
                       <div className="flex min-h-[56px] items-center gap-2 py-2 pl-4 pr-1">
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[17px] text-ink">{r.name}</p>
-                          <p className="truncate text-[13px] tabular-nums text-ink-3">
+                          <p className="truncate text-[13px] text-ink-3">
                             {[
                               r.qty > 1 ? `${r.qty} × ${formatRM(Math.round(r.amountSen / r.qty))}` : '',
                               r.itemId ? priceChangeNote(tables.purchases, r.itemId, r.amountSen / 100 / (r.qty > 0 ? r.qty : 1)) : '',
                             ]
                               .filter(Boolean)
-                              .join(' · ') || (r.rawName && r.rawName !== r.name ? r.rawName : '')}
+                              .join(', ') || (r.rawName && r.rawName !== r.name ? r.rawName : '')}
                           </p>
                         </div>
                         {priceInput(r)}
@@ -755,7 +755,7 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
                     <Link2 size={18} className="shrink-0 text-accent" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[17px] text-ink">{linked.name}</p>
-                      <p className="truncate text-[13px] text-ink-3">Linked to {linkMeal?.foodName ?? 'your meal'} · {formatRM(linked.amountSen)}</p>
+                      <p className="truncate text-[13px] text-ink-3">Linked to {linkMeal?.foodName ?? 'your meal'}, {formatRM(linked.amountSen)}</p>
                     </div>
                     <button type="button" onClick={() => setLinkAsk(true)} className="h-11 shrink-0 px-3 text-[15px] font-medium text-accent active:opacity-60">
                       Change
@@ -866,8 +866,8 @@ export function ReceiptReview({ file, parsed, linkMealId, from = 'home', scope: 
 
       {dup && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-8" role="alertdialog" aria-modal="true" aria-label="Already saved">
-          <div className="animate-fade absolute inset-0 bg-black/40" onClick={() => setDup(null)} />
-          <div className="relative w-full max-w-[270px] overflow-hidden rounded-[14px] bg-surface text-center">
+          <div className="animate-fade absolute inset-0 bg-scrim" onClick={() => setDup(null)} />
+          <div className="relative w-full max-w-[270px] overflow-hidden rounded-xl bg-surface text-center">
             <div className="px-4 pb-4 pt-5">
               <p className="text-[17px] font-semibold">Already saved?</p>
               <p className="mt-1 text-[13px] text-ink-2">

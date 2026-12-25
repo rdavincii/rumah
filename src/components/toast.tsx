@@ -56,12 +56,12 @@ export function Toaster() {
   const view = t ?? shown;
   if (!view) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(140px+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(92px+var(--tray,0px)+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 md:bottom-[calc(24px+var(--tray,0px))] md:pl-58">
       <div
         key={view.id}
         role="status"
         data-state={t && openId === view.id ? 'open' : 'closed'}
-        className="toast pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[15px] text-bg shadow-lg"
+        className="toast pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[15px] text-bg shadow-[0_8px_24px_var(--shade)]"
       >
         <span className="flex-1">{view.message}</span>
         {view.undo && (

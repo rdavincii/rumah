@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 import { markRouteChange } from '@/lib/motion';
 import { ChevronRight } from 'lucide-react';
 import { EmptyFigure, type EmptyFigureName } from './EmptyFigure';
+import { Gauge } from './Dots';
 import { DateTimeField } from '@/components/DateTimeField';
 import { isoDate } from '@/lib/dates';
 import { cleanDecimalTyping, decimalInputProps, parseDecimal } from '@/lib/decimal';
@@ -38,8 +39,8 @@ export function Card({ children, className, onClick }: { children: ReactNode; cl
           : undefined
       }
       className={cx(
-        // An iOS inset grouped section: plain secondary background, 12px corners, no ring or shadow.
-        'min-w-0 rounded-2xl bg-surface',
+        // One panel on the board: a hairline edge, no shadow, never inside another Card.
+        'panel min-w-0',
         onClick && 'cursor-pointer transition-opacity active:opacity-60',
         className,
       )}
@@ -51,9 +52,9 @@ export function Card({ children, className, onClick }: { children: ReactNode; cl
 
 /**
  * One button system (DESIGN.md: Buttons).
- * - filled: tint fill, white text. The one main action on a screen or sheet.
- * - tinted: soft tint fill, tint text. Secondary actions.
- * - plain: tint text only. Tertiary actions, links in rows.
+ * - filled: accent fill, accent-ink text. The one main action on a screen or sheet.
+ * - tinted: quiet fill, plain text. Secondary actions.
+ * - plain: accent text only. Tertiary actions, links in rows.
  * - destructive: red text on a soft red fill.
  * Older names still work: primary = filled, tint/soft/outline = tinted, ghost = plain, danger = destructive.
  */
@@ -63,20 +64,20 @@ export type ButtonSize = 'sm' | 'md' | 'lg';
 const VARIANT_CLS: Record<ButtonVariant, string> = {
   filled: 'bg-accent text-accent-ink',
   primary: 'bg-accent text-accent-ink',
-  tinted: 'bg-accent-soft text-accent',
-  tint: 'bg-accent-soft text-accent',
-  soft: 'bg-accent-soft text-accent',
-  outline: 'bg-accent-soft text-accent',
+  tinted: 'bg-muted text-ink',
+  tint: 'bg-muted text-ink',
+  soft: 'bg-muted text-ink',
+  outline: 'bg-muted text-ink',
   plain: 'text-accent',
   ghost: 'text-accent',
   destructive: 'bg-danger-soft text-danger',
   danger: 'bg-danger-soft text-danger',
 };
 const SIZE_CLS: Record<ButtonSize, string> = {
-  // 34pt compact (with a 44pt hit area), 44pt regular, 50pt for the main action in a sheet.
-  sm: 'hit-44 h-[34px] px-3.5 text-[15px]',
+  // 36 compact (with a 44 hit area), 44 regular, 52 for the main action in a sheet.
+  sm: 'hit-44 h-9 px-3.5 text-[15px]',
   md: 'h-11 px-4 text-[17px]',
-  lg: 'h-[50px] px-5 text-[17px]',
+  lg: 'h-13 px-5 text-[17px]',
 };
 
 /** Class string for anything that should look like a Button (e.g. a Link or a file label). */
@@ -111,7 +112,7 @@ export function IconButton({ className, children, label, ...rest }: ButtonHTMLAt
       aria-label={label}
       title={label}
       {...rest}
-      className={cx('hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent transition-[opacity,scale] duration-(--duration-fast) ease-(--ease-out) active:scale-[0.92] active:opacity-60', className)}
+      className={cx('hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-[background-color,opacity,scale] duration-(--duration-fast) ease-(--ease-out) hover:bg-muted active:scale-[0.94] active:opacity-70 disabled:opacity-35', className)}
     >
       {children}
     </button>
@@ -135,7 +136,7 @@ export function Chip({
       onClick={onClick}
       aria-pressed={active === undefined ? undefined : active}
       className={cx(
-        'hit-44 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] font-medium transition-[background-color,color,scale] duration-(--duration-fast) ease-(--ease-out) active:scale-[0.96]',
+        'hit-44 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[15px] font-medium transition-[background-color,color,scale] duration-(--duration-fast) ease-(--ease-out) active:scale-[0.96]',
         active ? 'bg-accent text-accent-ink' : 'bg-muted text-ink',
         className,
       )}
@@ -149,7 +150,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+        'inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-semibold whitespace-nowrap',
         tone === 'neutral' && 'bg-muted text-ink-2',
         tone === 'warn' && 'bg-warn-soft text-warn',
         tone === 'danger' && 'bg-danger-soft text-danger',
@@ -162,15 +163,9 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn
   );
 }
 
-export function ProgressBar({ value, tone = 'accent' }: { value: number; tone?: 'accent' | 'warn' | 'danger' }) {
-  return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      <div
-        className={cx('h-full w-full rounded-full transition-transform duration-(--duration-base) ease-out motion-reduce:transition-none', tone === 'accent' && 'bg-accent', tone === 'warn' && 'bg-warn', tone === 'danger' && 'bg-danger')}
-        style={{ transform: `translateX(${Math.round(Math.max(0, Math.min(1, value)) * 100) - 100}%)` }}
-      />
-    </div>
-  );
+/** A level as one line of dots. `dots`: how many fit well in its width. */
+export function ProgressBar({ value, tone = 'accent', dots = 32 }: { value: number; tone?: 'accent' | 'warn' | 'danger' | 'plain'; dots?: number }) {
+  return <Gauge fill={value} cols={dots} rows={1} dir="right" tone={tone === 'danger' ? 'bad' : tone === 'plain' ? 'lit' : 'hot'} className="w-full" />;
 }
 
 export function Avatar({ member, size = 28, ring }: { member?: Member; size?: number; ring?: boolean }) {
@@ -186,10 +181,10 @@ export function Avatar({ member, size = 28, ring }: { member?: Member; size?: nu
   );
 }
 
-export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function SectionTitle({ children, action, flush }: { children: ReactNode; action?: ReactNode; /** No space above: the section is placed by its parent. */ flush?: boolean }) {
   return (
-    <div className="mb-2 mt-7 flex min-h-7 items-end justify-between gap-3">
-      <h2 className="min-w-0 text-[22px] font-semibold leading-7 tracking-tight">{children}</h2>
+    <div className={cx('mb-2.5 flex min-h-8 items-center justify-between gap-3', !flush && 'mt-8')}>
+      <h2 className="min-w-0 text-lg font-semibold">{children}</h2>
       {action}
     </div>
   );
@@ -211,7 +206,7 @@ export function Empty({ icon, figure, title, body, action }: { icon?: ReactNode;
 const sheetStack: object[] = [];
 
 /** Sheet close duration; matches --duration-sheet in index.css. */
-export const SHEET_MS = 360;
+export const SHEET_MS = 340;
 /** No animation in test DOMs (no matchMedia), so closed sheets leave the tree at once. */
 export function motionOff() {
   return typeof window === 'undefined' || typeof window.matchMedia !== 'function' || /jsdom/i.test(navigator.userAgent);
@@ -389,23 +384,23 @@ export function Sheet({
       aria-modal="true"
       aria-label={c.title}
     >
-      <div data-state={state} className="sheet-backdrop touch-none absolute inset-0 bg-black/40" onClick={onClose} />
+      <div data-state={state} className="sheet-backdrop touch-none absolute inset-0 bg-scrim" onClick={onClose} />
       <div
         ref={panelRef}
         data-state={state}
         className={cx(
-          'sheet-panel relative flex w-full min-w-0 max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface shadow-[0_-4px_24px_rgba(0,0,0,0.12)] sm:rounded-3xl',
+          'sheet-panel relative flex w-full min-w-0 max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface sm:rounded-3xl',
           tall ? 'h-[92dvh]' : 'max-h-[92dvh]',
         )}
       >
         <div className="shrink-0 touch-none" {...dragHandlers}>
-          <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
+          <div className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-line sm:hidden" aria-hidden="true" />
           {c.header ?? (
-            // iOS sheet nav bar: Cancel on the left for forms (the footer holds Save), Done on the right otherwise.
+            // Sheet title row: Cancel on the left for forms (the footer holds Save), Done on the right otherwise.
             <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pb-1">
               <div className="min-w-0">
                 {c.footer && (
-                  <button type="button" onClick={onClose} className="-ml-1 h-11 px-1 text-[17px] text-accent">
+                  <button type="button" onClick={onClose} className="-ml-1 h-11 px-1 text-[17px] text-ink-2">
                     Cancel
                   </button>
                 )}
@@ -508,13 +503,13 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const inputCls =
-  'h-11 w-full min-w-0 rounded-xl border-0 bg-muted px-3 text-[17px] text-ink outline-none transition-[box-shadow] focus:ring-2 focus:ring-accent/40 placeholder:text-ink-3';
+  'h-11 w-full min-w-0 rounded-xl border-0 bg-muted px-3.5 text-[17px] text-ink outline-none transition-[box-shadow] focus:ring-2 focus:ring-accent/60 placeholder:text-ink-3';
 
 /** Number fields: the same grey tile, and on focus it stays grey with no tint ring (value is selected). */
 const numberCls =
   'h-11 w-full min-w-0 rounded-xl border-0 bg-muted px-3 text-[17px] text-ink outline-none placeholder:text-ink-3 focus:bg-muted';
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input {...props} className={cx(inputCls, props.className)} />;
 }
 
@@ -843,7 +838,7 @@ export function SegmentThumb({ index, count }: { index: number; count: number })
   return (
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-[7px] bg-surface shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] transition-transform duration-(--duration-base) ease-(--ease-out) motion-reduce:transition-none dark:bg-[#636366]"
+      className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-[9px] bg-thumb shadow-[0_1px_3px_var(--shade)] transition-transform duration-(--duration-base) ease-(--ease-out) motion-reduce:transition-none"
       style={{ width: `calc((100% - 4px) / ${count})`, transform: `translateX(${index * 100}%)` }}
     />
   );
@@ -862,7 +857,7 @@ export function Segmented<T extends string>({
 }) {
   const index = options.findIndex((o) => o.value === value);
   return (
-    <div className="relative flex min-w-0 rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label={ariaLabel}>
+    <div className="relative flex min-w-0 rounded-xl bg-muted p-0.5" role="radiogroup" aria-label={ariaLabel}>
       {index >= 0 && <SegmentThumb index={index} count={options.length} />}
       {options.map((o) => (
         <button
@@ -872,8 +867,8 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'relative h-8 min-w-0 flex-1 truncate rounded-[7px] px-1 text-[13px] text-ink transition-[opacity,scale] active:scale-100',
-            value === o.value ? 'font-semibold' : 'font-medium',
+            'hit-44 h-9 min-w-0 flex-1 truncate rounded-[9px] px-1 text-[15px] transition-[opacity,scale,color] active:scale-100',
+            value === o.value ? 'font-semibold text-ink' : 'font-medium text-ink-2',
           )}
         >
           {o.label}
@@ -892,7 +887,30 @@ export function ChipRow({ children, className, 'aria-label': ariaLabel }: { chil
   );
 }
 
-/** iOS switch (51 x 31). Green when on, like Settings. */
+/** One line of chips that you push sideways with a finger, edge to edge on a phone. Only the line moves, never the page. */
+export function ChipStrip({ children, className, 'aria-label': ariaLabel }: { children: ReactNode; className?: string; 'aria-label'?: string }) {
+  return (
+    <div className={cx('scrollbar-none -mx-4 flex gap-2 overflow-x-auto overflow-y-hidden px-4 py-1 touch-pan-x [&>*]:shrink-0 md:mx-0 md:flex-wrap md:px-0', className)} role={ariaLabel ? 'group' : undefined} aria-label={ariaLabel}>
+      {children}
+    </div>
+  );
+}
+
+/** The look of every on/off switch: gold with a dark knob when on. The button around it carries the role and label. */
+export function SwitchTrack({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" className={cx('relative block h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-accent' : 'bg-line')}>
+      <span
+        className={cx(
+          'absolute left-0.5 top-0.5 h-[27px] w-[27px] rounded-full transition-[translate,background-color] duration-200 ease-ios',
+          on ? 'translate-x-5 bg-pop-ink' : 'bg-white',
+        )}
+      />
+    </span>
+  );
+}
+
+/** On / off switch (51 x 31), in the accent when on. */
 export function Switch({
   checked,
   onChange,
@@ -914,19 +932,9 @@ export function Switch({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cx(
-        'relative inline-flex h-[31px] w-[51px] shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 disabled:opacity-40',
-        checked ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted',
-        className,
-      )}
+      className={cx('shrink-0 rounded-full disabled:opacity-40', className)}
     >
-      <span
-        aria-hidden="true"
-        className={cx(
-          'h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200 ease-ios',
-          checked ? 'translate-x-5' : 'translate-x-0',
-        )}
-      />
+      <SwitchTrack on={checked} />
     </button>
   );
 }
@@ -936,7 +944,7 @@ export function Group({ children, header, footer, className, inset }: { children
   return (
     <section className={cx('min-w-0', className)}>
       {header && <h3 className="mb-1.5 px-4 text-[13px] text-ink-3">{header}</h3>}
-      <div className="ios-list min-w-0 overflow-hidden rounded-2xl bg-surface" style={inset ? ({ '--sep-inset': `${inset}px` } as CSSProperties) : undefined}>
+      <div className="ios-list min-w-0 overflow-hidden panel" style={inset ? ({ '--sep-inset': `${inset}px` } as CSSProperties) : undefined}>
         {children}
       </div>
       {footer && <p className="mt-1.5 px-4 text-[13px] text-ink-3">{footer}</p>}

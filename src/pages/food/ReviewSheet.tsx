@@ -1,22 +1,24 @@
 // Review what the quick log / search / scan found before saving: a spend and/or a meal per entry.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Figure } from '@/components/Dots';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useApp } from '@/app/state';
 import { useAnimeCountUp, useStaggerScanItems } from '@/components/scanMotion';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, cx } from '@/components/ui';
+import { Badge, Button, DateInput, Field, Input, Segmented, Select, Sheet, TimeInput, SwitchTrack } from '@/components/ui';
 import { StoreInput } from '@/components/BuySheet';
 import { PaidWithPicker } from './PaidWithField';
 import { PhotoButton } from './PhotoSourceSheet';
 import { convertQty, foodByKey, scaleByUnit, servingGrams, unitOptions } from '@/lib/food/foods';
-import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type MealType, type Portion } from '@/lib/food/model';
+import { CATEGORIES, MEAL_TYPES, type Category, type Draft, type FoodRef, type Portion } from '@/lib/food/model';
 import { useEnergy } from '@/lib/food/energy';
 import { parseToSen, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
 import { decimalInputProps } from '@/lib/decimal';
 import { foodsToRemember } from '@/lib/food/myFoods';
 import { draftsToOps, saveFoodOps } from '@/lib/food/ops';
-import { fromFormFields, hourOf, toFormFields } from '@/lib/food/time';
+import { fromFormFields, toFormFields } from '@/lib/food/time';
+import { mealTypeAt } from './mealType';
 import type { FoodRow, InputSource, SpendScope } from '@/lib/food/types';
 import { newId } from '@/lib/ops';
 import { attachPhotoTo } from '@/lib/photos';
@@ -33,10 +35,7 @@ export interface ReviewState {
   transcript?: string;
 }
 
-export function mealTypeAt(ts: number): MealType {
-  const h = hourOf(ts, TZ);
-  return h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 20 ? 'Snack' : 'Dinner';
-}
+export { mealTypeAt };
 
 export function blankMeal(item: string, ts: number): NonNullable<Draft['meal']> {
   return {
@@ -157,11 +156,8 @@ export function ReviewSheet({
         <Toggle label="Save the photo with the meal" on={keepPhoto} onToggle={setKeepPhoto} />
       )}
       {macroTotals && (
-        <div className="mb-3 flex items-baseline justify-between gap-2 rounded-2xl bg-muted px-4 py-2.5 tabular-nums">
-          <div>
-            <span className="font-rounded text-2xl font-semibold text-ink">{Math.round(animKcal)}</span>
-            <span className="ml-1 text-xs font-medium text-ink-3">kcal</span>
-          </div>
+        <div className="mb-3 flex items-end justify-between gap-2 rounded-2xl bg-muted px-4 py-3.5">
+          <Figure>{`${Math.round(animKcal)} kcal`}</Figure>
           <div className="flex items-center gap-3 text-xs text-ink-2">
             <span><strong className="font-semibold text-ink">P</strong> {(Math.round(animP * 10) / 10).toFixed(macroTotals.p % 1 ? 1 : 0)}g</span>
             <span><strong className="font-semibold text-ink">C</strong> {(Math.round(animC * 10) / 10).toFixed(macroTotals.c % 1 ? 1 : 0)}g</span>
@@ -272,7 +268,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
               enterKeyHint="done"
               name="price"
               autoComplete="off"
-              className="px-2! text-right tabular-nums"
+              className="px-2! text-right"
               maxLength={7}
               value={amountText}
               placeholder="0.00"
@@ -329,7 +325,7 @@ function DraftEditor({ d, myFoods, onChange, onRemove }: { d: Draft; myFoods: Fo
           <div className="mb-3 flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-[15px]">
               <span className="font-medium">{meal.foodName || d.item || 'Food'}</span>
-              <span className="text-ink-3"> · {meal.servingLabel}</span>
+              <span className="text-ink-3">, {meal.servingLabel}</span>
             </p>
             <ConfidenceBadge c={meal.confidence} src={meal.nutritionSource} />
             <Button size="sm" variant="soft" onClick={() => setPicking((p) => !p)}>
@@ -462,7 +458,7 @@ function MacroBox({
       name={label}
       autoComplete="off"
       placeholder={placeholder}
-      className="px-2 text-center tabular-nums"
+      className="px-2 text-center"
       onChange={(e) => {
         setText(e.target.value);
         const t = num(e.target.value);
@@ -493,9 +489,7 @@ export function Toggle({ label, on, onToggle }: { label: string; on: boolean; on
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onToggle(!on)} className="mt-1 flex w-full items-center justify-between py-2 text-[15px] font-medium">
       {label}
-      <span className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-ok' : 'bg-muted')}>
-        <span className={cx('absolute left-0.5 top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', on ? 'translate-x-5' : 'translate-x-0')} />
-      </span>
+      <SwitchTrack on={on} />
     </button>
   );
 }

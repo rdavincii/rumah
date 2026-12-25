@@ -46,7 +46,7 @@ export function macrosLine(m: Macros | null, energy: 'kcal' | 'kj' = 'kcal'): st
   if (m.proteinG !== undefined) parts.push(`P ${m.proteinG} g`);
   if (m.carbsG !== undefined) parts.push(`C ${m.carbsG} g`);
   if (m.fatG !== undefined) parts.push(`F ${m.fatG} g`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 /* ── AI suggestion: prompt in, checked numbers out (pure) ──────────────────── */

@@ -1,13 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, ClipboardCheck, Home as HomeIcon, Plus, Trash2, User } from 'lucide-react';
-import { commit, useApp, useMe, useMembersMap } from '@/app/state';
-import { HomeTabs, PageHeader } from '@/components/Layout';
+import { ChevronDown, ClipboardCheck, Home as HomeIcon, Plus, User } from 'lucide-react';
+import { useApp, useMe, useMembersMap } from '@/app/state';
+import { PageHeader } from '@/components/Layout';
+import { ChoreForm } from '@/components/ChoreForm';
 import { ChoreRow } from '@/components/ChoreRow';
-import { Avatar, Button, Card, Chip, DateInput, Empty, Field, IconButton, Input, NumberInput, Segmented, Select, Sheet } from '@/components/ui';
-import { toast } from '@/components/toast';
+import { Avatar, Button, Card, Chip, Empty, IconButton, Segmented, Sheet } from '@/components/ui';
 import { choreStatus, frequencyLabel, sortChores } from '@/lib/chores';
-import { addDays, formatDate, isoDate } from '@/lib/dates';
-import { newId } from '@/lib/ops';
+import { addDays, formatDate } from '@/lib/dates';
 import type { Chore } from '@/lib/types';
 import { useSettings } from '@/lib/me/data';
 import { addDays as addLocalDays, relativeDay } from '@/lib/me/dates';
@@ -19,21 +18,10 @@ import { QuickAdd } from '@/features/me/planner/QuickAdd';
 import { usePlans } from '@/features/me/planner/planData';
 import { applyOrder, useListOrder } from '@/lib/order';
 import { SortToggle } from '@/components/Arrange';
-import { askConfirm } from '@/features/me/ui/Confirm';
 import { SORT_ITEM, SortRow, SortableList } from '@/components/Sortable';
 
 type View = 'today' | 'due' | 'all' | 'history';
 type Show = 'everything' | 'household' | 'mine';
-
-const FREQ_PRESETS = [
-  { days: 1, label: 'Daily' },
-  { days: 2, label: 'Every 2 days' },
-  { days: 3, label: 'Every 3 days' },
-  { days: 7, label: 'Weekly' },
-  { days: 14, label: 'Every 2 weeks' },
-  { days: 30, label: 'Monthly' },
-  { days: 90, label: 'Every 3 months' },
-];
 
 /**
  * One To-do list: the household's shared chores plus the current member's personal to-dos
@@ -112,11 +100,11 @@ export function ChoresPage() {
     if (cs.length + ps.length === 0) return null;
     return (
       <section className="mb-5">
-        <h2 className={`mb-2 text-[13px] font-medium ${tone ?? 'text-ink-3'}`}>
-          {title} · {cs.length + ps.length}
+        <h2 className={`mb-2 text-[15px] font-semibold ${tone ?? 'text-ink-2'}`}>
+          {title} <span className="ml-1 font-normal text-ink-3">{cs.length + ps.length}</span>
         </h2>
         <Card>
-          <ul className="divide-y divide-line [--sep-inset:54px]">
+          <ul className="divide-y divide-line [--sep-inset:52px]">
             {cs.map((c) => (
               <li key={c.id}>
                 <ChoreRow chore={c} onOpen={() => setEditing(c)} />
@@ -157,9 +145,9 @@ export function ChoresPage() {
   return (
     <>
       <PageHeader
-        title="To-do"
+        title="To-dos"
         subtitle={dueToday === 0 ? 'Nothing due today' : `${dueToday} due today`}
-        main
+        back={{ to: '/', label: 'Today' }}
         actions={
           <IconButton label="Add to-do" onClick={() => setAdding('menu')}>
             <Plus size={22} />
@@ -167,7 +155,6 @@ export function ChoresPage() {
         }
         sort={<SortToggle icon on={sorting} onChange={setSorting} disabled={view === 'history'} />}
       />
-      <HomeTabs />
       {sorting && view !== 'history' ? (
         <div className="space-y-5">
           <p className="text-sm text-ink-3">Drag the handles to set your own order. Due dates still group the list; this order is used inside each group and saved on this device.</p>
@@ -177,7 +164,7 @@ export function ChoresPage() {
               items={applyOrder([...chores].sort((a, b) => (a.area ?? '').localeCompare(b.area ?? '') || a.name.localeCompare(b.name)), choreOrder.order, (c) => c.id)}
               getId={(c) => c.id}
               getLabel={(c) => c.name}
-              subtitle={(c) => [c.area, frequencyLabel(c.frequencyDays)].filter(Boolean).join(' · ')}
+              subtitle={(c) => [c.area, frequencyLabel(c.frequencyDays)].filter(Boolean).join(', ')}
               onReorder={(ids) => choreOrder.save(ids, chores.map((c) => c.id))}
             />
           )}
@@ -228,7 +215,7 @@ export function ChoresPage() {
         <>
           {todayCount === 0 && nothingHere('All clear for today', 'Nothing is due today. Add a chore for the household or a to-do just for you.')}
           {section('Overdue', groups.overdue, planGroups.overdue, 'text-danger', true)}
-          {section('Today', groups.today, planGroups.today, 'text-accent')}
+          {section('Today', groups.today, planGroups.today)}
           {todayCount > 0 && (groups.week.length > 0 || planGroups.week.length > 0) && (
             <button type="button" onClick={() => setView('due')} className="hit-44 mb-5 text-sm font-medium text-accent">
               See what is coming up this week
@@ -241,7 +228,7 @@ export function ChoresPage() {
         <>
           {dueCount === 0 && nothingHere('Nothing coming up', 'Add recurring chores like taking out the trash, or a personal to-do.')}
           {section('Overdue', groups.overdue, planGroups.overdue, 'text-danger', true)}
-          {section('Today', groups.today, planGroups.today, 'text-accent')}
+          {section('Today', groups.today, planGroups.today)}
           {section('This week', groups.week, planGroups.week, undefined, true)}
           {section('Later', groups.later, planGroups.later, undefined, true)}
         </>
@@ -250,7 +237,7 @@ export function ChoresPage() {
       {view === 'all' && (
         <>
           {showChores && (
-            <ListBlock title={`Household chores · ${chores.length}`}>
+            <ListBlock title={`Household chores, ${chores.length}`}>
               {chores.length === 0 ? (
                 <Empty
                   icon={<ClipboardCheck size={28} />}
@@ -280,7 +267,7 @@ export function ChoresPage() {
                           <p className="text-xs text-ink-3">
                             {[c.area, frequencyLabel(c.frequencyDays), c.lastDone ? `last done ${formatDate(c.lastDone)}` : 'never done']
                               .filter(Boolean)
-                              .join(' · ')}
+                              .join(', ')}
                           </p>
                         </div>
                         {c.assigneeId && <Avatar member={members.get(c.assigneeId)} size={26} />}
@@ -291,7 +278,7 @@ export function ChoresPage() {
             </ListBlock>
           )}
           {showPlans && (
-            <ListBlock title={`My to-dos · ${planGroups.open.length} open`}>
+            <ListBlock title={`My to-dos, ${planGroups.open.length} open`}>
               {planGroups.open.length === 0 ? (
                 <p className="px-4 py-4 text-sm text-ink-3">No open to-dos. Only you can see your personal to-dos.</p>
               ) : (
@@ -311,7 +298,7 @@ export function ChoresPage() {
                 onClick={() => setShowDone((s) => !s)}
                 className="flex min-h-11 items-center gap-2 text-[13px] font-medium text-ink-3"
               >
-                <ChevronDown size={16} className={showDone ? '' : '-rotate-90'} aria-hidden /> Completed · {planGroups.done.length}
+                <ChevronDown size={16} className={showDone ? '' : '-rotate-90'} aria-hidden /> Completed, {planGroups.done.length}
               </button>
               {showDone && (
                 <Card>
@@ -456,115 +443,5 @@ function AddChoice({ icon, title, body, onClick }: { icon: ReactNode; title: str
         <span className="block text-sm text-ink-2">{body}</span>
       </span>
     </button>
-  );
-}
-
-function ChoreForm({ chore, onClose }: { chore?: Chore; onClose: () => void }) {
-  const { tables } = useApp();
-  const [name, setName] = useState(chore?.name ?? '');
-  const [area, setArea] = useState(chore?.area ?? '');
-  const [freq, setFreq] = useState<number | undefined>(chore?.frequencyDays ?? 7);
-  const [assignee, setAssignee] = useState(chore?.assigneeId ?? '');
-  const [rotate, setRotate] = useState(chore?.rotate ?? false);
-  const [nextDue, setNextDue] = useState(chore?.nextDue ?? isoDate());
-  const [notes, setNotes] = useState(chore?.notes ?? '');
-  const areas = useMemo(() => [...new Set(tables.chores.map((c) => c.area).filter(Boolean))] as string[], [tables.chores]);
-
-  const save = () => {
-    if (!name.trim() || !freq) return;
-    const row = {
-      id: chore?.id ?? newId(),
-      name: name.trim(),
-      area: area.trim(),
-      frequencyDays: Math.max(1, Math.round(freq)),
-      assigneeId: assignee,
-      rotate: rotate && tables.members.length > 1,
-      nextDue,
-      notes: notes.trim(),
-    };
-    commit([{ t: 'upsert', table: 'chores', row }]);
-    toast(chore ? 'Chore updated' : `Added ${row.name}`);
-    onClose();
-  };
-
-  const remove = async () => {
-    if (!chore || !(await askConfirm({ title: `Delete ${chore.name}?`, confirmLabel: 'Delete', danger: true }))) return;
-    commit([{ t: 'upsert', table: 'chores', row: { id: chore.id, archived: true } }]);
-    toast(`Deleted ${chore.name}`, () => commit([{ t: 'upsert', table: 'chores', row: { id: chore.id, archived: false } }]));
-    onClose();
-  };
-
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={chore ? 'Edit chore' : 'New household chore'}
-      footer={
-        <Button variant="primary" size="lg" className="w-full" onClick={save} disabled={!name.trim() || !freq}>
-          {chore ? 'Save' : 'Add chore'}
-        </Button>
-      }
-    >
-      <Field label="Chore">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Take out trash…" name="chore" autoComplete="off" />
-      </Field>
-      <Field label="Area">
-        <Input list="rumah-areas" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. Kitchen" />
-        <datalist id="rumah-areas">
-          {areas.map((a) => (
-            <option key={a} value={a} />
-          ))}
-        </datalist>
-      </Field>
-      <Field label="How often">
-        <div className="mb-2 flex flex-wrap gap-1.5">
-          {FREQ_PRESETS.map((p) => (
-            <button
-              key={p.days}
-              type="button"
-              onClick={() => setFreq(p.days)}
-              aria-pressed={freq === p.days}
-              className={`h-9 rounded-full px-3 text-[13px] font-medium ${freq === p.days ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2'}`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-ink-2">Every</span>
-          <NumberInput value={freq} onChange={setFreq} min={1} className="w-24" inputMode="numeric" aria-label="Days between" />
-          <span className="text-sm text-ink-2">days</span>
-        </div>
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Assigned to">
-          <Select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-            <option value="">Anyone</option>
-            {tables.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Next due">
-          <DateInput value={nextDue} onChange={setNextDue} clearable={false} aria-label="Next due" />
-        </Field>
-      </div>
-      {tables.members.length > 1 && (
-        <label className="mb-3 flex items-center gap-3 rounded-xl bg-muted px-3 py-2.5">
-          <input type="checkbox" checked={rotate} onChange={(e) => setRotate(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
-          <span className="text-sm">Take turns: pass to the next person after each time</span>
-        </label>
-      )}
-      <Field label="Notes">
-        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
-      </Field>
-      {chore && (
-        <Button variant="danger" size="sm" onClick={remove} className="mt-2">
-          <Trash2 size={15} /> Delete chore
-        </Button>
-      )}
-    </Sheet>
   );
 }

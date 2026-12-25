@@ -1,13 +1,14 @@
-// Pure helpers for the Small grid / Grid / List / Details item views (tested in tests/views).
+// Pure helpers for the Shelf / Grid / List / Details item views (tested in tests/views).
 import { formatDate } from '@/lib/dates';
 import { rm, stockLabel } from '@/lib/format';
 import { daysLeftLabel, routineLabel, type Forecast } from '@/lib/predict';
 import type { Item, Purchase } from '@/lib/types';
 
-export type ViewMode = 'small' | 'grid' | 'list' | 'details';
-export const VIEW_MODES: readonly ViewMode[] = ['small', 'grid', 'list', 'details'];
-export const VIEW_KEYS = { inventory: 'rumah.view.inventory', home: 'rumah.view.home' } as const;
-export const DEFAULT_VIEW: ViewMode = 'list';
+export type ViewMode = 'shelf' | 'grid' | 'list' | 'details';
+export const VIEW_MODES: readonly ViewMode[] = ['shelf', 'grid', 'list', 'details'];
+/** A new key with the new look, so everyone starts on the gauges; the choice is remembered from there. */
+export const VIEW_KEYS = { inventory: 'rumah.view.stock' } as const;
+export const DEFAULT_VIEW: ViewMode = 'shelf';
 
 export function parseViewMode(v: unknown): ViewMode {
   return typeof v === 'string' && (VIEW_MODES as readonly string[]).includes(v) ? (v as ViewMode) : DEFAULT_VIEW;
@@ -57,7 +58,7 @@ export function itemFacts(
   if (f.openExpiry) out.push({ label: 'Use by', value: day(f.openExpiry) });
   const last = ctx.last;
   if (last) {
-    const price = last.unitPrice ? ` · ${rm(last.unitPrice)}` : '';
+    const price = last.unitPrice ? `, ${rm(last.unitPrice)}` : '';
     out.push({ label: 'Last bought', value: `${day(last.date)}${price}` });
   } else if (f.lastBought) {
     out.push({ label: 'Last bought', value: day(f.lastBought) });

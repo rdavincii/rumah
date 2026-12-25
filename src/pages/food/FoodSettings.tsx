@@ -1,11 +1,11 @@
 // Food settings: daily targets, body profile (for suggested calories), voice language and online lookups.
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { commit, remoteConfig } from '@/app/state';
 import { PageHeader } from '@/components/Layout';
 import { toast } from '@/components/toast';
-import { Button, Card, DateInput, Field, IconButton, Input, NumberInput, SectionTitle, Segmented, Select } from '@/components/ui';
+import { Button, Card, DateInput, Field, Input, NumberInput, SectionTitle, Segmented, Select } from '@/components/ui';
 import { getKey, setKey } from '@/lib/food/keys';
 import { DEFAULT_TARGETS } from '@/lib/food/model';
 import { bmr, calculateSuggestedTargetDate, suggestedCalories, suggestMacros } from '@/lib/food/stats';
@@ -17,7 +17,7 @@ import { bodyWeightLabel, KJ_PER_KCAL, kgTo, toKg, useUnitPrefs } from '@/lib/un
 
 export function FoodSettings() {
   const nav = useNavigate();
-  const { profile, memberId, me, todayKey } = useFood();
+  const { profile, memberId, todayKey } = useFood();
   const [p, setP] = useState<FoodProfile>(() => ({ ...(profile ?? {}), id: memberId }));
   const [fdc, setFdc] = useState(getKey('fdc'));
   const [initial] = useState(() => JSON.stringify({ ...(profile ?? {}), id: memberId }) + '|' + getKey('fdc'));
@@ -64,12 +64,7 @@ export function FoodSettings() {
     <>
       <PageHeader
         title="Food settings"
-        subtitle={me?.name}
-        actions={
-          <IconButton label="Back to Food" onClick={back}>
-            <ArrowLeft size={20} />
-          </IconButton>
-        }
+        back={{ to: back, label: 'Meals' }}
       />
 
       <SectionTitle>Daily targets</SectionTitle>
@@ -82,10 +77,10 @@ export function FoodSettings() {
         </div>
         {suggestion ? (
           <div className="rounded-xl bg-accent-soft p-3 text-[15px]">
-            <p className="flex items-center gap-1.5 font-medium text-ink tabular-nums">
+            <p className="flex items-center gap-1.5 font-medium text-ink">
               <Sparkles size={15} className="text-accent" /> Suggested: {en.fmt(suggestion)} a day
             </p>
-            <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">
+            <p className="mt-0.5 text-[13px] text-ink-2">
               Your body burns about {base != null ? en.fmt(base) : ''} at rest.{' '}
               {p.weightGoal === 'lose' ? 'Includes a gentle cut to lose weight.' : p.weightGoal === 'gain' ? 'Includes a small surplus to gain.' : 'Keeps your weight steady.'}
               {macros && ` Protein ${macros.proteinTarget} g, carbs ${macros.carbsTarget} g, fat ${macros.fatTarget} g.`}
@@ -115,9 +110,9 @@ export function FoodSettings() {
           <Select value={p.activityLevel ?? ''} onChange={(e) => set({ activityLevel: (e.target.value || undefined) as ActivityLevel | undefined })}>
             <option value="">Choose…</option>
             <option value="sedentary">Mostly sitting (desk job)</option>
-            <option value="light">Light exercise 1–3 days a week</option>
-            <option value="moderate">Exercise 3–5 days a week</option>
-            <option value="active">Hard exercise 6–7 days a week</option>
+            <option value="light">Light exercise 1 to 3 days a week</option>
+            <option value="moderate">Exercise 3 to 5 days a week</option>
+            <option value="active">Hard exercise 6 to 7 days a week</option>
           </Select>
         </Field>
         <div className="mb-3">

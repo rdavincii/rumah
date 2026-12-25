@@ -1,13 +1,16 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BellOff, ChevronLeft, ListPlus, Plus, RotateCcw, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
+import { BellOff, Check, ListPlus, PackageOpen, Plus, RotateCcw, ShoppingCart, SkipForward, Store, Trash, TrendingDown, TrendingUp, Undo2, Utensils, X } from 'lucide-react';
 import { commit, useApp, useForecasts, useLocationsMap, useMe, useMembersMap } from '@/app/state';
 import { useSheets } from '@/app/sheets';
-import { ItemThumb, QuickActions, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping, useMissing } from '@/components/ItemCard';
+import { ItemThumb, StatusBadge, countUseWithUndo, skipNextShopping, unskipShopping, useMissing, useQuickActions } from '@/components/ItemCard';
+import { Figure } from '@/components/Dots';
+import { PageHeader } from '@/components/Layout';
+import { PullGauge } from '@/components/Shelf';
 import { missingLabel, needsDetails } from '@/lib/completeness';
-import { Avatar, Badge, Button, Card, Empty, IconButton, NumberInput, ProgressBar, SectionTitle } from '@/components/ui';
+import { Avatar, Badge, Button, Card, Empty, IconButton, NumberInput, SectionTitle } from '@/components/ui';
 import { commitWithUndo, toast } from '@/components/toast';
-import { addToShopping, expireItem, snoozeItem } from '@/lib/actions';
+import { addToShopping, expireItem, snoozeItem, tapAmount } from '@/lib/actions';
 import { categoryInfo } from '@/lib/categories';
 import { formatDate, relativeDays } from '@/lib/dates';
 import { fmtQty, itemDisplayParts, portionsOf, portionWord, rm, stockLabel, usedLabel } from '@/lib/format';
@@ -19,10 +22,9 @@ import type { EventType, Item } from '@/lib/types';
 import { PACKS_AVERAGED, usesLeftLabel } from '@/lib/uses';
 import { EatLogToggle } from '@/pages/food/EatLogToggle';
 import { removeUse } from '@/pages/food/stockLog';
+import { PriceChart } from '@/pages/item/PriceChart';
 import { askConfirm } from '@/features/me/ui/Confirm';
 
-// The chart library is large: load it only when an item has a price history to draw.
-const PriceChart = lazy(() => import('@/pages/item/PriceChart').then((m) => ({ default: m.PriceChart })));
 
 const EVENT_LABEL: Record<EventType, string> = {
   used: 'Used',
@@ -61,6 +63,7 @@ export function ItemDetailPage() {
   const [showAll, setShowAll] = useState(false);
   const [zoom, setZoom] = useState(false);
   const missingOf = useMissing();
+  const q = useQuickActions();
 
   // (The layout opens each page at the top and restores the position on Back.)
   useEffect(() => {
@@ -89,7 +92,7 @@ export function ItemDetailPage() {
                 Restore item
               </Button>
             ) : (
-              <Button onClick={() => navigate('/inventory')}>Back to inventory</Button>
+              <Button onClick={() => navigate('/inventory')}>Back to stock</Button>
             )
           }
         />
@@ -106,61 +109,36 @@ export function ItemDetailPage() {
   const duration = f.mode === 'duration';
   const mealEvents = new Set(tables.meals.map((m) => m.eventId).filter(Boolean));
   const owner = item.ownerId ? members.get(item.ownerId) : undefined;
+  const out = item.qty <= 0;
+  const { title, sizeLabel } = itemDisplayParts(item);
+  const macros = macrosPerPortion(item);
+  const nutritionText = macros ? `Per ${portionsOf(item) ? portionWord(item, 1) : item.unit || 'unit'}: ${macrosLine(macros)}` : '';
 
   return (
     <>
-      <div className="flex h-11 items-center justify-between pt-2">
-        <button
-          type="button"
-          onClick={() => {
-            const idx = (window.history.state as { idx?: number } | null)?.idx;
-            if (idx === 0 || window.history.length <= 1) navigate('/inventory');
-            else navigate(-1);
-          }}
-          className="-ml-2 flex h-11 items-center gap-0.5 pr-2 text-[17px] text-accent active:opacity-60"
-        >
-          <ChevronLeft size={26} strokeWidth={2} aria-hidden />
-          Back
-        </button>
-      </div>
-
-      <div className="mt-2 flex items-center gap-4">
-        <button
-          type="button"
-          onClick={() => item.imageUrl && setZoom(true)}
-          disabled={!item.imageUrl}
-          className="shrink-0"
-          aria-label={item.imageUrl ? `View photo of ${item.name}` : undefined}
-        >
-          <ItemThumb item={item} size={72} />
-        </button>
-        <div className="min-w-0">
-          {(() => {
-            const { title, sizeLabel } = itemDisplayParts(item);
-            const m = macrosPerPortion(item);
-            const perLabel = portionsOf(item) ? portionWord(item, 1) : item.unit || 'unit';
-            const nutritionText = m ? `Per ${perLabel}: ${macrosLine(m)}` : '';
-            return (
-              <>
-                <h1 className="text-2xl font-semibold leading-tight tracking-tight break-words">{title}</h1>
-                {(sizeLabel || nutritionText) && (
-                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-2 tabular-nums">
-                    {sizeLabel && <span className="font-semibold text-ink">{sizeLabel}</span>}
-                    {sizeLabel && nutritionText && <span className="text-ink-3">·</span>}
-                    {nutritionText && <span>{nutritionText}</span>}
-                  </p>
-                )}
-              </>
-            );
-          })()}
-          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-3">
-            {[item.brand, cat.label, locations.get(item.locationId ?? '')].filter(Boolean).join(' · ')}
-            {owner && (
-              <span className="inline-flex items-center gap-1">
-                · <Avatar member={owner} size={16} /> {owner.name}
-              </span>
-            )}
-          </p>
+      <PageHeader
+        title={title}
+        back={{ to: -1, label: 'Back' }}
+        actions={
+          <Button size="sm" onClick={() => openItemForm({ itemId: item.id })}>
+            Edit
+          </Button>
+        }
+      />
+      <div className="mb-5 flex items-center gap-3">
+        {item.imageUrl && (
+          <button type="button" onClick={() => setZoom(true)} className="shrink-0" aria-label={`View photo of ${item.name}`}>
+            <ItemThumb item={item} size={56} />
+          </button>
+        )}
+        <div className="min-w-0 text-[15px] leading-5 text-ink-2">
+          <p>{[sizeLabel, item.brand, cat.label, locations.get(item.locationId ?? '')].filter(Boolean).join(', ')}</p>
+          {nutritionText && <p className="text-[13px] leading-[18px] text-ink-3">{nutritionText}</p>}
+          {owner && (
+            <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-ink-3">
+              <Avatar member={owner} size={16} /> {owner.name}
+            </p>
+          )}
         </div>
       </div>
       {zoom && item.imageUrl && (
@@ -197,84 +175,84 @@ export function ItemDetailPage() {
       )}
 
       <Card className="mt-5 p-4">
-        <div className="mb-4 flex items-end justify-between">
-          <div>
-            <p className="text-sm text-ink-3">In stock</p>
-            <p className="font-rounded text-3xl font-semibold tracking-tight tabular-nums">
-              {portionsOf(item) ? (
-                <span className="text-2xl">{stockLabel(item)}</span>
-              ) : (
-                <>
-                  {fmtQty(item.qty)} <span className="text-lg font-medium text-ink-2">{item.unit}</span>
-                </>
-              )}
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-1">
-            <StatusBadge f={f} />
-            <span className="text-sm text-ink-2 tabular-nums">{daysLeftLabel(f)}</span>
-          </div>
-        </div>
-        {duration && item.qty > 0 && (
-          <div className="mb-4">
-            {item.openedAt ? (
-              <>
-                <div className="mb-1 flex justify-between text-xs text-ink-3 tabular-nums">
-                  <span>Opened {formatDate(item.openedAt)} ({Math.floor(f.unit?.openedDays ?? 0)} days ago)</span>
-                  {f.unit?.daysPerUnit && <span>lasts ~{Math.round(f.unit.daysPerUnit)} days</span>}
-                </div>
-                <ProgressBar value={1 - (f.unit?.progress ?? 0)} tone={f.status === 'low' ? 'warn' : 'accent'} />
-              </>
-            ) : (
-              <p className="text-xs text-ink-3">Not opened yet. Tap “Open new” when you start using it.</p>
+        <div className="flex gap-5">
+          <PullGauge item={item} f={f} className="w-[104px]" />
+          <div className="flex min-w-0 flex-1 flex-col items-start">
+            <p className="mb-2.5 text-[13px] text-ink-3">In stock</p>
+            <Figure>{portionsOf(item) ? stockLabel(item) : `${fmtQty(item.qty)} ${item.unit}`}</Figure>
+            <p className="mt-3 text-[15px] leading-5 text-ink-2">{daysLeftLabel(f).replace('~', 'about ')}</p>
+            <div className="mt-1.5 empty:hidden">
+              <StatusBadge f={f} />
+            </div>
+            {duration && item.qty > 0 && (
+              <p className="mt-1.5 text-[13px] leading-[18px] text-ink-3">
+                {item.openedAt
+                  ? `Opened ${formatDate(item.openedAt)}, ${Math.floor(f.unit?.openedDays ?? 0)} days ago${f.unit?.daysPerUnit ? `. One lasts about ${Math.round(f.unit.daysPerUnit)} days` : ''}`
+                  : 'Not opened yet. Tap Start one when you begin using it.'}
+              </p>
             )}
           </div>
-        )}
-        <QuickActions item={item} f={f} />
+        </div>
+        <div className="mt-4 grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
+          {out ? null : item.countUses ? (
+            <Button variant="filled" onClick={() => q.countUse(item)}>
+              <Plus size={18} aria-hidden="true" /> 1 use
+            </Button>
+          ) : duration ? (
+            <Button variant="filled" onClick={() => (item.openedAt ? q.finishOne(item) : q.open(item))}>
+              {item.openedAt ? <Check size={18} aria-hidden="true" /> : <PackageOpen size={18} aria-hidden="true" />} {item.openedAt ? 'Finished it' : 'Start one'}
+            </Button>
+          ) : (
+            <Button variant="filled" onClick={() => q.used(item)}>
+              <span className="truncate">Used {usedLabel(item, Math.min(item.qty, tapAmount(item)))}</span>
+            </Button>
+          )}
+          <Button variant={out ? 'filled' : 'tinted'} className={out ? 'col-span-2' : undefined} onClick={() => q.bought(item)}>
+            <ShoppingCart size={18} aria-hidden="true" /> Bought
+          </Button>
+        </div>
         {item.countUses && <UsesPanel item={item} f={f} memberId={me?.id} />}
         {!duration && <EatLogToggle item={item} />}
         {f.skipped && (
           <p className="mt-3 text-sm text-ink-2">Skipped this trip. It comes back on the list after the next shop.</p>
         )}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {!onList && (
             <Button
               size="sm"
-              variant="outline"
-              className="shrink-0 px-2.5 text-xs"
+              className="shrink-0"
               onClick={() => {
                 commit(addToShopping({ itemId: item.id, qty: suggestedBuyQty(item, f), store: item.defaultStore }, { memberId: me?.id }));
                 toast(`Added ${item.name} to shopping list`);
               }}
             >
-              <ListPlus size={14} /> Add to list
+              <ListPlus size={16} aria-hidden="true" /> Add to list
             </Button>
           )}
           {f.skipped ? (
-            <Button size="sm" variant="outline" className="shrink-0 px-2.5 text-xs" onClick={() => unskipShopping(item)}>
-              <Undo2 size={14} /> Unskip
+            <Button size="sm" className="shrink-0" onClick={() => unskipShopping(item)}>
+              <Undo2 size={16} aria-hidden="true" /> Unskip
             </Button>
           ) : (
-            <Button size="sm" variant="outline" className="shrink-0 px-2.5 text-xs" onClick={() => skipNextShopping(item)}>
-              <SkipForward size={14} /> Skip next shopping
+            <Button size="sm" className="shrink-0" onClick={() => skipNextShopping(item)}>
+              <SkipForward size={16} aria-hidden="true" /> Skip next shopping
             </Button>
           )}
           {f.needsRestock && (
-            <Button size="sm" variant="outline" className="shrink-0 px-2.5 text-xs" onClick={() => commitWithUndo(snoozeItem(item, 3), `Snoozed ${item.name} for 3 days`)}>
-              <BellOff size={14} /> Snooze 3 days
+            <Button size="sm" className="shrink-0" onClick={() => commitWithUndo(snoozeItem(item, 3), `Snoozed ${item.name} for 3 days`)}>
+              <BellOff size={16} aria-hidden="true" /> Snooze 3 days
             </Button>
           )}
           {item.qty > 0 && (
             <Button
               size="sm"
-              variant="outline"
-              className="shrink-0 px-2.5 text-xs"
+              className="shrink-0"
               onClick={async () => {
                 if (await askConfirm({ title: `Throw away ${stockLabel(item)}?`, message: 'It will be counted as waste.', confirmLabel: 'Throw away', danger: true }))
                   commitWithUndo(expireItem(item, { memberId: me?.id }), `${item.name} thrown away`);
               }}
             >
-              <Trash size={14} /> Thrown away
+              <Trash size={16} aria-hidden="true" /> Thrown away
             </Button>
           )}
         </div>
@@ -294,7 +272,7 @@ export function ItemDetailPage() {
                     ? 'learning from 1 finished'
                     : f.rateSource === 'estimate'
                       ? 'from your estimate'
-                      : 'set “lasts about” or finish one'
+                      : 'finish one, or set how long it lasts'
               }
             />
             <Stat label="Routine" value={item.routine ? routineLabel(item) : '–'} hint={portionsOf(item) ? `${item.usesPerUnit} ${portionWord({ portionName: item.portionName || 'use' }, 2)} per ${item.unit}` : undefined} />
@@ -363,14 +341,14 @@ export function ItemDetailPage() {
             <div className="px-4 py-3">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm text-ink-2">Last bought</span>
-                <span className="text-[17px] font-semibold tabular-nums">
+                <span className="text-[17px] font-semibold">
                   {rm(prices.last.unitPrice)}
                   <span className="text-sm font-normal text-ink-3"> / {item.unit}</span>
                 </span>
               </div>
               <p className="mt-0.5 text-sm text-ink-3">
                 {formatDate(prices.last.date, true)}
-                {prices.last.store ? ` · ${prices.last.store}` : ''}
+                {prices.last.store ? `, ${prices.last.store}` : ''}
               </p>
               {prices.change && (
                 <p className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-2">
@@ -388,22 +366,20 @@ export function ItemDetailPage() {
               )}
             </div>
             {priceData.length >= 2 && (
-              <div className="h-40 p-3">
-                <Suspense fallback={null}>
-                  <PriceChart data={priceData} />
-                </Suspense>
+              <div className="p-4">
+                <PriceChart data={priceData} />
               </div>
             )}
             {prices.points.slice(0, 5).map((p) => (
               <div key={p.purchaseId} className="flex min-h-11 items-center gap-3 px-4 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{p.store || 'Shop not noted'}</p>
-                  <p className="text-xs text-ink-3 tabular-nums">
+                  <p className="text-xs text-ink-3">
                     {formatDate(p.date, true)}
-                    {p.qty && p.qty !== 1 ? ` · ${fmtQty(p.qty)} × ${rm(p.unitPrice)}` : ''}
+                    {p.qty && p.qty !== 1 ? `, ${fmtQty(p.qty)} × ${rm(p.unitPrice)}` : ''}
                   </p>
                 </div>
-                <span className="text-sm tabular-nums text-ink-2">{rm(p.qty && p.qty !== 1 ? p.total || p.qty * p.unitPrice : p.unitPrice)}</span>
+                <span className="text-sm text-ink-2">{rm(p.qty && p.qty !== 1 ? p.total || p.qty * p.unitPrice : p.unitPrice)}</span>
               </div>
             ))}
           </Card>
@@ -437,7 +413,7 @@ export function ItemDetailPage() {
             <div className="min-w-0 flex-1">
               <p className="text-sm">
                 <span className="font-medium">{EVENT_LABEL[e.type]}</span>{' '}
-                {e.type !== 'opened' && (<span className="text-ink-2 tabular-nums">
+                {e.type !== 'opened' && (<span className="text-ink-2">
                   {e.type === 'counted' ? `+${fmtQty(e.qty)}` : <>
                   {e.type === 'adjusted' ? (e.qty > 0 ? '+' : '') : e.type === 'bought' ? '+' : '−'}
                   {e.type === 'used' || e.type === 'adjusted' ? usedLabel(item, Math.abs(e.qty)) : `${fmtQty(Math.abs(e.qty))} ${item.unit}`}
@@ -446,7 +422,7 @@ export function ItemDetailPage() {
                 {mealEvents.has(e.id) && <Utensils size={13} className="ml-1.5 inline align-[-2px] text-accent" aria-label="Logged as a meal" />}
               </p>
             </div>
-            <span className="text-xs text-ink-3 tabular-nums">{formatDate(e.at)}</span>
+            <span className="text-xs text-ink-3">{formatDate(e.at)}</span>
             <IconButton
               label={
                 e.type === 'used' && mealEvents.has(e.id)
@@ -481,7 +457,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="bg-surface p-4">
       <p className="text-xs text-ink-3">{label}</p>
-      <p className="mt-0.5 text-[15px] font-semibold tabular-nums">{value}</p>
+      <p className="mt-0.5 text-[15px] font-semibold">{value}</p>
       {hint && <p className="text-xs text-ink-3">{hint}</p>}
     </div>
   );
@@ -508,7 +484,7 @@ function UsesPanel({ item, f, memberId }: { item: Item; f: Forecast; memberId?: 
     <div className="mt-3 rounded-xl bg-muted p-3">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-medium tabular-nums">
+          <p className="text-[15px] font-medium">
             {current} use{current === 1 ? '' : 's'} this pack
           </p>
           <p className="text-[13px] text-ink-2">{line || (u?.perPack ? 'Count a few uses to see when it runs out' : 'Add uses per pack or current % left to predict')}</p>
@@ -527,7 +503,7 @@ function UsesPanel({ item, f, memberId }: { item: Item; f: Forecast; memberId?: 
               inputMode="numeric"
               placeholder={item.usesPerUnit ? String(item.usesPerUnit) : 'Optional'}
               aria-label="Uses per pack"
-              className="h-10 text-right tabular-nums"
+              className="h-10 text-right"
             />
           </label>
           <label className="flex flex-col gap-1" onBlur={savePct}>
@@ -538,7 +514,7 @@ function UsesPanel({ item, f, memberId }: { item: Item; f: Forecast; memberId?: 
               inputMode="numeric"
               placeholder="100%"
               aria-label="Current percentage left"
-              className="h-10 text-right tabular-nums"
+              className="h-10 text-right"
             />
           </label>
         </div>

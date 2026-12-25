@@ -2,15 +2,15 @@
 // (the receipt button hands the photo to the shared receipt screen), category picker, payment /
 // account chips and a details card. A receipt spend shows its lines (groceries / meals / other).
 import { useMemo, useRef, useState } from 'react';
+import { DotSpinner } from '@/components/Dots';
 import {
   BellRing,
   Calculator,
   CalendarClock,
   CalendarDays,
   Check,
-  ChevronRight,
+  MoreHorizontal,
   Delete,
-  Loader2,
   LocateFixed,
   MapPin,
   NotebookPen,
@@ -28,7 +28,7 @@ import { useApp } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { useKnownStores } from '@/components/BuySheet';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Button, DateTimeInput, Sheet, buttonClass, cx } from '@/components/ui';
+import { Button, DateTimeInput, Sheet, buttonClass, cx, SwitchTrack } from '@/components/ui';
 import { formatDate } from '@/lib/dates';
 import { formatRM, senToInput } from '@/lib/food/money';
 import { settlePriceText } from '@/lib/price';
@@ -53,11 +53,12 @@ import {
 } from '@/lib/moneyForm';
 import { newId } from '@/lib/ops';
 import { CategoryPicker } from './CategoryPicker';
-import { entryCatStyle } from './catIcons';
+import { entryCatIcon } from './catIcons';
 import { AccountChips, PAY_ICONS, PaymentChips, paymentList } from './EntryChips';
 import { ArrangeSheet } from '@/components/Arrange';
 import { useListOrder } from '@/lib/order';
-import { amountFontPx, buildBillRow } from './entryHelpers';
+import { DotAmount } from '@/components/DotAmount';
+import { buildBillRow } from './entryHelpers';
 import { adjustmentLine, markBillPaidOps, movesStock, receiptSpendDeleteOps } from './model';
 import { mealStockBackOps } from '@/lib/food/inventoryParts';
 import { useMoneyPrefs, usePaymentExtras, useUsedAccounts } from './prefs';
@@ -167,7 +168,8 @@ export function MoneyEntrySheet({
     return opts;
   }, [catKind, prefs, tables.expenses, tables.incomes, tables.bills, category, orderedCats]);
   const catOpt = catList.find((o) => o.name.toLowerCase() === category.toLowerCase());
-  const { icon: CatIcon, color: catColor } = entryCatStyle(catKind, category, catOpt?.icon);
+  // Seven to tap straight away; the chosen one is always among them. The rest are under More.
+  const quickCats = catOpt && !catList.slice(0, 7).includes(catOpt) ? [catOpt, ...catList.slice(0, 6)] : catList.slice(0, 7);
 
   const paymentExtras = usePaymentExtras(prefs, payment);
   const accounts = accountOptions(prefs, usedAccounts, account);
@@ -297,7 +299,7 @@ export function MoneyEntrySheet({
     const ops = markBillPaidOps(savedBill, now, today, memberId, id);
     const alert = checkBudget({ add: { id, ts: now, amountSen: savedBill.amountSen, category: savedBill.category || 'Bills & Utilities', scope: savedBill.scope, memberId } });
     const next = ops[1]?.t === 'upsert' ? String(ops[1].row.nextDue ?? '') : '';
-    commitWithUndo(ops, withAlert(`${savedBill.name} paid${next ? ` · next due ${formatDate(next)}` : ''}`, alert));
+    commitWithUndo(ops, withAlert(`${savedBill.name} paid${next ? `, next due ${formatDate(next)}` : ''}`, alert));
     onClose();
   }
 
@@ -343,7 +345,7 @@ export function MoneyEntrySheet({
             </button>
           </div>
           {isNew && (
-            <div className="mt-2 flex rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label="Type">
+            <div className="mt-2 flex rounded-xl bg-muted p-0.5" role="radiogroup" aria-label="Type">
               {(['expense', 'income', 'bill'] as const).map((k) => (
                 <button
                   key={k}
@@ -355,8 +357,8 @@ export function MoneyEntrySheet({
                     if (k === 'bill') setScope((s) => (bill ? s : 'household'));
                   }}
                   className={cx(
-                    'h-8 flex-1 rounded-[7px] text-[15px] font-medium capitalize transition-[background-color,color,box-shadow]',
-                    kind === k ? 'bg-surface font-semibold text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink',
+                    'h-8 flex-1 rounded-[9px] text-[15px] font-medium capitalize transition-[background-color,color,box-shadow]',
+                    kind === k ? 'bg-thumb font-semibold text-ink shadow-[0_1px_3px_var(--shade)]' : 'text-ink',
                   )}
                 >
                   {k}
@@ -398,11 +400,11 @@ export function MoneyEntrySheet({
         <div className="flex h-[60px] w-full items-center justify-center gap-2">
           <span className="w-[76px] shrink-0" aria-hidden="true" />
           <div
-            className={cx('flex min-w-0 flex-1 items-baseline justify-center gap-2 rounded-xl px-1')}
+            className="flex min-w-0 flex-1 items-center justify-center gap-2.5 px-1"
             onClick={() => !calc && amountRef.current?.focus()}
           >
-            <span className="font-rounded text-[26px] font-semibold text-ink-3">RM</span>
-            <input
+            <span className="self-end pb-1 text-lg font-medium leading-none text-ink-2">RM</span>
+            <DotAmount
               ref={amountRef}
               value={amount}
               readOnly={calc}
@@ -414,11 +416,7 @@ export function MoneyEntrySheet({
               onChange={(e) => setAmount(cleanAmount(e.target.value))}
               onBlur={() => !calc && setAmount((a) => (a ? settlePriceText(a) : a))}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              style={{ width: `${Math.max(4, amount.length || 4) + 0.5}ch`, fontSize: amountFontPx(amount || '0.00') }}
-              className={cx(
-                'font-rounded min-w-0 max-w-full bg-transparent text-left font-semibold tabular-nums tracking-tight outline-none placeholder:text-ink-3',
-                kind === 'income' ? 'text-ok' : 'text-ink',
-              )}
+              tone={kind === 'income' ? 'text-ok' : 'text-lit'}
             />
           </div>
           <div className="flex w-[76px] shrink-0 items-center justify-end gap-1">
@@ -444,7 +442,7 @@ export function MoneyEntrySheet({
             </button>
           </div>
         </div>
-        {calc && <p className="mt-1 h-5 text-[15px] tabular-nums text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
+        {calc && <p className="mt-1 h-5 text-[15px] text-ink-3">{sum ? `= ${formatRM(sen)}` : ''}</p>}
       </div>
 
       {kind === 'expense' && receiptLines.length > 0 && (
@@ -462,8 +460,8 @@ export function MoneyEntrySheet({
                 onClick={() => press(k)}
                 aria-label={k === '⌫' ? 'Delete' : k === 'C' ? 'Clear' : k}
                 className={cx(
-                  'flex h-12 items-center justify-center rounded-lg text-[20px] font-medium tabular-nums active:opacity-60',
-                  k === '=' ? 'row-span-2 h-auto bg-accent text-accent-ink' : op ? 'bg-accent-soft text-accent' : k === 'C' || k === '⌫' ? 'bg-bg text-ink-2' : 'bg-surface text-ink',
+                  'flex h-12 items-center justify-center rounded-lg text-[20px] font-medium active:opacity-60',
+                  k === '=' ? 'row-span-2 h-auto bg-accent text-accent-ink' : op ? 'bg-accent-soft text-accent' : k === 'C' || k === '⌫' ? 'bg-surface text-ink-2' : 'bg-surface text-ink',
                   k === '0' && 'col-span-2',
                 )}
               >
@@ -475,14 +473,28 @@ export function MoneyEntrySheet({
       )}
 
       <SectionLabel>Category</SectionLabel>
-      <button type="button" onClick={() => setPicker(true)} className={cx(rowCls, 'w-full rounded-2xl bg-muted text-left active:opacity-80')}>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white" style={{ background: catColor }}>
-          <CatIcon size={18} aria-hidden="true" />
-        </span>
-        <span className="text-[17px] text-ink-2">Category</span>
-        <span className="min-w-0 flex-1 truncate text-right text-[16px] font-medium text-ink">{category}</span>
-        <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden="true" />
-      </button>
+      <div className="grid grid-cols-4 gap-2">
+        {quickCats.map((o) => {
+          const on = o.name.toLowerCase() === category.toLowerCase();
+          const Icon = entryCatIcon(catKind, o.name, o.icon);
+          return (
+            <button
+              key={o.name}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setCategory(o.name)}
+              className={cx('flex h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl px-1', on ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2')}
+            >
+              <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+              <span className="line-clamp-2 text-center text-xs font-medium leading-[14px]">{o.name}</span>
+            </button>
+          );
+        })}
+        <button type="button" onClick={() => setPicker(true)} className="flex h-[72px] flex-col items-center justify-center gap-1.5 rounded-xl bg-muted text-ink-2">
+          <MoreHorizontal size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span className="text-xs font-medium">More</span>
+        </button>
+      </div>
 
       <SectionLabel>Payment</SectionLabel>
       <PaymentChips
@@ -546,7 +558,7 @@ export function MoneyEntrySheet({
                 value={frequency}
                 onChange={(e) => setFrequency(e.target.value as BillFrequency)}
                 aria-label="How often"
-                className="h-8 appearance-none rounded-lg bg-bg px-3 text-right text-base text-ink outline-none"
+                className="h-8 appearance-none rounded-lg bg-surface px-3 text-right text-base text-ink outline-none"
               >
                 {BILL_FREQUENCIES.map((f) => (
                   <option key={f.value} value={f.value}>
@@ -568,9 +580,9 @@ export function MoneyEntrySheet({
                 aria-checked={remind}
                 aria-label="Remind me when it’s due"
                 onClick={() => setRemind((v) => !v)}
-                className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', remind ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}
+                className="shrink-0 rounded-full"
               >
-                <span className={cx('absolute left-[2px] top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', remind && 'translate-x-5')} />
+                <SwitchTrack on={remind} />
               </button>
             </div>
           </>
@@ -578,7 +590,7 @@ export function MoneyEntrySheet({
           <>
             <div className={cx(rowCls)}>
               <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-              <span className="flex-1 text-base text-ink-2">Date &amp; time</span>
+              <span className="flex-1 text-base text-ink-2">When</span>
               <DateTimeInput
                 variant="pill"
                 mode="datetime"
@@ -601,7 +613,7 @@ export function MoneyEntrySheet({
                 </button>
               )}
               <button type="button" onClick={locate} disabled={locating} aria-label="Use my location" className={cx(roundBtn, 'text-accent disabled:opacity-100')}>
-                {locating ? <Loader2 size={16} className="animate-spin" /> : <LocateFixed size={16} />}
+                {locating ? <DotSpinner size={16} /> : <LocateFixed size={16} />}
               </button>
             </div>
             {kind === 'expense' && (
@@ -615,7 +627,7 @@ export function MoneyEntrySheet({
         <div className={rowCls}>
           <Users size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
           <span className="flex-1 text-base text-ink-2">{scopeLabel}</span>
-          <div className="flex rounded-[9px] bg-muted p-0.5" role="radiogroup" aria-label={scopeAria}>
+          <div className="flex rounded-xl bg-muted p-0.5" role="radiogroup" aria-label={scopeAria}>
             {scopeOptions.map((o) => (
               <button
                 key={o.value}
@@ -623,7 +635,7 @@ export function MoneyEntrySheet({
                 role="radio"
                 aria-checked={scope === o.value}
                 onClick={() => setScope(o.value)}
-                className={cx('hit-44 h-7 rounded-[7px] px-3 text-[13px] font-medium', scope === o.value ? 'bg-surface text-ink shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)] dark:bg-[#636366]' : 'text-ink')}
+                className={cx('hit-44 h-7 rounded-[9px] px-3 text-[13px] font-medium', scope === o.value ? 'bg-thumb text-ink shadow-[0_1px_3px_var(--shade)]' : 'text-ink')}
               >
                 {o.label}
               </button>
@@ -638,7 +650,7 @@ export function MoneyEntrySheet({
       </datalist>
       {kind === 'bill' && (
         <p className="mt-2 text-[13px] text-ink-3">
-          {remind ? 'Shows in the daily “Bills due” reminder (Settings › Notifications)' : 'Paused: no reminder and left out of the monthly bills total'}
+          {remind ? 'Shows in the daily bills reminder. Turn that on in Settings, under Notifications.' : 'Paused. No reminder, and left out of the monthly total.'}
         </p>
       )}
 
@@ -674,7 +686,7 @@ export function MoneyEntrySheet({
           className={buttonClass('filled', 'lg', 'mt-5 w-full')}
         >
           <Check size={17} aria-hidden="true" />
-          Mark paid · {formatRM(Number(savedBill.amountSen) || 0)}
+          Mark paid, {formatRM(Number(savedBill.amountSen) || 0)}
         </button>
       )}
 
@@ -708,9 +720,9 @@ export function MoneyEntrySheet({
 
       {scanAsk && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center" role="dialog" aria-modal="true" aria-label="Scan receipt">
-          <div className="animate-fade absolute inset-0 bg-black/40" onClick={() => setScanAsk(false)} />
+          <div className="animate-fade absolute inset-0 bg-scrim" onClick={() => setScanAsk(false)} />
           <div className="animate-sheet pb-safe relative w-full max-w-lg px-2 pb-2">
-            <div className="divide-y divide-line overflow-hidden rounded-[14px] bg-surface">
+            <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface">
               <p className="px-4 py-3 text-center text-[13px] text-ink-3">Scan a receipt to fill in this expense</p>
               <button
                 type="button"
@@ -733,7 +745,7 @@ export function MoneyEntrySheet({
                 Choose photo
               </button>
             </div>
-            <button type="button" onClick={() => setScanAsk(false)} className="mt-2 h-14 w-full rounded-[14px] bg-surface text-[20px] font-semibold text-accent active:bg-muted">
+            <button type="button" onClick={() => setScanAsk(false)} className="mt-2 h-14 w-full rounded-xl bg-surface text-[20px] font-semibold text-accent active:bg-muted">
               Cancel
             </button>
           </div>

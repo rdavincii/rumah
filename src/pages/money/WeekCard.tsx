@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Card, cx } from '@/components/ui';
+import { Bars, Readout, useScrub } from '@/components/Chart';
+import { Card, IconButton, SectionTitle } from '@/components/ui';
 import { formatDate } from '@/lib/dates';
 import { formatRM } from '@/lib/food/money';
 import { weekSummary } from '@/lib/money';
+import { formatAxisPrice } from '@/lib/price';
 import type { Entry } from './model';
 import { pct, weekDaily } from './model';
 
-const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 function shiftIsoDays(iso: string, deltaDays: number): string {
@@ -16,7 +17,7 @@ function shiftIsoDays(iso: string, deltaDays: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-/** "This week" / past weeks vs the week before, with Mon–Sun mini bars and left/right arrows. */
+/** "This week" / past weeks vs the week before, Monday to Sunday, read by sliding a finger across the days. */
 export function WeekCard({ entries, today }: { entries: Entry[]; today: string }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const anchor = useMemo(() => {
@@ -32,75 +33,51 @@ export function WeekCard({ entries, today }: { entries: Entry[]; today: string }
     return { ...s, dailySen: weekDaily(entries, s.start) };
   }, [entries, anchor]);
   const change = pct(w.totalSen, w.lastWeekSen);
-  const max = Math.max(1, ...w.dailySen);
-  const todayIdx =
-    weekOffset === 0
-      ? DAY_NAMES.length - 1 - Math.max(0, Math.min(6, Math.round((Date.parse(w.end) - Date.parse(today)) / 86400000)))
-      : 6;
-  const heading =
-    weekOffset === 0
-      ? 'This week'
-      : weekOffset === -1
-        ? `Last week (${formatDate(w.start)} – ${formatDate(w.end)})`
-        : `${formatDate(w.start)} – ${formatDate(w.end)}`;
+  const scrub = useScrub(7);
+  const now = weekOffset === 0;
+  const todayIdx = now ? 6 - Math.max(0, Math.min(6, Math.round((Date.parse(w.end) - Date.parse(today)) / 86400000))) : -1;
+  const heading = now ? 'This week' : weekOffset === -1 ? 'Last week' : `${formatDate(w.start)} to ${formatDate(w.end)}`;
+  const at = scrub.at;
   return (
-    <Card className="p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-label="Previous week"
-          onClick={() => setWeekOffset((v) => v - 1)}
-          className="hit-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60"
-        >
-          <ChevronLeft size={15} />
-        </button>
-        <button
-          type="button"
-          onClick={() => weekOffset !== 0 && setWeekOffset(0)}
-          className={cx('min-w-0 flex-1 truncate text-center text-xs font-medium tabular-nums', weekOffset === 0 ? 'text-ink-3' : 'text-accent')}
-        >
-          {heading}
-        </button>
-        <button
-          type="button"
-          aria-label="Next week"
-          disabled={weekOffset >= 0}
-          onClick={() => setWeekOffset((v) => Math.min(0, v + 1))}
-          className="hit-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-ink-2 active:opacity-60 disabled:opacity-35"
-        >
-          <ChevronRight size={15} />
-        </button>
-      </div>
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="font-rounded text-[22px] font-semibold leading-tight tracking-tight tabular-nums">{formatRM(w.totalSen)}</p>
-        {change != null && (
-          <span className={cx('shrink-0 text-[13px] font-medium tabular-nums', change > 0 ? 'text-warn' : 'text-ok')}>
-            {change > 0 ? '+' : '−'}{Math.abs(change)}%
-            <span className="text-ink-3"> {weekOffset === 0 ? 'vs last week' : 'vs week before'}</span>
-          </span>
-        )}
-      </div>
-      <p className="mt-0.5 truncate text-xs text-ink-3">
-        {w.topCategory ? `Most on ${w.topCategory.name} · ${formatRM(w.topCategory.sen)}` : weekOffset === 0 ? 'Nothing spent yet this week' : 'Nothing spent this week'}
-      </p>
-      <div className="mt-3 flex h-12 items-end gap-1.5" role="img" aria-label={`Spending by day: ${w.dailySen.map((s, i) => `${DAY_NAMES[i]} ${formatRM(s)}`).join(', ')}`}>
-        {w.dailySen.map((s, i) => (
-          <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-            <div className="flex w-full flex-1 items-end justify-center">
-              <div
-                className={cx('w-full max-w-7 rounded-[3px]', weekOffset === 0 && i === todayIdx ? 'bg-accent' : i > todayIdx ? 'bg-muted' : 'bg-ink-3/45')}
-                style={{ height: `${Math.max(s > 0 ? 8 : 4, (s / max) * 100)}%` }}
-              />
-            </div>
-            <span className={cx('text-[11px]', weekOffset === 0 && i === todayIdx ? 'font-semibold text-ink' : 'text-ink-3')}>{DAYS[i]}</span>
+    <div>
+      <SectionTitle
+        flush
+        action={
+          <div className="-mr-2 flex">
+            <IconButton label="Previous week" onClick={() => setWeekOffset((v) => v - 1)}>
+              <ChevronLeft size={20} />
+            </IconButton>
+            <IconButton label="Next week" disabled={now} onClick={() => setWeekOffset((v) => Math.min(0, v + 1))}>
+              <ChevronRight size={20} />
+            </IconButton>
           </div>
-        ))}
-      </div>
-      {change != null && (
-        <p className="mt-2 text-[12px] text-ink-3 tabular-nums">
-          {weekOffset === 0 ? 'Same days last week' : 'Previous week'} {formatRM(w.lastWeekSen)}
-        </p>
-      )}
-    </Card>
+        }
+      >
+        {heading}
+      </SectionTitle>
+      <Card className="p-4">
+        <Readout
+          figure={formatRM(at == null ? w.totalSen : w.dailySen[at]!)}
+          note={
+            at != null
+              ? `on ${DAY_NAMES[at]}, ${formatDate(shiftIsoDays(w.start, at))}`
+              : [
+                  change != null && `${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} than ${now ? 'the same days last week' : 'the week before'}`,
+                  w.topCategory && `most on ${w.topCategory.name}`,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || (now ? 'Nothing spent yet this week' : 'Nothing spent that week')
+          }
+        />
+        <Bars
+          label="Spending by day"
+          cols={w.dailySen.map((s, i) => ({ label: DAY_NAMES[i]!.slice(0, 3), value: s / 100, spoken: `${DAY_NAMES[i]}: ${formatRM(s)}` }))}
+          scrub={scrub}
+          mark={todayIdx}
+          tickText={(v) => formatAxisPrice(v)}
+          height={104}
+        />
+      </Card>
+    </div>
   );
 }

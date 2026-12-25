@@ -55,7 +55,7 @@ export function CheckinSheet({ open, onClose, date, mode: initialMode, onDateCha
   }
 
   return (
-    <Sheet open={open} onClose={saveAndClose} title={`${mode === 'morning' ? 'Morning check-in' : 'Evening reflection'} · ${formatDate(date, dateFormat)}`} wide
+    <Sheet open={open} onClose={saveAndClose} title={`${mode === 'morning' ? 'Morning check-in' : 'Evening reflection'}, ${formatDate(date, dateFormat)}`} wide
       footer={<div className="flex gap-3">
         <Button variant="secondary" className="flex-1" onClick={saveAndClose}>Save for later</Button>
         <Button className="flex-1" onClick={finish}>{done ? 'Update' : 'Finish'}</Button>

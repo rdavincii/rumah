@@ -43,10 +43,10 @@ export function TodayWorkout() {
       ) : (
         <>
           <div>
-            <p className="tracking-tight text-lg font-semibold">{next.title}</p>
+            <p className="text-lg font-semibold">{next.title}</p>
             {next.reasons[0] && <p className="text-sm text-ink-2">{next.reasons[0]}</p>}
           </div>
-          {next.day && <p className="text-sm text-ink-2">{next.day.exercises.map(id => EXERCISE_BY_ID.get(id)?.name ?? id).join(' · ')}</p>}
+          {next.day && <p className="text-sm text-ink-2">{next.day.exercises.map(id => EXERCISE_BY_ID.get(id)?.name ?? id).join(', ')}</p>}
           <Button block icon={<Play size={18} />} onClick={start}>Start workout</Button>
         </>
       )}

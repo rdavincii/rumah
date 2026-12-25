@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Repeat } from 'lucide-react';
+import { Repeat } from 'lucide-react';
+import { Tick } from '@/components/Tick';
 import { cn } from '@/features/me/ui/cn';
 import { setPlanDone } from '@/lib/me/actions';
 import { useSettings } from '@/lib/me/data';
@@ -17,17 +18,15 @@ export function PlanRow({ plan, showDate = false, compact = false, flat = false 
   const when = plan.all_day ? 'All day' : plan.start_time ? `${formatTime(plan.start_time, timeFormat)}${plan.end_time ? ' – ' + formatTime(plan.end_time, timeFormat) : ''}` : null;
 
   return (
-    <li className={cn('flex items-center gap-3', flat ? 'pl-1 pr-4' : 'bg-surface rounded-2xl pl-2 pr-3', flat ? 'py-1' : compact ? 'py-1.5' : 'py-2')}>
+    <li className={cn('flex items-center gap-1', flat ? 'min-h-14 pr-4' : 'panel pl-1 pr-3', flat ? '' : compact ? 'py-0.5' : 'py-1')}>
       <button type="button" role="checkbox" aria-checked={done} aria-label={`${plan.title}: ${done ? 'completed, tap to reopen' : 'tap to complete'}`}
         onClick={() => setPlanDone(ctx, plan, !done)}
-        className="press size-11 grid place-items-center shrink-0">
-        <span className={cn('size-6 rounded-full border-2 grid place-items-center transition-colors', done ? 'bg-accent border-accent text-accent-ink' : 'border-line')}>
-          {done && <Check size={14} strokeWidth={3} className="dm-check" aria-hidden />}
-        </span>
+        className="grid size-12 shrink-0 place-items-center rounded-full">
+        <Tick on={done} tone={overdue ? 'danger' : 'line'} />
       </button>
       <button type="button" onClick={() => setEditing(true)} className="flex-1 min-w-0 text-left py-1 rounded-xl" aria-label={`Edit ${plan.title}`}>
-        <span className={cn('block font-medium truncate', done && 'text-ink-2 line-through decoration-1')}>{plan.title}</span>
-        <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-2">
+        <span className={cn('block truncate text-[15px] font-medium', done && 'text-ink-2 line-through decoration-1')}>{plan.title}</span>
+        <span className="flex flex-wrap items-center gap-x-2 text-[13px] leading-[18px] text-ink-2">
           {showDate && <span className={overdue ? 'text-danger font-medium' : ''}>{relativeDay(plan.plan_date, today, dateFormat)}</span>}
           {when && <span>{when}</span>}
           {plan.kind !== 'task' && <span>{kindLabel(plan.kind)}</span>}

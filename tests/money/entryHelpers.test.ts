@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountFontPx, buildBillRow, countUp, receiptToFill } from '@/pages/money/entryHelpers';
+import { buildBillRow, countUp, receiptToFill } from '@/pages/money/entryHelpers';
 import { EXPENSE_CATEGORIES } from '@/lib/food/types';
 
 const cats = [...EXPENSE_CATEGORIES];
@@ -84,13 +84,6 @@ describe('buildBillRow', () => {
 });
 
 describe('amount display', () => {
-  it('shrinks long amounts but never grows past 44 px', () => {
-    expect(amountFontPx('0.00')).toBe(44);
-    expect(amountFontPx('12')).toBe(44);
-    expect(amountFontPx('1234.56')).toBeLessThan(44);
-    expect(amountFontPx('99999999.99')).toBeGreaterThanOrEqual(20);
-  });
-
   it('counts up with easing and lands on the target', () => {
     expect(countUp(18.5, 0)).toBe(0);
     expect(countUp(18.5, 0.5)).toBeGreaterThan(9.25);

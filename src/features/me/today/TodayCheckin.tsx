@@ -48,7 +48,7 @@ export function TodayCheckin({ compact, journal }: { compact?: boolean; /** Labe
     };
     return (
       <Card className="flex h-full flex-col justify-between gap-1.5 px-3 pt-3 pb-1">
-        <Link to="/me/journal" className="press flex min-w-0 items-center gap-2 text-[15px] font-semibold">
+        <Link to="/me/journal" className="press hit-44 flex min-w-0 items-center gap-2 text-[15px] font-semibold">
           <NotebookPen size={16} className="shrink-0 text-accent" aria-hidden /> {journal ? 'Journal' : 'Check-in'}
           <ChevronRight size={16} className="ml-auto shrink-0 text-ink-2" aria-hidden />
         </Link>

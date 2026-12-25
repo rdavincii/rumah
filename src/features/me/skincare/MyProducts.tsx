@@ -59,7 +59,7 @@ export function MyProducts({ period, weekday, compact }: { period: 'am' | 'pm'; 
     if (compact) return null;
     return (
       <Card className="p-4 text-sm text-ink-2">
-        Add your skincare products in <Link to="/inventory" className="font-medium text-accent">Inventory</Link> (category Skincare, with a routine of morning, night or both) and they'll show up here in order.
+        Add your skincare products in <Link to="/inventory" className="font-medium text-accent">Stock</Link> (category Skincare, with a routine of morning, night or both) and they'll show up here in order.
       </Card>
     );
   }
@@ -93,14 +93,14 @@ export function MyProducts({ period, weekday, compact }: { period: 'am' | 'pm'; 
                 : <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-ink-2"><Package size={16} aria-hidden /></span>}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{item.name}</p>
-                <p className="truncate text-xs text-ink-2">{[label, item.brand, item.qty <= item.lowThreshold ? 'running low' : ''].filter(Boolean).join(' · ')}</p>
+                <p className="truncate text-xs text-ink-2">{[label, item.brand, item.qty <= item.lowThreshold ? 'running low' : ''].filter(Boolean).join(', ')}</p>
               </div>
             </li>
           ))}
         </ol>
       )}
       {!compact && unplanned.length > 0 && (
-        <p className="text-xs text-ink-2">{unplanned.length} product{unplanned.length === 1 ? ' has' : 's have'} no routine set. Pick morning, night or both in <Link to="/inventory" className="text-accent">Inventory</Link>.</p>
+        <p className="text-[13px] leading-[18px] text-ink-2">{unplanned.length} product{unplanned.length === 1 ? ' has' : 's have'} no routine set. Pick morning, night or both in <Link to="/inventory" className="hit-44 font-medium text-accent">Stock</Link>.</p>
       )}
     </Card>
   );

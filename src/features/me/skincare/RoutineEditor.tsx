@@ -35,7 +35,7 @@ export function stepSummary(s: CustomStep): string {
   const a = stepActive(s);
   const d = daysOf(s);
   const aName = a && !`${s.title} ${s.product ?? ''}`.toLowerCase().includes(STEP_ACTIVE_NAME[a].toLowerCase()) ? STEP_ACTIVE_NAME[a] : '';
-  return [s.product && s.product !== s.title ? s.product : '', aName, d.length < 7 ? daysLabel(s) : ''].filter(Boolean).join(' · ');
+  return [s.product && s.product !== s.title ? s.product : '', aName, d.length < 7 ? daysLabel(s) : ''].filter(Boolean).join(', ');
 }
 
 /** Toggle whether `step` runs on `weekday` (0 = Sun .. 6 = Sat). */
@@ -210,7 +210,7 @@ export function RoutineEditor({ open, onClose, routines, cfg, initialPeriod, ini
             </div>
 
             {steps.length === 0 ? (
-              <p className="rounded-2xl bg-surface px-4 py-3 text-sm text-ink-2">No steps yet. Add one, or start from a suggestion below.</p>
+              <p className="panel px-4 py-3 text-sm text-ink-2">No steps yet. Add one, or start from a suggestion below.</p>
             ) : (
               <SortableList
                 as="ol"

@@ -35,9 +35,9 @@ function WeekStrip({ data, onSetup }: { data: WorkoutData; onSetup: () => void }
         {data.week.map(d => (
           <li key={d.date} className={cn('rounded-xl px-1 py-2 text-center min-w-0', d.isToday ? 'bg-accent-soft' : 'bg-muted')}
             aria-label={`${weekdayName(d.weekday, true)}: ${d.done ? `done, ${d.label}` : d.kind === 'rest' ? 'rest day' : d.missed ? 'missed' : d.label ?? 'workout'}`}>
-            <p className="text-[11px] font-semibold text-ink-2">{weekdayName(d.weekday)}</p>
-            <p className="h-5 grid place-items-center text-accent">{d.done ? <Check size={16} aria-hidden /> : d.kind === 'rest' ? <span className="text-[11px] text-ink-2">Rest</span> : <Dumbbell size={14} aria-hidden className={d.missed ? 'text-ink-2' : ''} />}</p>
-            <p className="text-[11px] leading-tight text-ink-2 truncate">{d.kind === 'train' || d.done ? (d.label ?? (d.missed ? 'Missed' : '')) : ''}</p>
+            <p className="text-xs font-semibold text-ink-2">{weekdayName(d.weekday)}</p>
+            <p className="h-5 grid place-items-center text-accent">{d.done ? <Check size={16} aria-hidden /> : d.kind === 'rest' ? <span className="text-xs text-ink-2">Rest</span> : <Dumbbell size={14} aria-hidden className={d.missed ? 'text-ink-2' : ''} />}</p>
+            <p className="text-xs leading-tight text-ink-2 truncate">{d.kind === 'train' || d.done ? (d.label ?? (d.missed ? 'Missed' : '')) : ''}</p>
           </li>
         ))}
       </ol>
@@ -70,14 +70,14 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
             <p className="text-[13px] font-medium text-ink-2">{formatDate(today, dateFormat, { long: true, year: true })}</p>
             <p className="font-semibold">{data.configured ? goal.label : 'Set your goal'}</p>
           </div>
-          {data.configured && <p className="text-right shrink-0 tabular-nums"><span className="tracking-tight text-xl">{data.weekDone}</span><span className="text-sm text-ink-2"> of {plan.days} workouts this week</span></p>}
+          {data.configured && <p className="text-right shrink-0"><span className="text-xl">{data.weekDone}</span><span className="text-sm text-ink-2"> of {plan.days} workouts this week</span></p>}
         </div>
         {data.configured ? (
           <>
             <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-label="Workouts this week" aria-valuemin={0} aria-valuemax={plan.days} aria-valuenow={Math.min(data.weekDone, plan.days)}>
               <div className="h-full bg-accent rounded-full" style={{ width: `${Math.min(100, (data.weekDone / plan.days) * 100)}%` }} />
             </div>
-            <p className="text-sm text-ink-2 tabular-nums">{startSets(plan)} sets per exercise · rest {goal.rest} · {goal.blurb}</p>
+            <p className="text-sm text-ink-2">{startSets(plan)} sets per exercise, rest {goal.rest}, {goal.blurb}</p>
           </>
         ) : (
           <>
@@ -99,7 +99,7 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
       <Section title="Up next">
         <Card className="p-4 space-y-4">
           <div>
-            <h2 className="tracking-tight text-xl font-semibold">{next.title}</h2>
+            <h2 className="text-xl font-semibold">{next.title}</h2>
             <ul className="mt-1 space-y-0.5 text-sm text-ink-2">{next.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
           </div>
 
@@ -107,7 +107,7 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
             <ul className="flex flex-wrap gap-2" aria-label="Muscles to train">
               {next.muscles.slice(0, 6).map(m => (
                 <li key={m.id} className="text-xs rounded-full bg-muted px-2.5 py-1">
-                  {muscleLabel(m.id)} · {m.weekSets} sets{m.readyInDays > 0 ? ` · ${m.readyInDays}d to recover` : ''}
+                  {muscleLabel(m.id)}, {m.weekSets} sets{m.readyInDays > 0 ? `, ${m.readyInDays}d to recover` : ''}
                 </li>
               ))}
             </ul>
@@ -121,7 +121,7 @@ function TodayTab({ data, place, onOpen, onSetup }: { data: WorkoutData; place: 
                 return (
                   <li key={id} className="rounded-xl bg-muted px-3 py-2">
                     <p className="text-sm font-medium">{def.name}</p>
-                    <p className="text-xs text-ink-2">{s.tag === 'start' ? `Start with 3 sets of ${def.reps[0]}–${amount(def.reps[1], def.unit)}` : `${s.sets} × ${amount(s.reps, s.unit)}${s.kg > 0 ? ` at ${s.kg} kg` : ''} · ${s.headline}`}</p>
+                    <p className="text-xs text-ink-2">{s.tag === 'start' ? `Start with 3 sets of ${def.reps[0]}–${amount(def.reps[1], def.unit)}` : `${s.sets} × ${amount(s.reps, s.unit)}${s.kg > 0 ? ` at ${s.kg} kg` : ''}, ${s.headline}`}</p>
                   </li>
                 );
               })}
@@ -167,7 +167,7 @@ function HistoryTab({ data, onOpen }: { data: WorkoutData; onOpen: (id: string) 
                   <p className="font-semibold truncate">{r.title}</p>
                   <span className="text-xs text-ink-2 shrink-0">{formatDate(r.local_date, dateFormat, { year: true })}</span>
                 </div>
-                <p className="text-sm text-ink-2 tabular-nums">{t.exercises} exercises · {t.sets} sets{t.volumeKg > 0 ? ` · ${t.volumeKg.toLocaleString('en-MY')} kg lifted` : ''}{r.duration_min ? ` · ${r.duration_min} min` : ''}{r.finished_at ? '' : ' · not finished'}</p>
+                <p className="text-sm text-ink-2">{t.exercises} exercises, {t.sets} sets{t.volumeKg > 0 ? `, ${t.volumeKg.toLocaleString('en-MY')} kg lifted` : ''}{r.duration_min ? `, ${r.duration_min} min` : ''}{r.finished_at ? '' : ', not finished'}</p>
               </Card>
             </button>
           </li>

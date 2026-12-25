@@ -13,7 +13,7 @@ import { PlanForm } from './PlanForm';
  * Type "Submit report tomorrow at 10 am" and press Enter. Parsed locally with fixed rules.
  * If something is ambiguous (e.g. "at 10", "3/4", "next Friday") it asks instead of guessing.
  */
-export function QuickAdd({ defaultDate, placeholder }: { defaultDate?: LocalDate; placeholder?: string }) {
+export function QuickAdd({ defaultDate, placeholder, autoFocus, onAdded }: { defaultDate?: LocalDate; placeholder?: string; autoFocus?: boolean; onAdded?: () => void }) {
   const { ctx, today, dateFormat, timeFormat } = useSettings();
   const [text, setText] = useState('');
   const [resolved, setResolved] = useState<ParsedQuickAdd | null>(null);
@@ -24,7 +24,7 @@ export function QuickAdd({ defaultDate, placeholder }: { defaultDate?: LocalDate
   const pending = parsed.clarifications[0];
 
   const preview = parsed.title
-    ? `${formatDate(parsed.date ?? fallbackDate, dateFormat)}${parsed.startTime ? ' · ' + formatTime(parsed.startTime, timeFormat) : ''}${parsed.date ? '' : ' (no date given)'}`
+    ? `${formatDate(parsed.date ?? fallbackDate, dateFormat)}${parsed.startTime ? ', ' + formatTime(parsed.startTime, timeFormat) : ''}${parsed.date ? '' : ' (no date given)'}`
     : '';
 
   function commit(p: ParsedQuickAdd) {
@@ -35,20 +35,21 @@ export function QuickAdd({ defaultDate, placeholder }: { defaultDate?: LocalDate
     });
     toast(`Added “${plan.title}”`, { kind: 'success', detail: formatDate(plan.plan_date, dateFormat), action: { label: 'Undo', run: () => deletePlan(ctx, plan.id) } });
     setText(''); setResolved(null);
+    onAdded?.();
   }
 
   return (
     <div className="space-y-2">
       <form onSubmit={e => { e.preventDefault(); if (parsed.title && !pending) commit(parsed); }} className="flex gap-2">
         <div className="flex-1 relative">
-          <TextInput aria-label="Quick add a personal to-do" value={text} onChange={e => { setText(e.target.value); setResolved(null); }} enterKeyHint="done"
+          <TextInput aria-label="Quick add a personal to-do" autoFocus={autoFocus} value={text} onChange={e => { setText(e.target.value); setResolved(null); }} enterKeyHint="done"
             placeholder={placeholder ?? 'Try "Submit report tomorrow at 10 am"'} autoCapitalize="sentences" maxLength={300} className="pr-10" />
           <Sparkles size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-2 pointer-events-none" aria-hidden />
         </div>
         <Button type="submit" disabled={!parsed.title || !!pending} aria-label="Add to-do" icon={<CornerDownLeft size={18} />}>Add</Button>
       </form>
 
-      {parsed.title && !pending && <p className="text-xs text-ink-2" aria-live="polite">{parsed.title} → <strong className="text-ink">{preview}</strong>{parsed.priority ? ` · priority ${parsed.priority}` : ''}{parsed.category ? ` · #${parsed.category}` : ''}</p>}
+      {parsed.title && !pending && <p className="text-xs text-ink-2" aria-live="polite">{parsed.title} → <strong className="text-ink">{preview}</strong>{parsed.priority ? `, priority ${parsed.priority}` : ''}{parsed.category ? `, #${parsed.category}` : ''}</p>}
 
       {pending && (
         <div role="group" aria-label="Clarify" className="rounded-xl bg-accent-soft px-3 py-2.5 space-y-2">

@@ -74,7 +74,7 @@ export function InventoryPicker({ onPick, inset = false }: { onPick: (item: Item
 export function InventoryRow({ item, kcal, onPick, inset }: { item: Item; kcal: number | null; onPick: () => void; inset?: boolean }) {
   const out = item.qty <= 0;
   const en = useEnergy();
-  const sub = [item.brand?.trim(), `per ${portionWord(item)}`, out ? 'Out of stock' : `${stockLabel(item)} left`].filter(Boolean).join(' · ');
+  const sub = [item.brand?.trim(), `per ${portionWord(item)}`, out ? 'Out of stock' : `${stockLabel(item)} left`].filter(Boolean).join(', ');
   return (
     <li className="min-w-0">
       <button
@@ -84,9 +84,9 @@ export function InventoryRow({ item, kcal, onPick, inset }: { item: Item; kcal: 
       >
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[15px] font-medium ${out ? 'text-ink-3' : ''}`}>{item.name}</span>
-          <span className="block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span>
+          <span className="block truncate text-[13px] text-ink-3">{sub}</span>
         </span>
-        <span className="shrink-0 text-right whitespace-nowrap tabular-nums">
+        <span className="shrink-0 text-right whitespace-nowrap">
           <span className="text-[15px]">{kcal == null ? '–' : en.s(kcal)}</span>
           <span className="ml-1 text-[13px] text-ink-3">{en.unit}</span>
         </span>

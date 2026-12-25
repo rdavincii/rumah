@@ -208,7 +208,7 @@ export function NumericDateInput({
         }
       }}
       onChange={handleChange}
-      className={cx('min-w-0 bg-transparent text-base tabular-nums text-ink outline-none placeholder:text-ink-3', className)}
+      className={cx('min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-3', className)}
     />
   );
 }
@@ -315,7 +315,7 @@ export function DateTimeField({
     mode === 'date' ? null : (
       <span className={cx(pill ? pillCls : fieldCls, mode === 'datetime' && !pill && 'w-auto shrink-0', !timePart && 'text-ink-3')}>
         {!pill && <Clock size={16} aria-hidden="true" className="shrink-0 text-ink-3" />}
-        <span aria-hidden="true" className="truncate tabular-nums">{timeLabel}</span>
+        <span aria-hidden="true" className="truncate">{timeLabel}</span>
         <input
           type="time"
           value={timePart}

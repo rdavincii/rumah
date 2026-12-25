@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, type ReactNode } from 'react';
+import { DotSpinner } from '@/components/Dots';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import { appStore, useApp } from '@/app/state';
 import { SheetsProvider } from '@/app/sheets';
 import { Layout } from '@/components/Layout';
@@ -80,7 +80,7 @@ export function App() {
     }
     return (
       <div className="mx-auto min-h-dvh max-w-md px-5 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
-        <h1 className="mb-6 text-[34px] font-semibold leading-tight tracking-[-0.02em]">Rumah</h1>
+        <h1 className="mb-6 text-2xl font-semibold leading-tight tracking-[-0.02em]">Rumah</h1>
         <Suspense fallback={null}>
           <PickMember />
         </Suspense>
@@ -117,7 +117,7 @@ export function App() {
 function Splash() {
   return (
     <div className="flex min-h-dvh items-center justify-center text-ink-3" role="status">
-      <Loader2 className="motion-safe:animate-spin" size={28} aria-hidden="true" />
+      <DotSpinner size={28} />
       <span className="sr-only">Loading…</span>
     </div>
   );

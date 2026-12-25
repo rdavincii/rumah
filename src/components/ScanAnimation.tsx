@@ -2,8 +2,8 @@
 // Follows Apple HIG & Emil Kowalski motion rules: transform/opacity only, outQuart easing,
 // and full prefers-reduced-motion support via motionOff().
 import { useEffect, useRef } from 'react';
+import { DotSpinner } from '@/components/Dots';
 import { animate, stagger } from 'animejs';
-import { Loader2 } from 'lucide-react';
 import { cx, motionOff } from './ui';
 
 export { useAnimeCountUp, useStaggerScanItems } from './scanMotion';
@@ -85,28 +85,28 @@ export function PhotoScanStage({
 
       {/* Viewfinder corner brackets */}
       <div className="pointer-events-none absolute inset-4" aria-hidden="true">
-        <span data-scan-corner className="absolute left-0 top-0 h-5 w-5 rounded-tl-lg border-l-2 border-t-2 border-accent" />
-        <span data-scan-corner className="absolute right-0 top-0 h-5 w-5 rounded-tr-lg border-r-2 border-t-2 border-accent" />
-        <span data-scan-corner className="absolute bottom-0 left-0 h-5 w-5 rounded-bl-lg border-b-2 border-l-2 border-accent" />
-        <span data-scan-corner className="absolute bottom-0 right-0 h-5 w-5 rounded-br-lg border-b-2 border-r-2 border-accent" />
+        <span data-scan-corner className="absolute left-0 top-0 h-5 w-5 rounded-tl-lg border-l-2 border-t-2 border-cam" />
+        <span data-scan-corner className="absolute right-0 top-0 h-5 w-5 rounded-tr-lg border-r-2 border-t-2 border-cam" />
+        <span data-scan-corner className="absolute bottom-0 left-0 h-5 w-5 rounded-bl-lg border-b-2 border-l-2 border-cam" />
+        <span data-scan-corner className="absolute bottom-0 right-0 h-5 w-5 rounded-br-lg border-b-2 border-r-2 border-cam" />
       </div>
 
       {/* Subtle AI target recognition nodes */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        <span data-scan-dot className="absolute left-[28%] top-[32%] h-2.5 w-2.5 rounded-full bg-accent opacity-0 shadow-[0_0_8px_var(--accent)]" />
-        <span data-scan-dot className="absolute right-[24%] top-[46%] h-2.5 w-2.5 rounded-full bg-accent opacity-0 shadow-[0_0_8px_var(--accent)]" />
-        <span data-scan-dot className="absolute left-[42%] bottom-[30%] h-2.5 w-2.5 rounded-full bg-accent opacity-0 shadow-[0_0_8px_var(--accent)]" />
+        <span data-scan-dot className="absolute left-[28%] top-[32%] h-2.5 w-2.5 rounded-full bg-cam opacity-0" />
+        <span data-scan-dot className="absolute right-[24%] top-[46%] h-2.5 w-2.5 rounded-full bg-cam opacity-0" />
+        <span data-scan-dot className="absolute left-[42%] bottom-[30%] h-2.5 w-2.5 rounded-full bg-cam opacity-0" />
       </div>
 
       {/* Sweeping scan beam */}
       <div
         ref={beamRef}
-        className="pointer-events-none absolute inset-x-3 top-0 h-0.5 rounded-full bg-accent shadow-[0_0_12px_2px_var(--accent)]"
+        className="pointer-events-none absolute inset-x-3 top-0 h-0.5 rounded-full bg-cam"
         aria-hidden="true"
       />
 
-      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black/60 py-2 text-[15px] font-medium text-white backdrop-blur-xs">
-        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-cam-shade py-2 text-[15px] font-medium text-white">
+        <DotSpinner size={15} />
         {label}
       </div>
     </div>

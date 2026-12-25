@@ -1,8 +1,9 @@
 // Hold-to-talk meal logging UI: big hold button, live transcript while holding, then an editable
 // transcript you fix before tapping Log (which opens the usual check-and-save review).
 import { useEffect, useRef } from 'react';
+import { DotSpinner } from '@/components/Dots';
 import { createPortal } from 'react-dom';
-import { ArrowUp, Loader2, Mic, Sparkles, X } from 'lucide-react';
+import { ArrowUp, Mic, Sparkles, X } from 'lucide-react';
 import { Button, Sheet, cx } from '@/components/ui';
 import { formatClock, MAX_CLIP_MS } from '@/lib/voice';
 import type { HoldToTalk } from './useHoldToTalk';
@@ -15,19 +16,16 @@ export function HoldMicButton({ voice, size = 'lg', label }: { voice: HoldToTalk
     <button
       type="button"
       {...voice.bind}
-      aria-label={label ?? (rec ? 'Recording. Release to finish' : 'Hold to talk')}
+      aria-label={label ?? (rec ? 'Recording. Let go to finish' : 'Hold to talk')}
       aria-pressed={rec}
       className={cx(
         'relative inline-flex shrink-0 select-none items-center justify-center rounded-full transition-[transform,background-color] [-webkit-touch-callout:none]',
         big ? 'h-20 w-20' : 'hit-44 h-10 w-10',
-        rec ? (voice.cancelArmed ? 'scale-90 bg-danger text-white' : 'scale-110 bg-accent text-accent-ink') : big ? 'bg-accent text-accent-ink active:opacity-60' : 'text-ink-2 hover:bg-muted active:opacity-60',
+        rec ? (voice.cancelArmed ? 'scale-90 bg-danger-fill text-white' : 'scale-110 bg-accent text-accent-ink') : big ? 'bg-accent text-accent-ink active:opacity-60' : 'text-ink-2 hover:bg-muted active:opacity-60',
       )}
     >
       {rec && !voice.cancelArmed && (
-        <>
-          <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-accent/40 motion-reduce:animate-none" />
-          <span aria-hidden="true" className="absolute -inset-2 rounded-full border-2 border-accent/50" />
-        </>
+        <span aria-hidden="true" className="absolute -inset-2 rounded-full border-2 border-accent" />
       )}
       {rec && voice.cancelArmed ? <X size={big ? 30 : 20} className="relative" /> : <Mic size={big ? 32 : 20} className="relative" />}
     </button>
@@ -42,17 +40,17 @@ export function RecordingStatus({ voice }: { voice: HoldToTalk }) {
       <p className={cx('flex items-center justify-center gap-2 text-[15px] font-semibold tabular-nums', voice.cancelArmed ? 'text-danger' : 'text-accent')}>
         <span aria-hidden="true" className={cx('h-2 w-2 rounded-full', voice.cancelArmed ? 'bg-danger' : 'animate-pulse bg-danger')} />
         {formatClock(voice.elapsed)}
-        {left < 10_000 && <span className="font-normal text-ink-3">· {Math.ceil(left / 1000)} s left</span>}
+        {left < 10_000 && <span className="font-normal text-ink-3">{Math.ceil(left / 1000)} s left</span>}
       </p>
       <p className={cx('mx-auto mt-2 min-h-[3.5rem] max-w-sm text-[17px] leading-snug', voice.live ? 'text-ink' : 'text-ink-3')}>
         {voice.live || (voice.liveAvailable ? 'Listening…' : 'Recording… the words appear when you let go.')}
       </p>
       <p className={cx('mt-2 text-[13px] font-medium', voice.cancelArmed ? 'text-danger' : 'text-ink-3')}>
         {voice.cancelArmed ? (
-          'Release to cancel'
+          'Let go to cancel'
         ) : (
           <span className="inline-flex items-center gap-1">
-            Release to finish · <ArrowUp size={12} aria-hidden="true" /> slide up to cancel
+            Let go to finish. Slide up <ArrowUp size={12} aria-hidden="true" /> to cancel.
           </span>
         )}
       </p>
@@ -65,7 +63,7 @@ export function RecordingOverlay({ voice }: { voice: HoldToTalk }) {
   if (voice.phase !== 'recording') return null;
   return createPortal(
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(150px+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4">
-      <div className="animate-sheet w-full max-w-md rounded-3xl border border-line bg-surface/90 p-4 shadow-xl backdrop-blur-xl">
+      <div className="animate-sheet w-full max-w-md rounded-3xl bg-raised p-4 shadow-[0_12px_32px_var(--shade)]">
         <RecordingStatus voice={voice} />
       </div>
     </div>,
@@ -134,8 +132,8 @@ export function VoiceSheet({
               className="w-full resize-none rounded-xl bg-muted px-3 py-2.5 text-base leading-snug outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-accent/40"
             />
             {improving && (
-              <span role="status" className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
-                <Loader2 size={12} className="animate-spin" aria-hidden="true" /> Improving…
+              <span role="status" className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
+                <DotSpinner size={12} /> Improving…
               </span>
             )}
           </div>

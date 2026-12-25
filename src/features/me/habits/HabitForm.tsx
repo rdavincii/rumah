@@ -20,8 +20,8 @@ export const CATEGORIES: { value: HabitCategory; label: string }[] = [
 ];
 export const categoryLabel = (c: string) => CATEGORIES.find(x => x.value === c)?.label ?? 'Custom';
 
-/** Soft colours that keep text readable on both themes (used only as accents; meaning is never colour-only). */
-const COLORS = ['#4a6b54', '#5b7fa6', '#8a6bb0', '#b0704a', '#a6556a', '#9a8a3a', '#4a8a8a'];
+/** Petal colours. The name is what a screen reader says. */
+const COLORS: [string, string][] = [['#f43f5e', 'Red'], ['#f97316', 'Orange'], ['#fbbf24', 'Yellow'], ['#f472b6', 'Pink'], ['#a78bfa', 'Purple'], ['#60a5fa', 'Blue'], ['#f1f5f9', 'White']];
 
 export function HabitForm({ open, onClose, habit, initial, onSaved }: {
   open: boolean; onClose: () => void; habit?: Habit | null; initial?: Partial<HabitInput>; onSaved?: (id: string) => void;
@@ -83,12 +83,12 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           </div>
         </Field>
 
-        <Field label="Colour (optional)">
-          <div className="flex flex-wrap gap-2 items-center" role="radiogroup" aria-label="Colour">
+        <Field label="Flower colour (optional)">
+          <div className="flex flex-wrap gap-2 items-center" role="radiogroup" aria-label="Flower colour">
             <button type="button" role="radio" aria-checked={color === null} onClick={() => setColor(null)}
-              className={cn('press min-h-9 px-3 rounded-full text-[13px] font-medium', color === null ? 'bg-accent-soft text-accent' : 'bg-muted text-ink-2')}>Default</button>
-            {COLORS.map(c => (
-              <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`Colour ${c}`} onClick={() => setColor(c)}
+              className={cn('press min-h-9 px-3 rounded-full text-[13px] font-medium', color === null ? 'bg-accent-soft text-accent' : 'bg-muted text-ink-2')}>Its own</button>
+            {[...COLORS, ...(color && !COLORS.some(([c]) => c === color) ? [[color, 'Your colour'] as [string, string]] : [])].map(([c, name]) => (
+              <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={name} onClick={() => setColor(c)}
                 className={cn('press size-9 rounded-full border-2', color === c ? 'border-ink' : 'border-transparent')} style={{ backgroundColor: c }} />
             ))}
           </div>
@@ -108,7 +108,7 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           {freq === 'weekly_target' && (
             <div className="mt-3 flex items-center gap-3">
               <Button variant="secondary" size="sm" aria-label="Fewer times" onClick={() => setWeekly(w => Math.max(1, w - 1))}><Minus size={16} /></Button>
-              <span className="tracking-tight text-lg w-28 text-center tabular-nums" aria-live="polite">{weekly} {weekly === 1 ? 'time' : 'times'} / week</span>
+              <span className="text-lg w-28 text-center" aria-live="polite">{weekly} {weekly === 1 ? 'time' : 'times'} / week</span>
               <Button variant="secondary" size="sm" aria-label="More times" onClick={() => setWeekly(w => Math.min(7, w + 1))}><Plus size={16} /></Button>
             </div>
           )}
@@ -129,12 +129,12 @@ export function HabitForm({ open, onClose, habit, initial, onSaved }: {
           )}
         </div>
 
-        <Field label="Link inventory item (optional)" hint="Ticking this habit automatically deducts 1 use from stock (and logs to Food if enabled).">
+        <Field label="Uses something in stock (optional)" hint="Ticking this habit takes 1 use from your stock.">
           <InventoryItemSelect
             valueId={itemId || null}
             onSelect={(item) => setItemId(item?.id ?? '')}
-            placeholder="Search your inventory…"
-            ariaLabel="Link inventory item"
+            placeholder="Search your stock"
+            ariaLabel="Item in stock"
           />
         </Field>
 

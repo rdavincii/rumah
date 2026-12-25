@@ -43,7 +43,7 @@ const PERSONAL_LINKS = [
 function Heading({ children }: { children: ReactNode }) {
   return (
     <div className="mb-2 mt-7 flex min-h-7 items-end">
-      <h2 className="text-[22px] font-semibold leading-7 tracking-tight">{children}</h2>
+      <h2 className="text-lg font-semibold leading-7 ">{children}</h2>
     </div>
   );
 }
@@ -231,7 +231,7 @@ export function SettingsPage() {
             return (
               <button key={l.id} type="button" onClick={() => setEdit({ kind: 'location', id: l.id, name: l.name })} className={cx(ROW, ROW_TAP, 'justify-between')}>
                 <span className="min-w-0 truncate">{l.name}</span>
-                <span className="shrink-0 text-[17px] text-ink-3 tabular-nums">
+                <span className="shrink-0 text-[17px] text-ink-3">
                   {n} {n === 1 ? 'item' : 'items'}
                 </span>
               </button>
@@ -269,7 +269,7 @@ export function SettingsPage() {
       <Heading>Reminders</Heading>
       <Card className="p-4">
         <Field label="Warn me this many days before something runs out" hint="Individual items can override this">
-          <NumberInput value={config.bufferDays} onChange={(n) => appStore.setConfig({ bufferDays: Math.max(0, Math.round(n ?? 0)) })} min={0} className="w-28 tabular-nums" aria-label="Days of warning before something runs out" inputMode="numeric" />
+          <NumberInput value={config.bufferDays} onChange={(n) => appStore.setConfig({ bufferDays: Math.max(0, Math.round(n ?? 0)) })} min={0} className="w-28" aria-label="Days of warning before something runs out" inputMode="numeric" />
         </Field>
       </Card>
 
@@ -287,13 +287,13 @@ export function SettingsPage() {
               <Cloud size={18} className="text-accent" />
               <span className="font-medium">Google Sheets</span>
             </div>
-            <p className="text-sm text-ink-3 tabular-nums">
+            <p className="text-sm text-ink-3">
               {sync.status === 'error' || sync.status === 'offline'
                 ? sync.error
                 : sync.lastSync
                   ? `Last synced ${formatDate(sync.lastSync)} ${new Date(sync.lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                   : 'Not synced yet'}
-              {queue.length > 0 && <span className="tabular-nums">{` · ${queue.length} ${queue.length === 1 ? 'change' : 'changes'} waiting`}</span>}
+              {queue.length > 0 && <span className="tabular-nums">{`, ${queue.length} ${queue.length === 1 ? 'change' : 'changes'} waiting`}</span>}
             </p>
             <p className="mt-1 text-xs text-ink-3">
               <AiStatus />
@@ -342,9 +342,9 @@ export function SettingsPage() {
       <button
         type="button"
         onClick={() => setWhatsNew(true)}
-        className="mx-auto mt-6 flex min-h-11 flex-col items-center justify-center rounded-xl px-4 text-[13px] text-ink-3 tabular-nums"
+        className="mx-auto mt-6 flex min-h-11 flex-col items-center justify-center rounded-xl px-4 text-[13px] text-ink-3"
       >
-        <span>Rumah · v{__APP_VERSION__}</span>
+        <span>Rumah, v{__APP_VERSION__}</span>
         <span className="font-medium text-accent">What's new</span>
       </button>
       <WhatsNewSheet open={whatsNew} onClose={() => setWhatsNew(false)} />

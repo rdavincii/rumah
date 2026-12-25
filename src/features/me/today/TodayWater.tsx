@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Droplets, Minus, Plus } from 'lucide-react';
+import { CountFigure, Gauge } from '@/components/Dots';
 import { Button, IconButton } from '@/features/me/ui/Button';
 import { Card } from '@/features/me/ui/Card';
 import { createHabit, logHabitValue } from '@/lib/me/actions';
@@ -11,92 +13,116 @@ export const WATER = /water|hydrat/i;
 const STEP: Record<string, number> = { L: 0.25, ml: 250 };
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** Today's water habit. `other`: they track water in a unit we can't step (cups, say), so its habit row handles it. */
+export function useWaterHabit(data: HabitData) {
+  const { ctx, today } = useSettings();
+  const habit = data.active.find(h => WATER.test(h.name) && h.target_value && h.target_unit && STEP[h.target_unit]);
+  if (!habit) return { state: data.active.some(h => WATER.test(h.name)) ? 'other' as const : 'none' as const, value: 0, target: 0, unit: '', step: 0, set: () => {} };
+  const unit = habit.target_unit!;
+  return {
+    state: 'on' as const,
+    unit, step: STEP[unit]!, target: habit.target_value!,
+    value: data.mapFor(habit.id).get(today)?.value ?? 0,
+    set: (v: number) => logHabitValue(ctx, habit, today, Math.max(0, round(v))),
+  };
+}
 
-const TOP = 14, H = 110;   // inner height of the glass in SVG units
-
-/** A glass that fills with moving water. The level eases to the new height; waves and bubbles stop under reduced motion. */
-export function Glass({ fraction, label, className = 'w-24', tight }: { fraction: number; label: string; className?: string; /** Crop the empty margin round the glass, for small cards. */ tight?: boolean }) {
-  const f = Math.max(0, Math.min(1, fraction));
-  const lift = (1 - f) * H + (f === 0 ? 14 : 0);   // empty means no sliver of wave showing
-  const fillBox = { transformBox: 'fill-box' } as const;
+/** Water you can pour: drag the dots up to add, down to take some back. The buttons beside it do the same. */
+export function WaterGlass({ value, target, unit, step, onSet, className = 'w-24' }: { value: number; target: number; unit: string; step: number; onSet: (v: number) => void; className?: string }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const run = useRef<{ id: number; y: number; h: number } | null>(null);
+  const shown = drag ?? value;
+  const snap = (v: number) => Math.max(0, Math.round(v / step) * step);
+  const box = useRef<HTMLDivElement>(null);
+  // The drag must not scroll the page or the sheet it is in.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const stop = (e: TouchEvent) => run.current && e.cancelable && e.preventDefault();
+    el.addEventListener('touchmove', stop, { passive: false });
+    return () => el.removeEventListener('touchmove', stop);
+  }, []);
+  const end = (save: boolean) => {
+    if (save && drag != null && snap(drag) !== value) onSet(round(snap(drag)));
+    run.current = null;
+    setDrag(null);
+  };
   return (
-    <svg viewBox={tight ? '16 8 68 126' : '0 0 100 140'} className={`${className} shrink-0`} role="img" aria-label={label}>
-      <defs>
-        <clipPath id="dm-glass"><path d="M20 12 H80 L73 122 Q72 130 64 130 H36 Q28 130 27 122 Z" /></clipPath>
-        <linearGradient id="dm-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7dd3fc" /><stop offset="1" stopColor="#0284c7" /></linearGradient>
-      </defs>
-      <path d="M20 12 H80 L73 122 Q72 130 64 130 H36 Q28 130 27 122 Z" fill="var(--c-surface)" opacity="0.6" />
-      <g clipPath="url(#dm-glass)">
-        <g className="dm-water-level" style={{ transform: `translateY(${lift}px)` }}>
-          <g transform={`translate(0 ${TOP})`}>
-            <g className="dm-wave-slow" style={fillBox} opacity="0.55"><path d="M0 4 Q25 -3 50 4 T100 4 T150 4 T200 4 V130 H0 Z" fill="#38bdf8" /></g>
-            <g className="dm-wave" style={fillBox}><path d="M0 6 Q25 0 50 6 T100 6 T150 6 T200 6 V130 H0 Z" fill="url(#dm-water)" /></g>
-            {f > 0.12 && [[38, 0], [55, 1.1], [64, 2.1]].map(([x, d]) => <circle key={x} className="dm-bubble" cx={x} cy={H - 6} r="1.8" fill="#fff" opacity="0" style={{ animationDelay: `${d}s` }} />)}
-          </g>
-        </g>
-      </g>
-      <path d="M20 12 H80 L73 122 Q72 130 64 130 H36 Q28 130 27 122 Z" fill="none" stroke="var(--c-line-strong)" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M26 20 L31 112" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" opacity="0.55" />
-      {[0.25, 0.5, 0.75].map(t => <line key={t} x1="74" x2={t === 0.5 ? 66 : 69} y1={TOP + H * (1 - t)} y2={TOP + H * (1 - t)} stroke="var(--c-line-strong)" strokeWidth="1.2" opacity="0.7" />)}
-    </svg>
+    <div
+      ref={box}
+      className={`${className} shrink-0 cursor-ns-resize touch-none select-none [-webkit-touch-callout:none]`}
+      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        run.current = { id: e.pointerId, y: e.clientY, h: e.currentTarget.getBoundingClientRect().height * 0.86 };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={e => {
+        const r = run.current;
+        if (!r || r.id !== e.pointerId) return;
+        const next = value + ((r.y - e.clientY) / r.h) * target;
+        if (drag == null && Math.abs(r.y - e.clientY) < 4) return;
+        if (snap(next) !== snap(shown)) navigator.vibrate?.(5);
+        setDrag(Math.max(0, next));
+      }}
+      onPointerUp={() => end(true)}
+      onPointerCancel={() => end(false)}
+    >
+      <Gauge fill={target > 0 ? shown / target : 0} cols={8} rows={10} tone={target > 0 && shown >= target ? 'hot' : 'lit'} live={drag != null} className="w-full" />
+      <p className={`mt-2 text-center text-[13px] ${drag != null ? 'font-semibold text-accent' : 'text-ink-3'}`} aria-hidden="true">
+        {drag != null ? `${round(snap(drag))} ${unit}` : 'Drag to pour'}
+      </p>
+    </div>
   );
 }
 
-/** Quick water log on Today. It writes the water habit's value, so reaching the target ticks it like any numeric habit. */
+/** Quick water log. It writes the water habit's value, so reaching the target ticks it like any numeric habit. */
 export function TodayWater({ data: given, compact }: { data?: HabitData; compact?: boolean } = {}) {
   const own = useHabitData();
-  const data = given ?? own;
-  const { ctx, today } = useSettings();
-  const habit = data.active.find(h => WATER.test(h.name) && h.target_value && h.target_unit && STEP[h.target_unit]);
+  const { ctx } = useSettings();
+  const w = useWaterHabit(given ?? own);
+  if (w.state === 'other') return null;
 
-  if (!habit) {
-    if (data.active.some(h => WATER.test(h.name))) return null;   // they have one we can't step (cups, say): its habit row handles it
+  if (w.state === 'none') {
     const addHabit = () => { createHabit(ctx, { name: 'Drink water', category: 'health', icon: 'droplets', frequency_type: 'daily', target_value: 2, target_unit: 'L' }); toast('Water habit added', { kind: 'success' }); };
-    if (compact) return (
-      <Card className="p-3 flex flex-col justify-between gap-2 aspect-square h-full w-full">
-        <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
-        <p className="text-xs text-ink-2 line-clamp-3">Log glasses through the day; it ticks itself at 2 L.</p>
-        <Button size="sm" variant="soft" block onClick={addHabit}>Track water</Button>
-      </Card>
-    );
     return (
-      <Card className="p-4 flex items-center justify-between gap-3">
-        <div className="min-w-0"><p className="font-semibold flex items-center gap-2"><Droplets size={16} className="text-accent" aria-hidden /> Water</p><p className="text-sm text-ink-2">Log glasses through the day; it ticks itself at 2 L.</p></div>
-        <Button variant="secondary" className="shrink-0 whitespace-nowrap" onClick={addHabit}>Track water</Button>
+      <Card className={compact ? 'flex h-full flex-col justify-between gap-3 p-4' : 'flex flex-wrap items-center justify-between gap-3 p-4'}>
+        <div className="min-w-0"><p className="flex items-center gap-2 font-semibold"><Droplets size={18} className="text-ink-3" aria-hidden /> Water</p><p className="mt-1 text-[15px] text-ink-2">Log glasses through the day. It ticks itself at 2 L.</p></div>
+        <Button size="sm" className="whitespace-nowrap" onClick={addHabit}>Track water</Button>
       </Card>
     );
   }
 
-  const unit = habit.target_unit!, step = STEP[unit]!, target = habit.target_value!;
-  const value = data.mapFor(habit.id).get(today)?.value ?? 0;
-  const set = (v: number) => logHabitValue(ctx, habit, today, Math.max(0, round(v)));
+  const { value, target, unit, step, set } = w;
   const reached = value >= target;
+  const minus = <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={18} /></IconButton>;
+  const amount = (
+    <p className="mb-1.5 mt-2.5 flex items-end gap-1.5 text-[15px] leading-none text-ink-2">
+      <CountFigure value={value} format={n => String(round(n))} size="lg" className="text-ink" /> of {target} {unit}
+    </p>
+  );
 
   if (compact) return (
-    <Card className="p-3 flex flex-col justify-between gap-2 aspect-square h-full w-full">
-      <p className="font-semibold flex items-center gap-1.5 text-[15px]"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
-      <div className="flex min-h-0 flex-1 items-center justify-between">
-        <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={16} /></IconButton>
-        <Glass tight className="h-20 w-auto" fraction={value / target} label={`${value} of ${target} ${unit} of water today`} />
-        <IconButton label={`Add ${step} ${unit}`} variant="soft" onClick={() => set(value + step)}><Plus size={16} /></IconButton>
+    <Card className="flex h-full flex-col items-center justify-between gap-2 p-4">
+      <p className="flex w-full items-center gap-2 text-[15px] font-semibold"><Droplets size={18} className="text-ink-3" aria-hidden /> Water</p>
+      <WaterGlass className="w-20" value={value} target={target} unit={unit} step={step} onSet={set} />
+      <div className="flex w-full items-center gap-2">
+        {minus}
+        <span className="min-w-0 flex-1 text-center text-[13px] text-ink-2">{value} of {target} {unit}</span>
+        <IconButton label={`Add ${step} ${unit}`} variant="soft" onClick={() => set(value + step)}><Plus size={18} /></IconButton>
       </div>
-      <p className={`truncate text-center text-xs tabular-nums ${reached ? 'text-accent' : 'text-ink-2'}`}>
-        <span className={reached ? undefined : 'font-medium text-ink'}>{value}</span> / {target} {unit}{reached ? ', goal reached' : ''}
-      </p>
     </Card>
   );
 
   return (
-    <Card className="p-4 flex items-center gap-4">
-      <Glass fraction={value / target} label={`${value} of ${target} ${unit} of water today`} />
-      <div className="flex-1 min-w-0 space-y-3">
-        <div>
-          <p className="font-semibold flex items-center gap-2"><Droplets size={16} className="text-accent" aria-hidden /> Water</p>
-          <p className="text-sm text-ink-2"><span className="tracking-tight text-xl text-ink">{value}</span> / {target} {unit}{reached ? ', goal reached' : ''}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <IconButton label={`Remove ${step} ${unit}`} variant="secondary" disabled={value <= 0} onClick={() => set(value - step)}><Minus size={18} /></IconButton>
-          <Button block icon={<Plus size={18} />} onClick={() => set(value + step)}>Add {step} {unit}</Button>
+    <Card className="flex items-center gap-5 p-4">
+      <WaterGlass value={value} target={target} unit={unit} step={step} onSet={set} />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">Water</p>
+        {amount}
+        <p className="text-[13px] text-ink-3">{reached ? 'Goal reached' : `${round(target - value)} ${unit} to go`}</p>
+        <div className="mt-4 flex items-center gap-2">
+          <Button className="min-w-0 flex-1" icon={<Plus size={18} />} onClick={() => set(value + step)}>{step} {unit}</Button>
+          {minus}
         </div>
       </div>
     </Card>

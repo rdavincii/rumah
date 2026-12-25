@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Figure } from '@/components/Dots';
 import { useSearchParams } from 'react-router-dom';
 import { BookHeart, ChevronLeft, ChevronRight, Lock, NotebookPen, Plus, Search, Sun, Moon, Shuffle } from 'lucide-react';
 import { Button, IconButton } from '@/features/me/ui/Button';
@@ -106,8 +107,8 @@ function GratitudeTab() {
 
       {entries.length > 0 && (
         <div className="grid grid-cols-2 gap-3">
-          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold">{streak}</p><p className="text-xs text-ink-2">{streak === 1 ? 'day' : 'days'} in a row</p></Card>
-          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold">{last7}<span className="text-base text-ink-2"> / 7</span></p><p className="text-xs text-ink-2">days this past week</p></Card>
+          <Card className="p-4"><Figure>{String(streak)}</Figure><p className="mt-2 text-[13px] text-ink-2">{streak === 1 ? 'day' : 'days'} in a row</p></Card>
+          <Card className="p-4"><Figure>{`${last7} of 7`}</Figure><p className="mt-2 text-[13px] text-ink-2">days this past week</p></Card>
         </div>
       )}
 
@@ -209,8 +210,8 @@ function ReflectionsTab() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
-        <Button variant="secondary" icon={<Sun size={18} />} onClick={() => setOpen({ date: today, mode: 'morning' })}>{t?.morning_completed_at ? 'Morning · done' : 'Morning'}</Button>
-        <Button variant="secondary" icon={<Moon size={18} />} onClick={() => setOpen({ date: today, mode: 'evening' })}>{t?.evening_completed_at ? 'Evening · done' : 'Evening'}</Button>
+        <Button variant="secondary" icon={<Sun size={18} />} onClick={() => setOpen({ date: today, mode: 'morning' })}>{t?.morning_completed_at ? 'Morning, done' : 'Morning'}</Button>
+        <Button variant="secondary" icon={<Moon size={18} />} onClick={() => setOpen({ date: today, mode: 'evening' })}>{t?.evening_completed_at ? 'Evening, done' : 'Evening'}</Button>
       </div>
       {filled.length === 0 ? (
         <Card><EmptyState icon={<Sun size={22} />} title="No reflections yet">A morning check-in takes about a minute. Evening reflections build a record you can look back on.</EmptyState></Card>

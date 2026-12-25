@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Sheet, buttonClass, cx } from '@/components/ui';
 import { addCat, removeCat, renameCat, setCatIcon, type CatOption, type EntryKind, type MoneyPrefs } from '@/lib/moneyForm';
-import { CAT_ICONS, entryCatStyle } from './catIcons';
+import { CAT_ICONS, entryCatIcon } from './catIcons';
 
 function CatDot({ kind, opt, size = 48 }: { kind: EntryKind; opt: { name: string; icon?: string }; size?: number }) {
-  const { icon: Icon, color } = entryCatStyle(kind, opt.name, opt.icon);
+  const Icon = entryCatIcon(kind, opt.name, opt.icon);
   return (
-    <span className="flex shrink-0 items-center justify-center rounded-full text-white" style={{ background: color, width: size, height: size }}>
-      <Icon size={Math.round(size * 0.46)} aria-hidden="true" />
+    <span className="flex shrink-0 items-center justify-center rounded-xl bg-muted text-ink-2" style={{ width: size, height: size }}>
+      <Icon size={Math.round(size * 0.46)} strokeWidth={1.75} aria-hidden="true" />
     </span>
   );
 }
@@ -73,7 +73,7 @@ function EditRow({
           }}
           aria-label={`Rename ${opt.name}`}
           autoComplete="off"
-          className="h-10 min-w-0 flex-1 rounded-xl bg-bg px-3 text-base outline-none focus:ring-2 focus:ring-accent/30"
+          className="h-10 min-w-0 flex-1 rounded-xl bg-surface px-3 text-base outline-none focus:ring-2 focus:ring-accent/30"
         />
         <button type="button" onClick={onRemove} aria-label={`Remove ${opt.name}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger active:opacity-60">
           <Trash2 size={17} />
@@ -168,20 +168,20 @@ export function CategoryPicker({
                 }}
                 className="flex flex-col items-center gap-1.5 active:opacity-60"
               >
-                <span className={cx('rounded-full p-0.5 ring-2', on ? 'ring-accent' : 'ring-transparent')}>
+                <span className={cx('rounded-[14px] p-0.5 ring-2', on ? 'ring-accent' : 'ring-transparent')}>
                   <CatDot kind={kind} opt={o} />
                 </span>
-                <span className={cx('line-clamp-2 text-center text-[12px] leading-tight', on ? 'font-semibold text-ink' : 'text-ink-2')}>{o.name}</span>
+                <span className={cx('line-clamp-2 text-center text-xs leading-tight', on ? 'font-semibold text-ink' : 'text-ink-2')}>{o.name}</span>
               </button>
             );
           })}
           <button type="button" onClick={() => setEditing(true)} className="flex flex-col items-center gap-1.5 active:opacity-60">
             <span className="p-0.5">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-line text-ink-3">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-dashed border-line text-ink-3">
                 <Plus size={22} aria-hidden="true" />
               </span>
             </span>
-            <span className="text-[12px] text-ink-3">Add</span>
+            <span className="text-xs text-ink-3">Add</span>
           </button>
         </div>
       ) : (
@@ -202,7 +202,7 @@ export function CategoryPicker({
                 placeholder={kind === 'expense' ? 'e.g. Pets' : 'e.g. Rental'}
                 aria-label="New category name"
                 autoComplete="off"
-                className="h-10 min-w-0 flex-1 rounded-xl bg-bg px-3 text-base outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent/30"
+                className="h-10 min-w-0 flex-1 rounded-xl bg-surface px-3 text-base outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-accent/30"
               />
               <button
                 type="button"
@@ -230,7 +230,7 @@ export function CategoryPicker({
               />
             ))}
           </ul>
-          <p className="text-[12px] text-ink-3">Renaming or removing a category doesn't change past entries.</p>
+          <p className="text-xs text-ink-3">Renaming or removing a category doesn't change past entries.</p>
         </div>
       )}
     </Sheet>

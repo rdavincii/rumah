@@ -37,7 +37,7 @@ export function PlanCard({ data, place }: { data: WorkoutData; place: Place }) {
   return (
     <Card className="p-4 space-y-5">
       <div>
-        <h2 className="tracking-tight text-lg font-semibold">Your goal</h2>
+        <h2 className="text-lg font-semibold">Your goal</h2>
         <p className="text-sm text-ink-2">Everything else in Workout adapts to this: sets, rep ranges, weekly targets and the routine below.</p>
       </div>
 

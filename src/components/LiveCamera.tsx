@@ -5,7 +5,7 @@
 // - Real-time frame analysis that ONLY shows the yellow receipt contour or green plate ring when an actual receipt or plate is detected in the video feed
 import { useEffect, useRef, useState } from 'react';
 import { animate, stagger } from 'animejs';
-import { Camera, ImagePlus, Sparkles } from 'lucide-react';
+import { Camera, ImagePlus } from 'lucide-react';
 import { haptic } from '@/lib/haptics';
 import { cx, motionOff } from './ui';
 
@@ -420,7 +420,7 @@ export function LiveCamera({
       {/* Centered portrait 3:4 (vertical 4:3) camera viewfinder — no buttons inside */}
       <div
         ref={stageRef}
-        className="relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[22px] bg-black shadow-[0_8px_28px_rgba(0,0,0,0.22)] ring-1 ring-white/10"
+        className="relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-3xl bg-black"
       >
         <video ref={videoRef} className="h-full w-full object-cover" playsInline muted aria-label="Live camera preview" />
         <div ref={flashRef} className="pointer-events-none absolute inset-0 bg-white opacity-0" aria-hidden="true" />
@@ -437,13 +437,14 @@ export function LiveCamera({
               <g>
                 <polygon
                   points={polyPoints}
-                  fill="rgba(250, 204, 21, 0.14)"
-                  stroke="#facc15"
+                  fill="var(--cam)"
+                  fillOpacity="0.14"
+                  stroke="var(--cam)"
                   strokeWidth="1.25"
                   strokeLinejoin="round"
                 />
                 {[quad.tl, quad.tr, quad.br, quad.bl].map(([x, y], i) => (
-                  <circle key={i} cx={x} cy={y} r="1.6" fill="#facc15" />
+                  <circle key={i} cx={x} cy={y} r="1.6" fill="var(--cam)" />
                 ))}
               </g>
             ) : (
@@ -452,8 +453,9 @@ export function LiveCamera({
                   cx={plate.cx}
                   cy={plate.cy}
                   r={plate.r}
-                  fill="rgba(52, 199, 89, 0.1)"
-                  stroke="#34c759"
+                  fill="var(--cam-ok)"
+                  fillOpacity="0.1"
+                  stroke="var(--cam-ok)"
                   strokeWidth="1.25"
                   strokeDasharray="6 2.5"
                 />
@@ -465,7 +467,7 @@ export function LiveCamera({
                   stroke="rgba(255, 255, 255, 0.5)"
                   strokeWidth="0.45"
                 />
-                <circle cx={plate.cx} cy={plate.cy} r="1.4" fill="#34c759" />
+                <circle cx={plate.cx} cy={plate.cy} r="1.4" fill="var(--cam-ok)" />
               </g>
             )}
           </svg>
@@ -475,17 +477,16 @@ export function LiveCamera({
         <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3">
           <span
             className={cx(
-              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium backdrop-blur-md transition-colors duration-200',
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-200',
               target === 'receipt'
                 ? locked
-                  ? 'bg-yellow-400/95 text-black shadow-sm'
-                  : 'bg-black/55 text-white/85'
+                  ? 'bg-cam text-cam-ink'
+                  : 'bg-cam-shade text-white'
                 : locked
-                  ? 'bg-[#34c759]/95 text-white shadow-sm'
-                  : 'bg-black/55 text-white/85',
+                  ? 'bg-cam-ok text-cam-ink'
+                  : 'bg-cam-shade text-white',
             )}
           >
-            <Sparkles size={11} />
             {error
               ? error
               : target === 'receipt'
@@ -504,40 +505,40 @@ export function LiveCamera({
             data-cam-corner
             className={cx(
               'absolute left-0 top-0 h-5 w-5 rounded-tl-xl border-l-2 border-t-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-yellow-400' : 'border-white/75',
+              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
             )}
           />
           <span
             data-cam-corner
             className={cx(
               'absolute right-0 top-0 h-5 w-5 rounded-tr-xl border-r-2 border-t-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-yellow-400' : 'border-white/75',
+              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
             )}
           />
           <span
             data-cam-corner
             className={cx(
               'absolute bottom-0 left-0 h-5 w-5 rounded-bl-xl border-b-2 border-l-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-yellow-400' : 'border-white/75',
+              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
             )}
           />
           <span
             data-cam-corner
             className={cx(
               'absolute bottom-0 right-0 h-5 w-5 rounded-br-xl border-b-2 border-r-2 transition-colors duration-200',
-              target === 'receipt' && locked ? 'border-yellow-400' : 'border-white/75',
+              target === 'receipt' && locked ? 'border-cam' : 'border-white/75',
             )}
           />
-          <span data-cam-dot className="absolute left-[28%] top-[36%] h-1.5 w-1.5 rounded-full bg-accent opacity-0 shadow-[0_0_8px_var(--accent)]" />
-          <span data-cam-dot className="absolute right-[26%] top-[54%] h-1.5 w-1.5 rounded-full bg-accent opacity-0 shadow-[0_0_8px_var(--accent)]" />
-          <span data-cam-dot className="absolute left-[46%] bottom-[28%] h-1.5 w-1.5 rounded-full bg-accent opacity-0 shadow-[0_0_8px_var(--accent)]" />
+          <span data-cam-dot className="absolute left-[28%] top-[36%] h-1.5 w-1.5 rounded-full bg-cam opacity-0" />
+          <span data-cam-dot className="absolute right-[26%] top-[54%] h-1.5 w-1.5 rounded-full bg-cam opacity-0" />
+          <span data-cam-dot className="absolute left-[46%] bottom-[28%] h-1.5 w-1.5 rounded-full bg-cam opacity-0" />
           <div
             ref={beamRef}
             className={cx(
               'absolute inset-x-2 top-1 h-[1.5px] rounded-full transition-colors duration-200',
               target === 'receipt' && locked
-                ? 'bg-yellow-400 shadow-[0_0_10px_1px_rgba(250,204,21,0.85)]'
-                : 'bg-accent/85 shadow-[0_0_10px_1px_var(--accent)]',
+                ? 'bg-cam'
+                : 'bg-cam/85',
             )}
           />
         </div>
@@ -564,13 +565,13 @@ export function LiveCamera({
           aria-label="Take photo"
           className={cx(
             'mx-auto flex h-16 w-16 items-center justify-center rounded-full border-[3.5px] p-1 transition-transform duration-100 ease-out active:scale-92 disabled:opacity-40',
-            target === 'receipt' && locked ? 'border-yellow-400' : 'border-ink/80 dark:border-white',
+            target === 'receipt' && locked ? 'border-cam' : 'border-ink/80 dark:border-white',
           )}
         >
           <span
             className={cx(
               'h-full w-full rounded-full shadow-sm transition-colors duration-150',
-              target === 'receipt' && locked ? 'bg-yellow-400' : 'bg-ink dark:bg-white',
+              target === 'receipt' && locked ? 'bg-cam' : 'bg-ink',
             )}
           />
         </button>

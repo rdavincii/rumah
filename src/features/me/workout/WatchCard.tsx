@@ -36,7 +36,7 @@ export function WatchCard({ data }: { data: WorkoutData }) {
   return (
     <Card className="p-4 space-y-4">
       <div>
-        <h2 className="tracking-tight text-lg font-semibold flex items-center gap-2"><Watch size={18} aria-hidden /> Use it on Apple Watch</h2>
+        <h2 className="text-lg font-semibold flex items-center gap-2"><Watch size={18} aria-hidden /> Use it on Apple Watch</h2>
         <p className="text-sm text-ink-2">Apple Watch can’t import a routine from a web app, so build the day once in its Workout app. It takes about a minute.</p>
       </div>
       {days.length > 1 && (

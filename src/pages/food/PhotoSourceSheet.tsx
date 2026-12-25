@@ -27,9 +27,9 @@ export function PhotoSourceSheet({
       {open &&
         createPortal(
           <div className="fixed inset-0 z-[60] flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
-            <div className="animate-fade absolute inset-0 bg-black/40" onClick={onClose} />
+            <div className="animate-fade absolute inset-0 bg-scrim" onClick={onClose} />
             <div className="animate-sheet pb-safe relative w-full max-w-lg px-2 pb-2">
-              <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+              <div className="divide-y divide-line overflow-hidden panel">
                 <p className="px-4 py-3 text-center text-[13px] text-ink-3">{title}</p>
                 <button
                   type="button"
@@ -64,7 +64,7 @@ export function PhotoSourceSheet({
                   </button>
                 )}
               </div>
-              <button type="button" onClick={onClose} className="mt-2 h-14 w-full rounded-2xl bg-surface text-[20px] font-semibold text-accent active:bg-muted">
+              <button type="button" onClick={onClose} className="mt-2 h-14 w-full panel text-[20px] font-semibold text-accent active:bg-muted">
                 Cancel
               </button>
             </div>

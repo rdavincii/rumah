@@ -1,56 +1,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
-import {
-  AlertCircle, BookLock, ChartLine, Check, ChevronLeft, CloudOff, Dumbbell, Home, ListChecks, Loader2, Medal, Pencil, Plus, ScanBarcode, Search, Settings, Sparkles, Sun, User, UtensilsCrossed, Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { AlertCircle, ArrowUpDown, Check, ChevronLeft, CloudOff, ListChecks, Package, Plus, Search, Settings, ShoppingBasket, User, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { appStore, useApp, useAppSelector, useForecasts, useMe } from '@/app/state';
-import { useSheets } from '@/app/sheets';
-import { Avatar, IconButton, SegmentThumb, Sheet, cx } from './ui';
+import { Avatar, IconButton, SegmentThumb, Sheet, buttonClass, cx } from './ui';
 import { Toaster, toast } from './toast';
 import { JobTray } from './JobTray';
-import { FoodFab } from './FoodFab';
-import { HoldMenuFab } from './HoldMenuFab';
-import { MoneyFab } from '@/pages/money/MoneyFab';
+import { AddSheet, openAdd } from './AddSheet';
+import { FindSheet, openFind } from './FindSheet';
 import { useForecastUpload } from '@/lib/reminders';
 import { useReminders } from '@/features/me/settings/reminders';
 import { ConfirmHost } from '@/features/me/ui/Confirm';
 import { TabOrderSheet, useTabOrder } from './TabOrderSheet';
 import { markRouteChange, routeDepth } from '@/lib/motion';
+import { NAV, TAB_ICON, isWidePage, kitchenHome, rememberKitchen, tabFor, type Tab } from './tabs';
 
-/** Pages that live under the Home tab (household stock and jobs). */
-const HOME_PATHS = ['/inventory', '/shopping', '/chores', '/item'];
+export { tabFor } from './tabs';
 
-const NAV = [
-  { to: '/', label: 'Today', icon: Sun, end: true, tab: 'today' },
-  { to: '/inventory', label: 'Home', icon: Home, match: HOME_PATHS, tab: 'home' },
-  { to: '/food', label: 'Food', icon: UtensilsCrossed, tab: 'food' },
-  { to: '/me', label: 'Me', icon: User, tab: 'me' },
-  { to: '/spending', label: 'Money', icon: Wallet, tab: 'money' },
-];
-
-type Tab = 'today' | 'home' | 'food' | 'me' | 'money';
-export function tabFor(pathname: string): Tab {
-  if (HOME_PATHS.some((p) => pathname.startsWith(p))) return 'home';
-  if (pathname.startsWith('/food')) return 'food';
-  if (pathname.startsWith('/me')) return 'me';
-  if (pathname.startsWith('/spending')) return 'money';
-  return 'today';
-}
-
-/** Where the Me tab's round button goes. Long-press it to pick another. */
-export const ME_FAB_TARGETS: { to: string; label: string; icon: LucideIcon }[] = [
-  { to: '/me/journal', label: 'Journal', icon: BookLock },
-  { to: '/me/habits', label: 'Habits', icon: ListChecks },
-  { to: '/me/workout', label: 'Workout', icon: Dumbbell },
-  { to: '/me/skincare', label: 'Skincare', icon: Sparkles },
-  { to: '/me/progress', label: 'Progress', icon: ChartLine },
-  { to: '/me/badges', label: 'Badges', icon: Medal },
-  { to: '/me/search', label: 'Search', icon: Search },
-];
-const ME_FAB_KEY = 'rumah.meFab';
-
-function useShoppingCount() {
+export function useShoppingCount() {
   const forecasts = useForecasts();
   const shopping = useAppSelector((s) => s.tables.shopping);
   return useMemo(() => {
@@ -153,6 +120,24 @@ function useScrollMemory() {
   }, [key, pathname, navType]);
 }
 
+/** Open Add with the + key and Find with / or Ctrl+K, unless you are typing or a sheet is open. */
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable]') || document.querySelector('[role="dialog"], dialog[open]')) return;
+      const find = e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k');
+      const add = !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '+' || e.key.toLowerCase() === 'n');
+      if (!find && !add) return;
+      e.preventDefault();
+      if (find) openFind();
+      else openAdd();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 export function Layout() {
   // First screen after start: its rows are not "new", so they must not each animate in.
   const started = useRef(false);
@@ -163,9 +148,9 @@ export function Layout() {
   useScrollMemory();
   useForecastUpload();
   useReminders();
+  useShortcuts();
   const { pathname } = useLocation();
   const shoppingCount = useShoppingCount();
-  const inHome = HOME_PATHS.some((p) => pathname.startsWith(p));
   const tab = tabFor(pathname);
   const { keys: tabOrder } = useTabOrder();
   const [arrangeTabs, setArrangeTabs] = useState(false);
@@ -185,57 +170,142 @@ export function Layout() {
   }
   useEffect(() => {
     markRouteChange();
+    if (pathname === '/inventory' || pathname === '/shopping' || pathname === '/food') rememberKitchen(pathname);
   }, [pathname]);
 
-  // Colour the whole app (sheets included) in this tab's colour.
   useEffect(() => {
     document.documentElement.dataset.tab = tab;
   }, [tab]);
 
+  const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  const tabs = tabOrder.map((k) => NAV.find((n) => n.tab === k)!);
+  const tabLink = ({ tab: t, to, label }: (typeof NAV)[number]) => {
+    const Icon = TAB_ICON[t];
+    const on = tab === t;
+    return (
+      <Link
+        key={t}
+        to={t === 'home' ? kitchenHome() : to}
+        aria-current={on ? 'page' : undefined}
+        {...tabPress}
+        onClick={(e) => {
+          tabPress.onClick(e);
+          if (!e.defaultPrevented && on) toTop();
+        }}
+        aria-description="Long-press to arrange tabs"
+        className={cx(
+          'relative flex h-15 select-none flex-col items-center justify-center gap-0.5 text-xs [-webkit-touch-callout:none]',
+          on ? 'font-semibold text-accent' : 'font-medium text-ink-3',
+        )}
+      >
+        <Icon size={22} strokeWidth={on ? 2 : 1.6} aria-hidden="true" />
+        {label}
+        {t === 'home' && shoppingCount > 0 && <CountBadge n={shoppingCount} className="left-[calc(50%+6px)] top-1.5" />}
+      </Link>
+    );
+  };
+
   return (
-    <div className="mx-auto min-h-dvh max-w-xl">
-      <main className="px-4 pb-[calc(152px+env(safe-area-inset-bottom))] pt-[max(env(safe-area-inset-top),12px)]">
+    <div className="min-h-dvh md:pl-58">
+      <SideMenu tabs={tabs} tab={tab} pathname={pathname} shoppingCount={shoppingCount} onArrange={() => setArrangeTabs(true)} />
+
+      <main
+        className={cx(
+          'mx-auto px-4 pb-[calc(116px+env(safe-area-inset-bottom))] pt-[max(env(safe-area-inset-top),12px)] md:px-8 md:pb-16 md:pt-5',
+          isWidePage(pathname) ? 'max-w-xl lg:max-w-[1120px]' : 'max-w-xl',
+        )}
+      >
         <div key={pathname} className={pageMotion.current}>
           <Outlet />
         </div>
       </main>
 
-      <TabFab tab={tab} pathname={pathname} />
-
-      <nav className="pb-safe ios-bar hairline-t fixed inset-x-0 bottom-0 z-30">
-        <div className="mx-auto grid max-w-xl grid-cols-5">
-          {tabOrder.map((k) => NAV.find((n) => n.tab === k)!).map(({ to, label, icon: Icon, end, match, tab: t }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              {...tabPress}
-              onClick={(e) => {
-                tabPress.onClick(e);
-                if (!e.defaultPrevented && tab === t) {
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }
-              }}
-              onDoubleClick={() => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              aria-description="Double-tap to scroll to top, long-press to arrange tabs"
-              style={({ isActive }) => (isActive || (match && inHome) ? { color: `var(--tab-${t})` } : undefined)}
-              className="relative flex h-[50px] select-none flex-col items-center justify-center gap-0.5 pt-1 text-[11px] font-medium text-ink-3 [-webkit-touch-callout:none]"
-            >
-              <Icon size={24} strokeWidth={1.75} aria-hidden="true" />
-              {label}
-              {match && shoppingCount > 0 && <CountBadge n={shoppingCount} className="right-[calc(50%-20px)] top-2" />}
-            </NavLink>
-          ))}
+      {/* The tab bar floats over the page, with Add in the middle. */}
+      <nav aria-label="Tabs" className="tab-fade pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(calc(env(safe-area-inset-bottom)-6px),12px)] pt-6 md:hidden">
+        <div className="panel pointer-events-auto mx-auto grid max-w-md grid-cols-[1fr_1fr_64px_1fr_1fr] items-center rounded-3xl bg-raised shadow-[0_10px_30px_var(--shade)]">
+          {tabs.slice(0, 2).map(tabLink)}
+          <button type="button" aria-label="Add" onClick={openAdd} className="mx-auto grid size-12 place-items-center rounded-full bg-pop text-pop-ink">
+            <Plus size={26} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+          {tabs.slice(2).map(tabLink)}
         </div>
       </nav>
+
       {arrangeTabs && <TabOrderSheet onClose={() => setArrangeTabs(false)} />}
+      <AddSheet />
+      <FindSheet />
       <JobTray />
       <StorageWarning />
       <Toaster />
       <ConfirmHost />
     </div>
+  );
+}
+
+const SUB_PAGES: Partial<Record<Tab, { to: string; label: string; icon: LucideIcon }[]>> = {
+  today: [{ to: '/chores', label: 'To-dos', icon: ListChecks }],
+  home: [
+    { to: '/inventory', label: 'Stock', icon: Package },
+    { to: '/shopping', label: 'List', icon: ShoppingBasket },
+    { to: '/food', label: 'Meals', icon: UtensilsCrossed },
+  ],
+};
+
+/** Tablet and laptop: the tabs and the pages inside them stand in a menu at the side. */
+function SideMenu({ tabs, tab, pathname, shoppingCount, onArrange }: { tabs: typeof NAV; tab: Tab; pathname: string; shoppingCount: number; onArrange: () => void }) {
+  const me = useMe();
+  const row = 'flex h-10 items-center gap-3 rounded-xl px-3 text-[15px]';
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-58 flex-col gap-1 overflow-y-auto border-r border-edge bg-rail px-3 py-5 md:flex">
+      <div className="mb-4 flex items-center justify-between px-3">
+        <span className="text-xl font-semibold">Rumah</span>
+        <SyncIndicator />
+      </div>
+      <button type="button" onClick={openAdd} className={buttonClass('filled', 'md', 'mb-2 bg-pop! text-pop-ink!')}>
+        <Plus size={20} strokeWidth={2.4} aria-hidden="true" /> Add
+      </button>
+      <button type="button" onClick={openFind} className={cx(row, 'mb-3 text-ink-2 hover:bg-muted')}>
+        <Search size={18} strokeWidth={1.75} aria-hidden="true" /> Find
+        <kbd className="ml-auto rounded-lg bg-muted px-1.5 font-sans text-xs leading-5 text-ink-2">/</kbd>
+      </button>
+      <nav aria-label="Tabs" className="flex flex-col gap-1">
+        {tabs.map(({ tab: t, to, label }) => {
+          const Icon = TAB_ICON[t];
+          const subs = SUB_PAGES[t];
+          // Kitchen's own row opens Stock; the page you are on is marked on the row that names it.
+          const on = tab === t && !subs?.some((x) => pathname.startsWith(x.to));
+          return (
+            <div key={t}>
+              <Link to={to} aria-current={on ? 'page' : undefined} className={cx(row, on ? 'bg-accent-soft font-semibold text-accent' : tab === t ? 'font-semibold text-ink' : 'font-medium text-ink-2 hover:bg-muted')}>
+                <Icon size={18} strokeWidth={1.9} aria-hidden="true" /> {label}
+              </Link>
+              {subs?.map((x) => (
+                <NavLink
+                  key={x.to}
+                  to={x.to}
+                  className={({ isActive }) => cx(row, 'ml-7 h-9', isActive ? 'bg-accent-soft font-semibold text-accent' : 'text-ink-2 hover:bg-muted')}
+                >
+                  {x.label}
+                  {x.to === '/shopping' && shoppingCount > 0 && <span className="ml-auto text-[13px] font-semibold">{shoppingCount}</span>}
+                </NavLink>
+              ))}
+            </div>
+          );
+        })}
+      </nav>
+      <div className="mt-auto flex flex-col gap-1 pt-6">
+        <button type="button" onClick={onArrange} className={cx(row, 'text-ink-3 hover:bg-muted')}>
+          <ArrowUpDown size={18} strokeWidth={1.75} aria-hidden="true" /> Arrange tabs
+        </button>
+        <NavLink to="/settings" className={({ isActive }) => cx(row, isActive ? 'bg-accent-soft font-semibold text-accent' : 'text-ink-2 hover:bg-muted')}>
+          <Settings size={18} strokeWidth={1.75} aria-hidden="true" /> Settings
+        </NavLink>
+        <div className="flex items-center gap-2 pl-1">
+          <MemberSwitch always />
+          <span className="min-w-0 truncate text-[15px] font-medium">{me?.name}</span>
+        </div>
+      </div>
+    </aside>
   );
 }
 
@@ -246,69 +316,10 @@ function StorageWarning() {
   return (
     <div
       role="alert"
-      className="fixed inset-x-0 bottom-[calc(50px+env(safe-area-inset-bottom))] z-30 bg-danger px-4 py-2 text-center text-[13px] font-medium text-white"
+      className="fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 bg-danger-fill px-4 md:bottom-0 py-2 text-center text-[13px] font-medium text-white"
     >
       {message}
     </div>
-  );
-}
-
-const FAB_CLS =
-  'fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-[max(16px,calc(50vw-288px+16px))] z-40 flex h-14 w-14 select-none items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-opacity active:opacity-60 [-webkit-touch-callout:none]';
-
-/** The round button above the tab bar. What it does depends on the tab. */
-function TabFab({ tab, pathname }: { tab: Tab; pathname: string }) {
-  const { openScan, openItemForm } = useSheets();
-  const navigate = useNavigate();
-
-  if (pathname.startsWith('/item/')) {
-    const itemId = pathname.slice('/item/'.length).split('/')[0];
-    if (itemId) {
-      return (
-        <button type="button" onClick={() => openItemForm({ itemId })} aria-label="Edit item" className={FAB_CLS}>
-          <Pencil size={22} />
-        </button>
-      );
-    }
-  }
-
-  // No floating button on Today.
-  if (tab === 'today') return null;
-
-  if (tab === 'home') {
-    return (
-      <HoldMenuFab
-        storageKey="rumah.homeFab"
-        defaultId="barcode"
-        menuLabel="Home quick actions"
-        className={FAB_CLS}
-        items={[
-          { id: 'barcode', label: 'Scan barcode', icon: ScanBarcode },
-          { id: 'add', label: 'Add item', icon: Plus },
-        ]}
-        onRun={(id) => {
-          if (id === 'barcode') return openScan();
-          openItemForm();
-        }}
-      />
-    );
-  }
-
-  if (tab === 'food') return <FoodFab className={FAB_CLS} />;
-
-  if (tab === 'money') return <MoneyFab className={FAB_CLS} />;
-
-  // Me: same hold-menu style & animation; picking a shortcut makes it the new default.
-  return (
-    <HoldMenuFab
-      storageKey={ME_FAB_KEY}
-      defaultId={ME_FAB_TARGETS[0]!.to}
-      menuLabel="Me shortcuts"
-      className={FAB_CLS}
-      hideWhen={(to) => pathname.startsWith(to)}
-      items={ME_FAB_TARGETS.map((t) => ({ id: t.to, label: t.label, icon: t.icon }))}
-      onRun={(to) => navigate(to)}
-    />
   );
 }
 
@@ -316,7 +327,7 @@ function CountBadge({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cx(
-        'absolute min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] font-semibold leading-[18px] text-accent-ink',
+        'absolute min-w-[18px] rounded-full bg-pop px-1 text-center text-xs font-semibold leading-[18px] text-pop-ink',
         className,
       )}
     >
@@ -325,48 +336,55 @@ function CountBadge({ n, className }: { n: number; className?: string }) {
   );
 }
 
-/** Inventory / Shopping / To-do switcher shown just below the Home tab pages' title. */
-let lastHomeTab = 0;
+/** Kitchen's three pages share one title on a phone (the switch names the page); a laptop names the page itself. */
+export function KitchenTitle({ page }: { page: string }) {
+  return (
+    <>
+      <span className="md:hidden">Kitchen</span>
+      <span className="hidden md:inline">{page}</span>
+    </>
+  );
+}
 
-export function HomeTabs() {
+/** Stock / List / Meals: the switch under the title of Kitchen's three pages. On a laptop the side menu does this. */
+let lastKitchen = 0;
+
+export function KitchenTabs() {
   const shoppingCount = useShoppingCount();
   const tabs = [
-    { to: '/inventory', label: 'Inventory' },
-    { to: '/shopping', label: 'Shopping', count: shoppingCount },
-    { to: '/chores', label: 'To-do' },
+    { to: '/inventory', label: 'Stock' },
+    { to: '/shopping', label: 'List', count: shoppingCount },
+    { to: '/food', label: 'Meals' },
   ];
-  // Each Home page renders its own HomeTabs, so start the thumb where the last one was and slide over.
+  // Each page renders its own switch, so start the thumb where the last one was and slide over.
   const { pathname } = useLocation();
   const active = Math.max(0, tabs.findIndex((t) => pathname.startsWith(t.to)));
-  const [thumb, setThumb] = useState(lastHomeTab);
+  const [thumb, setThumb] = useState(lastKitchen);
   useEffect(() => {
-    lastHomeTab = active;
+    lastKitchen = active;
     const id = requestAnimationFrame(() => setThumb(active));
-    return () => cancelAnimationFrame(id);
+    const late = setTimeout(() => setThumb(active), 60);
+    return () => {
+      cancelAnimationFrame(id);
+      clearTimeout(late);
+    };
   }, [active]);
   return (
-    <div className="relative mb-4 flex min-w-0 rounded-[9px] bg-muted p-0.5" role="tablist" aria-label="Home sections">
+    <nav className="relative mb-5 flex min-w-0 rounded-xl bg-muted p-0.5 md:hidden" aria-label="Kitchen">
       <SegmentThumb index={thumb} count={tabs.length} />
       {tabs.map((t) => (
         <NavLink
           key={t.to}
           to={t.to}
           className={({ isActive }) =>
-            cx(
-              'relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[7px] text-[13px] text-ink active:opacity-100',
-              isActive ? 'font-semibold' : 'font-medium',
-            )
+            cx('hit-44 flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] text-[15px] active:opacity-100', isActive ? 'font-semibold text-ink' : 'font-medium text-ink-2')
           }
         >
           {t.label}
-          {!!t.count && (
-            <span className="min-w-[18px] rounded-full bg-accent px-1 text-center text-[11px] font-semibold leading-[18px] text-accent-ink">
-              {t.count > 99 ? '99+' : t.count}
-            </span>
-          )}
+          {!!t.count && <span className="min-w-[18px] rounded-full bg-pop px-1 text-center text-xs font-semibold leading-[18px] text-pop-ink">{t.count > 99 ? '99+' : t.count}</span>}
         </NavLink>
       ))}
-    </div>
+    </nav>
   );
 }
 
@@ -393,12 +411,11 @@ export function useScrolled() {
 }
 
 /**
- * Page header: one sticky row with the title on the left and the buttons on the right, both centred
- * on the same line. Subpages put a back chevron before the title. Once the page scrolls, the bar turns
- * translucent with a hairline.
+ * Page header: one sticky row with the title on the left and the page's buttons on the right. Subpages put
+ * a back chevron before the title. Once the page scrolls, the bar turns nearly solid with a hairline.
  *
- * Tab pages pass `main`: their right side is always, in this order,
- * [page extras] [sort] [settings] [profile], so the last three never move between tabs.
+ * Tab pages pass `main`: on a phone their right side ends in Find and the profile button (which also opens
+ * Settings); on a laptop those live in the side menu.
  */
 export function PageHeader({
   title,
@@ -413,8 +430,8 @@ export function PageHeader({
   actions?: ReactNode;
   sort?: ReactNode;
   main?: boolean;
-  /** Back chevron before the title, e.g. { to: '/me', label: 'Me' }; to: -1 goes back in history. */
-  back?: { to: string | -1; label: string };
+  /** Back chevron before the title, e.g. { to: '/me', label: 'Me' }; to: -1 goes back in history, a function does its own thing. */
+  back?: { to: string | -1 | (() => void); label: string };
 }) {
   const navigate = useNavigate();
   const scrolled = useScrolled();
@@ -423,7 +440,7 @@ export function PageHeader({
     <header className="contents">
       <div
         className={cx(
-          'sticky top-0 z-20 -mx-4 -mt-[max(env(safe-area-inset-top),12px)] px-4 pt-[max(env(safe-area-inset-top),12px)] transition-[background-color,box-shadow] duration-200',
+          'sticky top-0 z-20 -mx-4 -mt-[max(env(safe-area-inset-top),12px)] px-4 pt-[max(env(safe-area-inset-top),12px)] transition-[background-color,box-shadow] duration-200 md:-mx-8 md:-mt-5 md:px-8 md:pt-5',
           scrolled && 'ios-bar hairline-b',
         )}
       >
@@ -433,49 +450,46 @@ export function PageHeader({
               type="button"
               aria-label={back.label === 'Back' ? 'Back' : `Back to ${back.label}`}
               title={back.label}
-              onClick={() => (back.to === -1 ? navigate(-1) : navigate(back.to))}
-              className="-ml-3 grid size-11 shrink-0 place-items-center text-accent active:opacity-60"
+              onClick={() => (typeof back.to === 'function' ? back.to() : back.to === -1 ? navigate(-1) : navigate(back.to))}
+              className="-ml-3 grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 hover:bg-muted"
             >
-              <ChevronLeft size={28} strokeWidth={2} aria-hidden="true" />
+              <ChevronLeft size={26} strokeWidth={2} aria-hidden="true" />
             </button>
           )}
-          <h1
-            className={cx(
-              'min-w-0 flex-1 truncate font-semibold',
-              main ? 'text-[28px] leading-[34px] tracking-[0.01em]' : 'text-[22px] leading-7',
-            )}
-          >
-            {title}
-          </h1>
-          <div className="-mr-2 flex shrink-0 items-center">
-            <SyncIndicator />
+          <h1 className={cx('min-w-0 flex-1 font-semibold', main ? 'truncate text-2xl tracking-[-0.015em]' : 'line-clamp-2 text-xl')}>{title}</h1>
+          <div className="-mr-1.5 flex shrink-0 items-center gap-0.5">
+            <span className="md:hidden">
+              <SyncIndicator />
+            </span>
             {actions}
-            {main ? (
-              <>
-                {sort}
-                <IconButton label="Settings" onClick={() => navigate('/settings')}>
-                  <Settings size={22} strokeWidth={1.75} />
-                </IconButton>
-                <MemberSwitch always />
-              </>
-            ) : (
-              <>
-                {sort}
-                <MemberSwitch />
-              </>
+            {sort}
+            {main && (
+              <IconButton label="Find" onClick={openFind} className="md:hidden">
+                <Search size={21} strokeWidth={1.9} />
+              </IconButton>
             )}
+            <span className="contents md:hidden">
+              <MemberSwitch always={main} />
+            </span>
           </div>
         </div>
       </div>
-      <div className={cx('min-w-0', subtitle ? 'mb-4' : 'mb-3')}>
-        {subtitle && <div className="text-[15px] leading-5 text-ink-3">{subtitle}</div>}
-      </div>
+      <div className={cx('min-w-0', subtitle ? 'mb-4' : 'mb-2')}>{subtitle && <div className="text-[15px] leading-5 text-ink-3">{subtitle}</div>}</div>
     </header>
   );
 }
 
+/** "Arrange this page", at the foot of a page whose sections can be moved or hidden. */
+export function ArrangeFooter({ onClick, label = 'Arrange this page' }: { onClick: () => void; label?: string }) {
+  return (
+    <button type="button" onClick={onClick} className="mx-auto mt-8 flex h-11 items-center gap-2 rounded-xl px-4 text-[15px] font-medium text-ink-3 hover:bg-muted lg:col-span-full">
+      <ArrowUpDown size={16} aria-hidden="true" /> {label}
+    </button>
+  );
+}
+
 /**
- * Profile button: the current person. Tap to switch person on a shared phone.
+ * Profile button: the current person. Tap to switch person on a shared phone, or to open Settings.
  * `always`: show it even with one person (tab pages keep the same buttons everywhere).
  */
 export function MemberSwitch({ always }: { always?: boolean }) {
@@ -522,9 +536,12 @@ export function MemberSwitch({ always }: { always?: boolean }) {
               setOpen(false);
               navigate('/settings');
             }}
-            className="flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2 text-[15px] font-medium text-accent"
+            className="flex min-h-14 w-full items-center gap-3 rounded-xl px-4 py-2 text-left font-medium hover:bg-muted"
           >
-            Manage people in Settings
+            <span className="grid size-9 place-items-center rounded-full bg-muted text-ink-2" aria-hidden="true">
+              <Settings size={18} strokeWidth={1.75} />
+            </span>
+            Settings
           </button>
         </div>
       </Sheet>
@@ -538,12 +555,12 @@ export function SyncIndicator() {
   if (sync.status === 'syncing')
     return (
       <span title="Syncing with Google Sheets" role="status" aria-label="Syncing with Google Sheets" className="p-2 text-ink-3">
-        <Loader2 size={18} className="animate-spin" />
+        <DotSpinner size={18} />
       </span>
     );
   if (sync.status === 'offline')
     return (
-      <span title={`Offline · ${queue.length} change(s) waiting`} className="flex items-center gap-1 p-2 text-xs text-warn">
+      <span title={`Offline, ${queue.length} change(s) waiting`} className="flex items-center gap-1 p-2 text-xs text-warn">
         <CloudOff size={18} />
         {queue.length > 0 && queue.length}
       </span>

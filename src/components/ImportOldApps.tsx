@@ -100,7 +100,7 @@ export function ImportOldApps() {
             .filter(([, n]) => n > 0)
             .map(([k, n]) => `${n} ${LABELS[k] ?? k}`)
             .join(', ') || 'nothing new'}
-          {result.skipped > 0 && ` · ${result.skipped} skipped`}. They will sync to the Sheet in the background.
+          {result.skipped > 0 && `, ${result.skipped} skipped`}. They will sync to the Sheet in the background.
         </p>
       )}
     </Card>

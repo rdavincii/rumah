@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Flame, MoreHorizontal } from 'lucide-react';
-import { cn } from '@/features/me/ui/cn';
-import { Icon } from '@/features/me/ui/Icon';
+import { MoreHorizontal } from 'lucide-react';
 import { IconButton } from '@/features/me/ui/Button';
 import { Sheet } from '@/features/me/ui/Sheet';
 import { Button } from '@/features/me/ui/Button';
@@ -13,15 +11,20 @@ import { clearCompletion, completionId, logHabitValue, setCompletion, skipHabit,
 import { toast } from '@/lib/me/toast';
 import type { Habit } from '@/lib/me/db';
 import type { LocalDate } from '@/lib/me/dates';
+import { growth, flowerOf } from '@/lib/me/garden';
+import { Flower } from './Flower';
+import { doneDays } from './Garden';
 import { HabitCheck } from './HabitCheck';
 import { WeekDots } from './WeekDots';
-import { habitStreak, habitToday, weekStates, type HabitCompletionMap } from './habitData';
+import { describeSchedule, habitStreak, habitToday, weekStates, type HabitData } from './habitData';
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, ''));
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
-export function HabitRow({ habit, map, date, showDots = false, compact = false }: { habit: Habit; map: HabitCompletionMap; date?: LocalDate; showDots?: boolean; compact?: boolean }) {
+export function HabitRow({ habit, data, date }: { habit: Habit; data: HabitData; date?: LocalDate }) {
   const { ctx, today, weekStart } = useSettings();
   const day = date ?? today;
+  const map = data.mapFor(habit.id);
+  const stage = growth(doneDays(habit, data, today)).stage;
   const t = habitToday(habit, map, day, today, weekStart);
   const streak = habitStreak(habit, map, today, weekStart);
   const [menu, setMenu] = useState(false);
@@ -32,30 +35,25 @@ export function HabitRow({ habit, map, date, showDots = false, compact = false }
   const unit = habit.target_unit ? ` ${habit.target_unit}` : '';
 
   let sub: string;
-  if (numeric) sub = `${fmt(t.value ?? 0)} / ${fmt(habit.target_value!)}${unit}`;
+  if (numeric) sub = `${fmt(t.value ?? 0)} of ${fmt(habit.target_value!)}${unit} today`;
   else if (habit.frequency_type === 'weekly_target') sub = `${t.weekDone ?? 0} of ${habit.weekly_target} this week`;
   else if (t.state === 'skipped') sub = 'Skipped today';
-  else sub = streak.current > 0 ? `${streak.current}-${streak.unit === 'weeks' ? 'week' : 'day'} streak` : 'Start a streak';
+  else sub = streak.current > 0 ? `${streak.current} ${streak.unit === 'weeks' ? (streak.current === 1 ? 'week' : 'weeks') : streak.current === 1 ? 'day' : 'days'} in a row` : describeSchedule(habit);
 
   const label = `${habit.name}, ${checkState === 'done' ? 'done' : checkState === 'skipped' ? 'skipped' : 'not done'}. Tap to ${checkState === 'done' ? 'undo' : 'mark done'}.`;
 
   return (
-    <li className={cn('flex items-center bg-surface rounded-2xl pl-2.5 pr-1', compact ? 'gap-2.5 py-1.5' : 'gap-3 py-2.5')}>
-      <HabitCheck state={checkState} label={label} color={habit.color} onToggle={() => toggleHabit(ctx, habit, day)} />
-      <Link to={`/me/habits/${habit.id}`} className={cn('flex-1 min-w-0 flex items-center rounded-xl', compact ? 'gap-2.5 py-0.5' : 'gap-3 py-1')}>
-        <span className={cn('rounded-xl grid place-items-center shrink-0 bg-accent-soft text-accent', compact ? 'size-8' : 'size-9')} style={habit.color ? { color: habit.color } : undefined}>
-          <Icon name={habit.icon} size={compact ? 17 : 20} />
-        </span>
+    <li className="flex items-center gap-1 py-2.5 pl-4 pr-2">
+      <Link to={`/me/habits/${habit.id}`} className="press-dim flex min-w-0 flex-1 items-center gap-3 rounded-xl">
+        <span className="w-9 shrink-0"><Flower stage={stage} species={flowerOf(habit)} resting={t.state !== 'done'} /></span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block font-medium leading-tight line-clamp-1 break-words transition-colors', compact ? 'text-[14px]' : 'text-[15px]', t.state === 'done' && 'text-ink-2 line-through decoration-1')}>{habit.name}</span>
-          <span className="flex items-center gap-1.5 text-[11px] text-ink-2 mt-0.5">
-            {streak.current >= 3 && !numeric && habit.frequency_type !== 'weekly_target' && <Flame size={12} className="text-accent shrink-0" aria-hidden />}
-            <span className="truncate tabular-nums">{sub}</span>
-          </span>
-          {showDots && <WeekDots days={weekStates(habit, map, today, weekStart)} today={today} className="mt-2" />}
+          <span className="line-clamp-2 text-[15px] font-medium leading-5">{habit.name}</span>
+          <span className="block truncate text-[13px] text-ink-3">{sub}</span>
+          <WeekDots days={weekStates(habit, map, today, weekStart)} today={today} className="mt-1.5" />
         </span>
       </Link>
-      <IconButton label={`More options for ${habit.name}`} onClick={() => { setAmount(t.value != null ? String(t.value) : ''); setMenu(true); }}><MoreHorizontal size={compact ? 18 : 20} /></IconButton>
+      <HabitCheck state={checkState} label={label} onToggle={() => toggleHabit(ctx, habit, day)} />
+      <IconButton label={`More for ${habit.name}`} onClick={() => { setAmount(t.value != null ? String(t.value) : ''); setMenu(true); }}><MoreHorizontal size={20} /></IconButton>
 
       <Sheet open={menu} onClose={() => setMenu(false)} title={habit.name}>
         <div className="space-y-3">

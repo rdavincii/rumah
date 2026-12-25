@@ -120,5 +120,5 @@ export function recommend(p: WorkoutPlan, place: Place): Recommendation {
     ...(p.level === 'beginner' ? ['Sessions are kept to about 5 exercises so you can recover and learn good form.'] : []),
     ...(g.finisher ? ['Each day ends with skipping to build stamina.'] : []),
   ];
-  return { template, name: `${template.name} · ${g.label}`, days, why };
+  return { template, name: `${template.name}, ${g.label}`, days, why };
 }

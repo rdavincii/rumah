@@ -13,7 +13,7 @@
 ## 2. Tech Stack & Commands
 - **Frontend:** React 19 + TypeScript + Vite 8 + Tailwind CSS v4 + `vite-plugin-pwa`
 - **Animations:** `animejs` v4 (`src/components/ScanAnimation.tsx`, `src/components/LiveCamera.tsx`, `src/components/BarcodeScanner.tsx`) + Apple HIG spring/ease-out CSS transitions (`src/index.css`)
-- **Charts & Icons:** `recharts`, `lucide-react`
+- **Charts & Icons:** our own dot charts (`src/components/Chart.tsx`, `src/components/Dots.tsx`), `lucide-react`. `recharts` is only imported by `BreakdownDonut.tsx`, which no page uses since v1.53.
 - **Storage & Sync:** Offline-first `IndexedDB` (`idb`) + optimistic operation queue (`Op`: `upsert` | `delete` | `inc`) syncing to a Google Sheet via Google Apps Script (`apps-script/Code.gs`)
 - **AI Backend (`apps-script/Code.gs`):** Proxies vision/text requests with hedged fallback across Gemini Flash → Gemma → GitHub Models (`gpt-4.1-mini` / `gpt-4o-mini`) → Groq (`llama-4-scout` + `gpt-oss-120b` / Whisper for voice)
 
@@ -28,11 +28,13 @@ git add -A
 git commit -m "v1.XX: <summary>"
 git push origin main
 ```
-*(All 75 test files / 929 unit tests currently pass.)*
+*(All 82 test files / 975 unit tests currently pass.)*
 
 ---
 
 ## 3. App Structure & Core Tabs
+> **v1.53 changed the look and the menu.** Read section 8 and `DESIGN.md` first. The routes, data and rules below still hold; where a line below describes tabs, FABs, rings, donuts or colours, section 8 wins.
+
 Rumah unifies household inventory, food & nutrition logging, personal habits/skincare/workouts/journal, and personal + household finances into 5 tabs (`src/components/Layout.tsx`):
 
 1. **Today (`/#/` — `src/pages/Home.tsx`):**
@@ -174,5 +176,16 @@ All six items listed here were fixed in v1.52 (section 7).
 - Local-only mode (no Sheet) with two tabs open: the last tab to save wins.
 - Changing a habit's linked item after ticking it: un-ticking does not give back what the old item lost.
 - A second toast replaces the first, so the first Undo is gone.
-- "New location" in the item form still uses the browser's `prompt()`.
 - `FoodHome` re-renders on every key typed in the quick-add box.
+
+## 8. v1.53 (25 Dec 2026): the Dot board redesign
+- **Look:** chosen by the owner. Near-black cards, white dots, one gold. All rules in `DESIGN.md`. Theme setting is unchanged (`system` by default).
+- **Menu (`Layout.tsx`):** Today, Kitchen, Me, Money, plus Add in the middle. All old addresses still work: `/inventory`, `/shopping` and `/food` are Kitchen's three pages, `/chores` opens from Today. From 768 px there is a side menu; from 1024 px `useWide` (`src/lib/useMedia.ts`) puts pages in two columns.
+- **Add (`QuickAddAll.tsx`) and Find (`FindSheet.tsx`, `src/lib/find.ts`):** one sheet each, for the whole app. Add opens on the part that fits the page you are on. The old round buttons are gone from the pages.
+- **Dots:** `src/lib/dots.ts` (tested in `tests/dots.test.ts`) and `src/components/Dots.tsx` (`Figure`, `CountFigure`, `Gauge`, `DotSpinner`), `DotAmount.tsx`.
+- **Stock (`Shelf.tsx`, `usePull.ts`, `src/lib/pour.ts`):** the default view is gauges (`shelf` in the code). A pull turns into whole steps of the item's own amount and goes through the same `used` path as the button, so meals, uses and Undo all work. The view is saved under a new key, `rumah.view.stock`, so everyone starts on the gauges once.
+- **Today (`Home.tsx`, `DayShelf.tsx`, `src/lib/todayLayout.ts`):** one card with calories and a gauge per tracker, then to-dos, stock, list and groceries. An older saved order is carried over.
+- **Money (`Spending.tsx`, `SpendChart.tsx`, `BreakdownList.tsx`, `BudgetShelf.tsx`):** one chart; the month you touch drives everything below it.
+- **Habits (`HabitShelf.tsx`, `Flower.tsx`):** plants in dots. One tap ticks; for counted habits it adds a round step (`habitStep`).
+- **Hot reload:** after editing many files at once the dev page can go blank with "useSheets outside SheetsProvider". It is only the hot reload; reload the page.
+- **No longer used by any page, still in the repo:** `BreakdownDonut.tsx` (and with it `recharts`), `HoldMenuFab.tsx`, `FoodFab.tsx`, `MoneyFab.tsx`, `TodayMeSummary.tsx`, `ProgressRing.tsx`.

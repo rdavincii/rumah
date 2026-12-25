@@ -5,17 +5,17 @@ import { Card } from '@/components/ui';
 import { useExpenseCategories } from '@/lib/categoryOrder';
 import { toggleHidden, type SectionLayout } from '@/lib/order';
 
-export const MONEY_SECTIONS = ['summary', 'week', 'chart', 'budgets', 'bills', 'compare', 'breakdown', 'payment', 'biggest', 'topitems', 'allspends', 'wasted', 'receipts'] as const;
+export const MONEY_SECTIONS = ['chart', 'breakdown', 'budgets', 'summary', 'bills', 'week', 'allspends', 'compare', 'payment', 'biggest', 'topitems', 'wasted', 'receipts'] as const;
 export type MoneySection = (typeof MONEY_SECTIONS)[number];
 
 const LABELS: Record<MoneySection, string> = {
   summary: 'Income, spent and net',
   week: 'This week',
-  chart: 'Monthly chart',
+  chart: 'Months',
   budgets: 'Budgets',
   bills: 'Bills',
   compare: 'Compared with last month',
-  breakdown: 'Breakdown',
+  breakdown: 'By category or shop',
   payment: 'By payment method',
   biggest: 'Biggest spends',
   topitems: 'Top items',

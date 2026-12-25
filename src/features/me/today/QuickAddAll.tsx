@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, CornerDownLeft, ListTodo, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { CheckCircle2, ListTodo, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/features/me/ui/Button';
 import { Chip, TextInput } from '@/features/me/ui/Field';
 import { Card } from '@/features/me/ui/Card';
@@ -25,7 +25,7 @@ const ICON = { habit: CheckCircle2, food: UtensilsCrossed, plan: ListTodo } as c
  * go, then save. "did yoga" ticks a habit, "nasi lemak rm5" opens the food / spend review,
  * "call mum tomorrow 7pm" adds a to-do.
  */
-export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
+export function QuickAddAll({ placeholder, flat, onSaved }: { placeholder?: string; /** No card of its own (inside a sheet). */ flat?: boolean; /** Something was saved, or its review was closed. */ onSaved?: () => void } = {}) {
   const { ctx, today, dateFormat, timeFormat } = useSettings();
   const data = useHabitData();
   const { memberId, myFoods, foodRows, profile } = useFood();
@@ -79,6 +79,7 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
         toast(`Ticked “${habit.name}”`, { kind: 'success', action: { label: 'Undo', run: () => clearCompletion(ctx, habit.id, date) } });
       }
       reset();
+      onSaved?.();
       return;
     }
     if (!p || !p.title.trim() || p.clarifications.length > 0) return;
@@ -88,6 +89,7 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
     });
     toast(`Added “${added.title}”`, { kind: 'success', detail: formatDate(added.plan_date, dateFormat), action: { label: 'Undo', run: () => deletePlan(ctx, added.id) } });
     reset();
+    onSaved?.();
   }
 
   /** Save from the voice sheet. A to-do that still needs a question answered goes back to the box. */
@@ -107,17 +109,17 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
   const Icon = route.kind === 'empty' ? null : ICON[route.kind];
 
   return (
-    <Card className="p-3 space-y-2">
+    <Card className={flat ? 'space-y-2' : 'p-3 space-y-2'}>
       <form onSubmit={e => { e.preventDefault(); if (canSave) save(); }} className="flex gap-2">
         <div className="flex-1 relative">
           <TextInput aria-label="Quick add: a to-do, a habit tick, food or a spend" value={text}
             onChange={e => { source.current = 'text'; setText(e.target.value); setResolved(null); }}
-            enterKeyHint="done" autoCapitalize="sentences" maxLength={300} className="pr-10 border-transparent! bg-muted!"
-            placeholder={placeholder ?? 'did yoga · nasi lemak rm5 · call mum tmr 7pm'} />
-          <Sparkles size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-2 pointer-events-none" aria-hidden />
+            enterKeyHint="done" autoCapitalize="sentences" maxLength={300} className="border-transparent! bg-muted!"
+            placeholder={placeholder ?? 'nasi lemak rm5, or call mum tmr 7pm'} />
         </div>
-        {voice.supported && <HoldMicButton voice={voice} size="sm" />}
-        <Button type="submit" variant={canSave ? 'primary' : 'secondary'} disabled={!canSave} aria-label="Save" icon={<CornerDownLeft size={18} />}>Save</Button>
+        {/* The mic while the box is empty, Save once there is something to save. */}
+        {voice.supported && !text.trim() && <HoldMicButton voice={voice} size="sm" />}
+        {(text.trim() || !voice.supported) && <Button type="submit" variant={canSave ? 'primary' : 'secondary'} disabled={!canSave}>Save</Button>}
       </form>
 
       {route.kind !== 'empty' && !pending && Icon && (
@@ -125,7 +127,7 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
           <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent-soft text-accent px-3 py-1 text-xs font-medium">
             <Icon size={14} aria-hidden className="shrink-0" />
             <span className="truncate">{route.kind === 'plan' && plan
-              ? `To-do: ${plan.title} · ${formatDate(plan.date ?? today, dateFormat)}${plan.startTime ? ' ' + formatTime(plan.startTime, timeFormat) : ''}`
+              ? `To-do: ${plan.title}, ${formatDate(plan.date ?? today, dateFormat)}${plan.startTime ? ' ' + formatTime(plan.startTime, timeFormat) : ''}`
               : route.label}</span>
           </span>
         </div>
@@ -148,7 +150,7 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
         </div>
       )}
 
-      {voice.hint && !voiceOpen && <p role="status" className="text-xs font-medium text-accent">{voice.hint} — press and hold the mic while you speak.</p>}
+      {voice.hint && !voiceOpen && <p role="status" className="text-xs font-medium text-accent">{voice.hint}. Press and hold the mic while you speak.</p>}
       {voice.error && !voiceOpen && <p className="text-xs text-warn">{voice.error}</p>}
       {voiceOpen && (
         <VoiceSheet
@@ -157,12 +159,12 @@ export function QuickAddAll({ placeholder }: { placeholder?: string } = {}) {
           onLog={saveVoice}
           title="Quick add"
           logLabel="Save"
-          placeholder="did yoga · nasi lemak rm5 · call mum tmr 7pm"
+          placeholder="did yoga, nasi lemak rm5, call mum tmr 7pm"
           note="Fix any words, then tap Save. Habits get ticked, food and prices open the check, anything else becomes a to-do."
         />
       )}
       {!voiceOpen && <RecordingOverlay voice={voice} />}
-      {review && <ReviewSheet state={review} memberId={memberId} myFoods={myFoods} foodRows={foodRows} onClose={() => setReview(null)} />}
+      {review && <ReviewSheet state={review} memberId={memberId} myFoods={myFoods} foodRows={foodRows} onClose={() => { setReview(null); onSaved?.(); }} />}
     </Card>
   );
 }

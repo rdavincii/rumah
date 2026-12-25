@@ -137,12 +137,12 @@ export function ShortcutSetupPage() {
         </>
       )}
 
-      <h2 className="mb-2 mt-7 text-[22px] font-semibold leading-7 tracking-tight">Build the Shortcut</h2>
+      <h2 className="mb-2 mt-7 text-lg font-semibold leading-7 ">Build the Shortcut</h2>
       <p className="mb-3 px-1 text-[15px] leading-5 text-ink-2">
         Apple only makes iCloud links for Shortcuts built on your own iPhone, so Rumah can{'\u2019'}t give you a ready-made one. It takes about
         three minutes in the Shortcuts app:
       </p>
-      <ol className="space-y-3 rounded-2xl bg-surface p-4 text-[15px] leading-5">
+      <ol className="space-y-3 panel p-4 text-[15px] leading-5">
         <Step n={1}>Open Shortcuts, tap +, and name the new Shortcut {`\u201c${SHORTCUT_NAME}\u201d`}.</Step>
         <Step n={2}>
           Tap the info button (Details) and turn on <strong className="font-semibold">Show in Share Sheet</strong>. At the top, tap the blue input types and leave only <strong className="font-semibold">Images</strong>{' '}
@@ -198,7 +198,7 @@ export function ShortcutSetupPage() {
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted font-rounded text-[13px] font-semibold tabular-nums">{n}</span>
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted font-rounded text-[13px] font-semibold">{n}</span>
       <div className="min-w-0 flex-1 pt-0.5">{children}</div>
     </li>
   );

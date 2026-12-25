@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.53',
+    date: '2026-12-25',
+    items: [
+      'Rumah has a whole new look: a dark board where figures, charts and stock levels are made of small dots, with gold for what matters. Light still works, in Settings.',
+      'The menu is now Today, Kitchen, Me and Money, with a round Add button in the middle. Kitchen holds Stock, List and Meals.',
+      'Add opens one sheet for everything. Type "nasi lemak rm5" or "call mum tmr 7pm" and Rumah works out what it is.',
+      'Find looks through items, foods, spending, habits and pages. Tap the magnifying glass, or press / on a laptop.',
+      'Stock shows each item as a gauge. Tap one to open it in place, or press and pull it down to use some.',
+      'Today is shorter: calories, water, habits, skincare and journal are gauges on one card. Tap one to open it there.',
+      'Put a finger on any chart to read a day or a month. In Money, the list under the chart follows the month you pick.',
+      'Tick an item on the list and buy it there, with the price filled in.',
+      'Each habit is a plant that grows with your streak and blooms in colour when you tick it.',
+      'On a laptop there is a side menu, and pages use two columns.',
+    ],
+  },
+  {
     version: '1.52',
     date: '2026-12-25',
     items: [

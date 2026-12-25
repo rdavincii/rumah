@@ -25,29 +25,25 @@ import { budgetAlertText, entryToSpend, spendEntries, type Entry, type ScopedSpe
 
 export const TZ = DEFAULT_TZ;
 
-const EXPENSE_STYLE: Record<string, { icon: LucideIcon; color: string }> = {
-  'Food & Drinks': { icon: UtensilsCrossed, color: '#f97316' },
-  Groceries: { icon: ShoppingBasket, color: '#16a34a' },
-  Transport: { icon: Bus, color: '#2563eb' },
-  Shopping: { icon: ShoppingBag, color: '#db2777' },
-  Housing: { icon: Home, color: '#7c3aed' },
-  'Bills & Utilities': { icon: Lightbulb, color: '#ca8a04' },
-  Healthcare: { icon: HeartPulse, color: '#dc2626' },
-  Entertainment: { icon: Clapperboard, color: '#9333ea' },
-  Subscriptions: { icon: Repeat, color: '#0891b2' },
-  Education: { icon: BookOpen, color: '#4f46e5' },
-  'Personal Care': { icon: Sparkles, color: '#c026d3' },
-  Travel: { icon: Plane, color: '#0d9488' },
-  Other: { icon: Package, color: '#6b7280' },
+const EXPENSE_ICON: Record<string, LucideIcon> = {
+  'Food & Drinks': UtensilsCrossed,
+  Groceries: ShoppingBasket,
+  Transport: Bus,
+  Shopping: ShoppingBag,
+  Housing: Home,
+  'Bills & Utilities': Lightbulb,
+  Healthcare: HeartPulse,
+  Entertainment: Clapperboard,
+  Subscriptions: Repeat,
+  Education: BookOpen,
+  'Personal Care': Sparkles,
+  Travel: Plane,
+  Other: Package,
 };
 
-/** Icon + colour for an entry's breakdown key ('inv:<cat>' for groceries). */
-export function catStyle(catKey: string): { icon: LucideIcon; color: string } {
-  if (catKey.startsWith('inv:')) {
-    const info = categoryInfo(catKey.slice(4));
-    return { icon: info.icon, color: info.color };
-  }
-  return EXPENSE_STYLE[catKey] ?? { icon: Package, color: '#6b7280' };
+/** Icon for an entry's breakdown key ('inv:<cat>' for groceries). */
+export function catIcon(catKey: string): LucideIcon {
+  return catKey.startsWith('inv:') ? categoryInfo(catKey.slice(4)).icon : (EXPENSE_ICON[catKey] ?? Package);
 }
 
 /** Every spend in the household: grocery purchases + all logged expenses (a receipt spend once). */
@@ -76,4 +72,4 @@ export function useBudgetCheck(): (change: { removeId?: string; add?: ScopedSpen
 }
 
 /** Join a base toast message with an optional budget alert. */
-export const withAlert = (msg: string, alert: string | null) => (alert ? `${msg} · ${alert}` : msg);
+export const withAlert = (msg: string, alert: string | null) => (alert ? `${msg}. ${alert}` : msg);

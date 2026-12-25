@@ -179,8 +179,8 @@ export default function SkincarePage() {
 
         <div className="space-y-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 flex-1 tracking-tight text-lg font-semibold">{heading}</h2>
-            <label className="inline-flex items-center">
+            <h2 className="basis-full text-lg font-semibold">{heading}</h2>
+            <label className="mr-auto inline-flex items-center">
               <span className="sr-only">Selected day</span>
               <select
                 aria-label="Selected day"
@@ -190,7 +190,7 @@ export default function SkincarePage() {
                   const idx = WEEK_ORDER.indexOf(targetW);
                   if (idx >= 0) setSelectedDate(addDays(monday, idx));
                 }}
-                className="h-8 rounded-full bg-muted px-2.5 text-xs font-semibold text-accent outline-none"
+                className="h-9 rounded-xl bg-muted px-3 text-[15px] font-semibold text-ink outline-none"
               >
                 {WEEK_ORDER.map((w) => (
                   <option key={w} value={w}>
@@ -328,7 +328,7 @@ export default function SkincarePage() {
 
       <Section title="The three actives">
         <ul className="space-y-2">{GUIDE.map(g => (
-          <li key={g.name}><Card className="p-3 space-y-0.5"><p className="font-semibold text-sm">{g.name} <span className="font-normal text-ink-2">· {g.when}</span></p><p className="text-xs text-ink-2">{g.how}</p><p className="text-xs text-ink-2">{g.pairing}</p></Card></li>))}
+          <li key={g.name}><Card className="p-3 space-y-0.5"><p className="font-semibold text-sm">{g.name} <span className="font-normal text-ink-2">{g.when}</span></p><p className="text-xs text-ink-2">{g.how}</p><p className="text-xs text-ink-2">{g.pairing}</p></Card></li>))}
         </ul>
       </Section>
 

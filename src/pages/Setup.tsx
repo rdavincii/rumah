@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Cloud, Home, Loader2, Plus, Smartphone, X } from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
+import { Cloud, Home, Plus, Smartphone, X } from 'lucide-react';
 import { appStore, useApp } from '@/app/state';
 import { Button, Card, Field, Input, cx } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -19,7 +20,7 @@ export function SetupPage() {
           <Home size={24} />
         </span>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Rumah</h1>
+          <h1 className="text-2xl font-semibold ">Rumah</h1>
           <p className="text-sm text-ink-3">Household inventory, groceries & chores</p>
         </div>
       </div>
@@ -208,7 +209,7 @@ function SheetsSetup({ onBack, onNeedsMember }: { onBack: () => void; onNeedsMem
         </label>
         {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
         <Button variant="primary" size="lg" className="w-full" onClick={initialise} disabled={busy || !names[0]?.trim()}>
-          {busy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />} <span aria-live="polite">{busy ? 'Setting up the Sheet…' : 'Create household'}</span>
+          {busy && <DotSpinner size={18} />} <span aria-live="polite">{busy ? 'Setting up the Sheet…' : 'Create household'}</span>
         </Button>
       </>
     );
@@ -238,7 +239,7 @@ function SheetsSetup({ onBack, onNeedsMember }: { onBack: () => void; onNeedsMem
       </Field>
       {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
       <Button variant="primary" size="lg" className="w-full" onClick={connect} disabled={busy || !url || !passcode}>
-        {busy && <Loader2 size={18} className="animate-spin" aria-hidden="true" />} <span aria-live="polite">{busy ? 'Connecting…' : 'Connect'}</span>
+        {busy && <DotSpinner size={18} />} <span aria-live="polite">{busy ? 'Connecting…' : 'Connect'}</span>
       </Button>
       <Button variant="ghost" className="mt-2 w-full" onClick={onBack}>
         Back

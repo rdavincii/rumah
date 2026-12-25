@@ -82,17 +82,17 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
     >
       {mounted && (
         <div ref={rootRef} className={cn('fixed inset-0 z-50 flex items-end justify-center overscroll-contain sm:items-center', !open && 'pointer-events-none')}>
-          <div data-state={state} className="sheet-backdrop touch-none absolute inset-0 bg-black/40" onClick={onClose} />
+          <div data-state={state} className="sheet-backdrop touch-none absolute inset-0 bg-scrim" onClick={onClose} />
           <div ref={panelRef} tabIndex={-1} style={{ outline: 'none' }} data-state={state} className={cn(
-            'sheet-panel relative bg-bg text-ink w-full min-w-0 flex flex-col overflow-hidden shadow-lg',
+            'sheet-panel relative bg-surface text-ink w-full min-w-0 flex flex-col overflow-hidden shadow-lg',
             'rounded-t-3xl sm:rounded-3xl max-h-[92dvh] sm:max-h-[85dvh]', wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
           )}>
             <div className="shrink-0 touch-none" {...dragHandlers}>
-              <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-ink-3/50 sm:hidden" aria-hidden="true" />
+              <div className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-line sm:hidden" aria-hidden="true" />
               {/* iOS sheet nav bar: Cancel / title for forms (the footer holds Save), title / Done otherwise. */}
               <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 pb-1">
                 <div className="min-w-0">
-                  {c.footer && <button type="button" onClick={onClose} className="press -ml-1 h-11 px-1 text-[17px] text-accent">Cancel</button>}
+                  {c.footer && <button type="button" onClick={onClose} className="press -ml-1 h-11 px-1 text-[17px] text-ink-2">Cancel</button>}
                 </div>
                 <h2 id={titleId} className="max-w-[60vw] truncate text-center text-[17px] font-semibold">{c.title}</h2>
                 <div className="flex min-w-0 justify-end">
@@ -101,7 +101,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: {
               </div>
             </div>
             <div ref={bodyRef} className="min-w-0 px-4 pb-4 pt-2 overflow-y-auto overflow-x-hidden scroll-contain flex-1">{c.children}</div>
-            {c.footer && <div className="hairline-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 bg-bg sm:rounded-b-3xl">{c.footer}</div>}
+            {c.footer && <div className="hairline-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 bg-surface sm:rounded-b-3xl">{c.footer}</div>}
             {!c.footer && <div className="pb-[env(safe-area-inset-bottom)]" />}
           </div>
         </div>

@@ -140,10 +140,10 @@ function StockRowBtn({ item, kcal, onClick }: { item: Item; kcal: number | null;
       <button type="button" onClick={onClick} className="flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left active:opacity-60">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{item.name}</p>
-          <p className="truncate text-[13px] text-ink-3 tabular-nums">{sub}</p>
+          <p className="truncate text-[13px] text-ink-3">{sub}</p>
         </div>
         <Badge tone="accent">In stock</Badge>
-        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold tabular-nums">{kcal == null ? `\u2013 ${en.unit}` : en.fmt(kcal)}</span>
+        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold">{kcal == null ? `\u2013 ${en.unit}` : en.fmt(kcal)}</span>
       </button>
     </li>
   );
@@ -156,12 +156,12 @@ function FoodRowBtn({ f, mine, onClick }: { f: FoodRef; mine?: boolean; onClick:
       <button type="button" onClick={onClick} className="flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left active:opacity-60">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{f.name}</p>
-          <p className="truncate text-[13px] text-ink-3 tabular-nums">
-            {f.serving} · P {f.proteinG}g · C {f.carbsG}g · F {f.fatG}g
+          <p className="truncate text-[13px] text-ink-3">
+            {f.serving}, P {f.proteinG}g, C {f.carbsG}g, F {f.fatG}g
           </p>
         </div>
         {f.ingredients?.length ? <Badge tone="accent">Recipe</Badge> : mine ? <Badge>Mine</Badge> : f.source === 'ai' ? <Badge tone="warn">AI guess</Badge> : f.source === 'web' ? <Badge>Online</Badge> : null}
-        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold tabular-nums">{en.fmt(f.kcal)}</span>
+        <span className="min-w-16 shrink-0 whitespace-nowrap text-right text-[15px] font-semibold">{en.fmt(f.kcal)}</span>
       </button>
     </li>
   );

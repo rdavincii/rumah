@@ -39,7 +39,7 @@ export function ExercisePicker({ open, onClose, onPick, place, muscle: initial =
               <button type="button" onClick={() => pick({ ex: e.id, sets: [] })}
                 className="press w-full text-left rounded-xl bg-muted px-3 py-2.5 hover:bg-line min-h-11">
                 <span className="block font-medium">{e.name}</span>
-                <span className="block text-xs text-ink-2">{muscleLabel(e.primary)} · {e.equipment}{e.compound ? ' · compound' : ''}{e.unit === 'sec' ? ' · timed' : ''}</span>
+                <span className="block text-xs text-ink-2">{muscleLabel(e.primary)}, {e.equipment}{e.compound ? ', compound' : ''}{e.unit === 'sec' ? ', timed' : ''}</span>
               </button>
             </li>
           ))}

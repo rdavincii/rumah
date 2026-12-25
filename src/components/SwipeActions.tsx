@@ -52,9 +52,8 @@ const LONG_PRESS_MS = 500;
 const ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
 
 const toneCls: Record<RevealAction['tone'], string> = {
-  // iOS accessible red / grey so white labels pass 4.5:1 in both themes.
-  danger: 'bg-[#d70015] text-white',
-  grey: 'bg-[#6c6c70] text-white dark:bg-[#636366]',
+  danger: 'bg-danger-fill text-white',
+  grey: 'bg-grey text-white',
   tint: 'bg-accent text-accent-ink',
 };
 

@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useMe } from '@/app/state';
-import { catStyle } from './shared';
+import { catIcon } from './shared';
 import { useMoneyPrefs } from './prefs';
 import type { EntryKind } from '@/lib/moneyForm';
 
@@ -86,38 +86,31 @@ export const CAT_ICONS: Record<string, LucideIcon> = {
   other: Package,
 };
 
-const INCOME_STYLE: Record<string, { icon: LucideIcon; color: string }> = {
-  Salary: { icon: Briefcase, color: '#16a34a' },
-  Bonus: { icon: Star, color: '#ca8a04' },
-  'Side income': { icon: Laptop, color: '#2563eb' },
-  Allowance: { icon: HandCoins, color: '#0d9488' },
-  Refund: { icon: RotateCcw, color: '#0891b2' },
-  Gift: { icon: Gift, color: '#db2777' },
-  Investment: { icon: TrendingUp, color: '#7c3aed' },
-  Other: { icon: Package, color: '#6b7280' },
+const INCOME_ICON: Record<string, LucideIcon> = {
+  Salary: Briefcase,
+  Bonus: Star,
+  'Side income': Laptop,
+  Allowance: HandCoins,
+  Refund: RotateCcw,
+  Gift: Gift,
+  Investment: TrendingUp,
+  Other: Package,
 };
 
-const PALETTE = ['#f97316', '#16a34a', '#2563eb', '#db2777', '#7c3aed', '#ca8a04', '#dc2626', '#0891b2', '#4f46e5', '#0d9488', '#c026d3'];
-
-function hashColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-  return PALETTE[Math.abs(h) % PALETTE.length]!;
-}
-
-/** Icon + colour for a category on the add sheet. */
-export function entryCatStyle(kind: EntryKind, name: string, iconKey?: string): { icon: LucideIcon; color: string } {
-  const base = kind === 'income' ? INCOME_STYLE[name] : catStyle(name).icon === Package && name !== 'Other' ? undefined : catStyle(name);
+/** Icon for a category on the add sheet. */
+export function entryCatIcon(kind: EntryKind, name: string, iconKey?: string): LucideIcon {
   const picked = iconKey ? CAT_ICONS[iconKey] : undefined;
-  if (picked) return { icon: picked, color: base?.color ?? hashColor(name) };
-  return base ?? { icon: Tag, color: hashColor(name) };
+  if (picked) return picked;
+  if (kind === 'income') return INCOME_ICON[name] ?? Tag;
+  const own = catIcon(name);
+  return own === Package && name !== 'Other' ? Tag : own;
 }
 
 /**
- * Style lookup that knows the member's custom category icons. Takes a breakdown key
+ * Icon lookup that knows the member's custom category icons. Takes a breakdown key
  * ('inv:<cat>' for groceries) or an expense / income category name.
  */
-export function useCatStyle(): (catKey: string, kind?: EntryKind) => { icon: LucideIcon; color: string } {
+export function useCatIcon(): (catKey: string, kind?: EntryKind) => LucideIcon {
   const [prefs] = useMoneyPrefs(useMe()?.id ?? '');
   const icons = useMemo(() => {
     const m = { expense: new Map<string, string>(), income: new Map<string, string>() };
@@ -127,8 +120,8 @@ export function useCatStyle(): (catKey: string, kind?: EntryKind) => { icon: Luc
   }, [prefs]);
   return useCallback(
     (catKey: string, kind: EntryKind = 'expense') => {
-      if (catKey.startsWith('inv:')) return catStyle(catKey);
-      return entryCatStyle(kind, catKey, icons[kind].get(catKey.toLowerCase()));
+      if (catKey.startsWith('inv:')) return catIcon(catKey);
+      return entryCatIcon(kind, catKey, icons[kind].get(catKey.toLowerCase()));
     },
     [icons],
   );

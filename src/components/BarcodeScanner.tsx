@@ -179,18 +179,18 @@ export function BarcodeScanner({ onDetected, paused }: { onDetected: (code: stri
           <div
             ref={frameRef}
             className={cx(
-              'relative h-1/3 w-3/4 rounded-xl border transition-colors duration-200 shadow-[0_0_0_9999px_rgba(0,0,0,0.38)]',
-              locked ? 'border-emerald-400/90 bg-emerald-400/10' : 'border-white/35',
+              'relative h-1/3 w-3/4 rounded-xl border transition-colors duration-200 shadow-[0_0_0_9999px_var(--cam-shade)]',
+              locked ? 'border-cam-ok bg-cam-ok/10' : 'border-white/35',
             )}
           >
-            <span data-bc-corner className={cx('absolute -left-0.5 -top-0.5 h-5 w-5 rounded-tl-xl border-l-3 border-t-3', locked ? 'border-emerald-400' : 'border-white')} />
-            <span data-bc-corner className={cx('absolute -right-0.5 -top-0.5 h-5 w-5 rounded-tr-xl border-r-3 border-t-3', locked ? 'border-emerald-400' : 'border-white')} />
-            <span data-bc-corner className={cx('absolute -bottom-0.5 -left-0.5 h-5 w-5 rounded-bl-xl border-b-3 border-l-3', locked ? 'border-emerald-400' : 'border-white')} />
-            <span data-bc-corner className={cx('absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-br-xl border-b-3 border-r-3', locked ? 'border-emerald-400' : 'border-white')} />
+            <span data-bc-corner className={cx('absolute -left-0.5 -top-0.5 h-5 w-5 rounded-tl-xl border-l-3 border-t-3', locked ? 'border-cam-ok' : 'border-white')} />
+            <span data-bc-corner className={cx('absolute -right-0.5 -top-0.5 h-5 w-5 rounded-tr-xl border-r-3 border-t-3', locked ? 'border-cam-ok' : 'border-white')} />
+            <span data-bc-corner className={cx('absolute -bottom-0.5 -left-0.5 h-5 w-5 rounded-bl-xl border-b-3 border-l-3', locked ? 'border-cam-ok' : 'border-white')} />
+            <span data-bc-corner className={cx('absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-br-xl border-b-3 border-r-3', locked ? 'border-cam-ok' : 'border-white')} />
             {!paused && !locked && (
               <div
                 ref={laserRef}
-                className="absolute inset-x-3 top-1.5 h-0.5 rounded-full bg-accent shadow-[0_0_10px_2px_var(--accent)]"
+                className="absolute inset-x-3 top-1.5 h-0.5 rounded-full bg-cam"
               />
             )}
           </div>

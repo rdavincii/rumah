@@ -1,6 +1,7 @@
 // Edit, duplicate or delete a logged meal.
 import { useState } from 'react';
-import { Copy, Loader2, Plus, ReceiptText, Sparkles, Trash2 } from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
+import { Copy, Plus, ReceiptText, Sparkles, Trash2 } from 'lucide-react';
 import { remoteConfig, useApp } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { commitWithUndo, toast } from '@/components/toast';
@@ -251,7 +252,7 @@ export function MealSheet({ meal, onClose, photo }: { meal: Meal; onClose: () =>
               autoComplete="off"
               placeholder="0.00"
               maxLength={7}
-              className="px-2! text-right tabular-nums"
+              className="px-2! text-right"
               value={priceText}
               onChange={(e) => setPriceText(e.target.value)}
               onBlur={() => setPriceText((t) => settlePriceText(t))}
@@ -294,14 +295,14 @@ export function MealSheet({ meal, onClose, photo }: { meal: Meal; onClose: () =>
           )}
           {photoAi.s === 'busy' && (
             <p role="status" className="flex items-center gap-2 text-[15px] text-ink-2">
-              <Loader2 size={16} className="animate-spin" aria-hidden /> Reading your photo…
+              <DotSpinner size={16} /> Reading your photo…
             </p>
           )}
           {photoAi.s === 'ready' && (
             <>
               <p className="text-[13px] text-ink-3">From the photo</p>
-              <p className="text-[15px] tabular-nums text-ink">
-                {en.fmt(photoAi.m.kcal)} · {photoAi.m.proteinG ?? '–'} g protein · {photoAi.m.carbsG ?? '–'} g carbs · {photoAi.m.fatG ?? '–'} g fat
+              <p className="text-[15px] text-ink">
+                {en.fmt(photoAi.m.kcal)}, {photoAi.m.proteinG ?? '–'} g protein, {photoAi.m.carbsG ?? '–'} g carbs, {photoAi.m.fatG ?? '–'} g fat
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button size="sm" variant="tinted" onClick={() => takePhotoMacros(photoAi.m)}>Use these</Button>

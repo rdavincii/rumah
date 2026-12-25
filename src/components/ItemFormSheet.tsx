@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Archive, Camera, ChevronDown, ClipboardPaste, LoaderCircle, Search, Trash2, X } from 'lucide-react';
+import { DotSpinner } from '@/components/Dots';
+import { Archive, Camera, ChevronDown, ClipboardPaste, Search, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { commit, remoteConfig, useApp, useMe } from '@/app/state';
 import type { ItemDraft } from '@/app/sheets';
@@ -23,7 +24,7 @@ import { defaultRoutines, deriveItemRoutineFromSteps, parseRoutines, syncItemRou
 import { basisLabel, basisShort, energyLabel, formatEnergy, gramsTo, isLiquid, kcalTo, sizeUnit, toGrams, toKcal, useUnitPrefs } from '@/lib/units';
 import type { Category, Item, Op, Routine, UsageMode } from '@/lib/types';
 import type { DetailField } from '@/lib/completeness';
-import { Button, Sheet, cx } from './ui';
+import { Button, Sheet, cx, Input, SwitchTrack } from './ui';
 import { NumericDateInput } from './DateTimeField';
 import { useKnownStores } from './BuySheet';
 import { commitWithUndo, toast } from './toast';
@@ -44,7 +45,7 @@ type SuggestState =
   | { status: 'error'; message: string };
 
 /** A card of cells split by hairlines (the gap shows the line colour), so the form has few edges. */
-const cells = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-line';
+const cells = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-surface';
 
 /** Which form section holds each detail (category, location and photo are always visible). */
 const FOCUS_SECTION: Partial<Record<DetailField, SectionId>> = { usage: 'tracking', nutrition: 'nutrition', price: 'buying' };
@@ -466,12 +467,17 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
     navigate('/inventory');
   };
 
+  /** The name being typed for a new location; null while the row is closed. */
+  const [newPlace, setNewPlace] = useState<string | null>(null);
   const addLocation = () => {
-    const n = prompt('New location name (e.g. “Pantry shelf”)')?.trim();
+    const n = newPlace?.trim();
     if (!n) return;
-    const id = newId();
-    commit([{ t: 'upsert', table: 'locations', row: { id, name: n } }]);
+    // Typing the name of a place that exists picks it.
+    const known = tables.locations.find((l) => l.name.trim().toLowerCase() === n.toLowerCase());
+    const id = known?.id ?? newId();
+    if (!known) commit([{ t: 'upsert', table: 'locations', row: { id, name: n } }]);
     setLocationId(id);
+    setNewPlace(null);
   };
 
   const unitWord = unit || 'unit';
@@ -493,18 +499,18 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
     tracking: [
       countUses
         ? [
-            usesPerPack ? `Count uses · ${usesPerPack} per ${unitWord}` : 'Count uses',
+            usesPerPack ? `Count uses, ${usesPerPack} per ${unitWord}` : 'Count uses',
             packPercent ? `${packPercent}% left` : '',
           ]
             .filter(Boolean)
-            .join(' · ')
+            .join(', ')
         : portions
           ? `${portions} ${pName(2)}`
           : 'Whole only',
       duration
-        ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(' · ')
-        : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(' · '),
-    ].filter(Boolean).join(' · '),
+        ? ['Days in use', pao ? `${pao}M` : '', routine ? ROUTINE_LABEL[routine] : ''].filter(Boolean).join(', ')
+        : ['Tap Used', step && step !== 1 ? `${step} each` : '', lifetime ? `${lifetime} days` : ''].filter(Boolean).join(', '),
+    ].filter(Boolean).join(', '),
     nutrition:
       suggest.status === 'loading'
         ? suggest.quick
@@ -515,8 +521,8 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
           : perPortion?.kcal !== undefined
             ? `${formatEnergy(perPortion.kcal, energy)} per ${portions ? pName(1) : unitWord}`
             : 'Not set',
-    buying: [price !== undefined ? formatPrice(price) : '', store].filter(Boolean).join(' · ') || 'Not set',
-    more: [barcode ? 'Barcode' : '', notes ? 'Note' : ''].filter(Boolean).join(' · ') || 'Barcode, notes',
+    buying: [price !== undefined ? formatPrice(price) : '', store].filter(Boolean).join(', ') || 'Not set',
+    more: [barcode ? 'Barcode' : '', notes ? 'Note' : ''].filter(Boolean).join(', ') || 'Barcode, notes',
   };
 
   const stockTiles: ReactNode[] = [
@@ -587,7 +593,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
               {shownImage ? (
                 <img src={shownImage} alt="" width={56} height={56} className="h-full w-full bg-white object-contain" />
               ) : autoFindingPhoto ? (
-                <LoaderCircle size={18} strokeWidth={2} className="animate-spin text-accent" />
+                <DotSpinner size={18} className="text-accent" />
               ) : (
                 <Camera size={20} strokeWidth={1.75} />
               )}
@@ -618,7 +624,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             }}
             placeholder="Item name"
             aria-label="Name"
-            className="h-11 min-w-0 flex-1 bg-transparent text-[20px] font-semibold leading-7 text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
+            className="h-11 min-w-0 flex-1 bg-transparent text-base font-semibold leading-7 text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
           />
           <input
             name="item-size"
@@ -632,7 +638,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
             }}
             placeholder="340g"
             aria-label="Weight or size"
-            className="h-8 w-auto max-w-[5.25rem] shrink-0 rounded-lg bg-muted px-2 text-center text-xs font-medium tabular-nums text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
+            className="h-8 w-auto max-w-[5.25rem] shrink-0 rounded-lg bg-muted px-2 text-center text-xs font-medium text-ink caret-accent outline-none placeholder:font-normal placeholder:text-ink-3"
           />
           <button type="button" onClick={onClose} className="-mr-1 h-11 shrink-0 px-1 text-[17px] text-accent active:opacity-60">
             Cancel
@@ -658,7 +664,7 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
           detail="location"
           label="Location"
           value={locationId}
-          onChange={(v) => (v === '__new' ? addLocation() : setLocationId(v))}
+          onChange={(v) => (v === '__new' ? setNewPlace('') : setLocationId(v))}
           options={[{ value: '', label: 'Not set' }, ...tables.locations.map((l) => ({ value: l.id, label: l.name })), { value: '__new', label: 'New location…' }]}
         />
         <SelectTile
@@ -668,6 +674,29 @@ export function ItemFormSheet({ itemId, draft, focus, onClose }: { itemId?: stri
           options={[{ value: '', label: 'Everyone' }, ...tables.members.map((m) => ({ value: m.id, label: m.name }))]}
         />
       </div>
+      {newPlace !== null && (
+        <div className="drawer-in mt-2 flex items-center gap-2">
+          <Input
+            autoFocus
+            value={newPlace}
+            onChange={(e) => setNewPlace(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addLocation();
+              }
+            }}
+            placeholder="Name of the place"
+            aria-label="New location"
+            autoComplete="off"
+            className="min-w-0 flex-1"
+          />
+          <Button onClick={() => setNewPlace(null)}>Cancel</Button>
+          <Button variant="filled" disabled={!newPlace.trim()} onClick={addLocation}>
+            Add
+          </Button>
+        </div>
+      )}
 
       <div className={cx(cells, 'mt-3')}>
         {stockTiles}
@@ -1057,7 +1086,7 @@ function NumField({
     <>
       <span className={cx('grid min-w-0', !suffix && 'flex-1')}>
         {suffix && (
-          <span aria-hidden="true" className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre text-base leading-5 tabular-nums">
+          <span aria-hidden="true" className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre text-base leading-5">
             {(shown || placeholder || '') + ' '}
           </span>
         )}
@@ -1245,7 +1274,7 @@ function Section({ title, summary, open, onToggle, children, detail }: { title: 
         <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-3">{summary}</span>
         <ChevronDown size={16} strokeWidth={2} className={cx('shrink-0 text-ink-3 transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </button>
-      {open && <div className="grid grid-cols-2 gap-px border-t border-line bg-line">{children}</div>}
+      {open && <div className="grid grid-cols-2 gap-px border-t border-surface bg-surface">{children}</div>}
     </div>
   );
 }
@@ -1295,9 +1324,9 @@ function SuggestRow({
         <div className="col-span-2 bg-muted px-4 py-2.5" role="status">
           <p className="line-clamp-2 text-[15px] leading-5 text-ink-2">{quick.basis || per}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-3">
-            <LoaderCircle size={12} strokeWidth={2} className="shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+            <DotSpinner size={12} />
             <span>
-              {sourceNote(quick)} · refining with AI… <Elapsed since={state.startedAt} />
+              {sourceNote(quick)}, refining with AI… <Elapsed since={state.startedAt} />
             </span>
           </p>
           <div className="mt-2 flex gap-2">
@@ -1313,7 +1342,7 @@ function SuggestRow({
     }
     return (
       <div className="col-span-2 flex h-11 items-center gap-2 bg-muted px-4 text-[15px] text-ink-3" role="status">
-        <LoaderCircle size={16} strokeWidth={2} className="shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        <DotSpinner size={16} />
         <span className="min-w-0 flex-1">
           Looking up… <Elapsed since={state.startedAt} />
         </span>
@@ -1330,7 +1359,7 @@ function SuggestRow({
         <p className="line-clamp-2 text-[15px] leading-5 text-ink-2">{result.basis || per}</p>
         <p className="mt-0.5 text-[13px] leading-[18px] text-ink-3">
           {sourceNote(result)}
-          {result.confidence === 'low' && <span className="text-warn"> · Low confidence</span>}
+          {result.confidence === 'low' && <span className="text-warn">, Low confidence</span>}
         </p>
         <div className="mt-2 flex gap-2">
           <Button size="sm" variant="tint" onClick={onAccept}>
@@ -1396,9 +1425,9 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
         e.preventDefault();
         onChange(!on);
       }}
-      className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', on ? 'bg-[#34c759] dark:bg-[#30d158]' : 'bg-muted')}
+      className="shrink-0 rounded-full"
     >
-      <span className={cx('absolute left-0 top-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_3px_1px_rgba(0,0,0,0.06)] transition-transform duration-200', on ? 'translate-x-[22px]' : 'translate-x-[2px]')} />
+      <SwitchTrack on={on} />
     </button>
   );
 }
@@ -1582,7 +1611,7 @@ function ProductPhotoPickerSheet({
       footer={
         activeSource ? (
           <Button variant="primary" size="lg" className="w-full" disabled={applying} onClick={() => void applyStudio()}>
-            {applying ? <LoaderCircle size={17} className="animate-spin" /> : 'Use photo with white background'}
+            {applying ? <DotSpinner size={17} /> : 'Use photo with white background'}
           </Button>
         ) : undefined
       }
@@ -1654,7 +1683,7 @@ function ProductPhotoPickerSheet({
               />
               <span className="shrink-0 text-xs text-ink-3">Larger</span>
             </div>
-            <p className="mt-1 text-center text-[11px] text-ink-3">
+            <p className="mt-1 text-center text-xs text-ink-3">
               Drag the image to center it, or slide to add extra white background around the product.
             </p>
           </div>
@@ -1688,7 +1717,7 @@ function ProductPhotoPickerSheet({
             />
           </div>
           <Button type="submit" variant="primary" disabled={loading || !query.trim()}>
-            {loading ? <LoaderCircle size={16} className="animate-spin" /> : 'Search'}
+            {loading ? <DotSpinner size={16} /> : 'Search'}
           </Button>
         </form>
 
@@ -1719,8 +1748,8 @@ function ProductPhotoPickerSheet({
                   <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-white p-1.5">
                     <img src={r.url} alt={r.title} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" />
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[11px] font-medium leading-tight text-ink">{r.title}</p>
-                  <p className="mt-0.5 truncate text-[11px] text-ink-3">{r.source}</p>
+                  <p className="mt-1 line-clamp-2 text-xs font-medium leading-tight text-ink">{r.title}</p>
+                  <p className="mt-0.5 truncate text-xs text-ink-3">{r.source}</p>
                 </button>
               );
             })}

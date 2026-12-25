@@ -1,36 +1,34 @@
 import { useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Link } from 'react-router-dom';
 import { BarChart3 } from 'lucide-react';
+import { Bars, LineGraph, Readout, useScrub } from '@/components/Chart';
+import { CountFigure } from '@/components/Dots';
+import { ProgressBar } from '@/components/ui';
 import { Card, EmptyState, Section } from '@/features/me/ui/Card';
 import { Segmented } from '@/features/me/ui/Field';
 import { Icon } from '@/features/me/ui/Icon';
-import { ProgressRing } from '@/features/me/ui/ProgressRing';
 import { moodLabel } from '@/features/me/ui/Mood';
-import { useSettings } from '@/lib/me/data';
-import { useRows } from '@/lib/me/data';
+import { MeHeader } from '@/features/me/ui/MeHeader';
+import { useRows, useSettings } from '@/lib/me/data';
 import { addDays, formatDate, monthName, parts, rangeDays, startOfWeek, startOfMonth, type LocalDate } from '@/lib/me/dates';
 import { habitTotals, type Period } from '@/lib/me/totals';
 import { addStats, entryStreak, rangeStats, streaks, type RangeStats } from '@/lib/me/streaks';
 import { ACHIEVEMENTS, levelProgress, levelTitle } from '@/lib/me/xp';
+import { useWide } from '@/lib/useMedia';
 import { useHabitData } from '@/features/me/habits/habitData';
 import { useGratitude, useJournal, useCheckins } from '@/features/me/journal/journalData';
-import { cn } from '@/features/me/ui/cn';
-import { MeHeader } from '@/features/me/ui/MeHeader';
+import { DayGrid, type DaySquare } from './DayGrid';
 
-const noMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const pct = (r: number | null) => (r === null ? '–' : `${Math.round(r * 100)}%`);
+const pct = (r: number | null) => (r === null ? 'Not due' : `${Math.round(r * 100)}%`);
+/** A habit is not judged on fewer due days than this. */
 const MIN_OPPORTUNITIES = 5;
-/** Tooltip colours that stay readable in dark mode. */
-const TIP = {
-  contentStyle: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' },
-  labelStyle: { color: 'var(--ink)', fontWeight: 600 },
-  itemStyle: { color: 'var(--ink)' },
-} as const;   // don't rank a habit on fewer data points than this
+const dayMonth = (d: LocalDate) => `${parts(d).d} ${monthName(parts(d).m)}`;
 
 export default function ProgressPage() {
   const { today, weekStart, dateFormat, gamification } = useSettings();
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [period, setPeriod] = useState<Period>('week');
+  const wide = useWide();
   const data = useHabitData();
   const comps = useRows('habit_completions');
   const plans = useRows('plans');
@@ -49,7 +47,6 @@ export default function ProgressPage() {
   }), [data, from, today, weekStart]);
   const overall: RangeStats = perHabit.reduce<RangeStats>((a, p) => addStats(a, p.stats), { scheduled: 0, done: 0, skipped: 0, rate: null });
   const ranked = perHabit.filter(p => p.stats.scheduled >= MIN_OPPORTUNITIES && p.stats.rate !== null).sort((a, b) => b.stats.rate! - a.stats.rate!);
-  const strongest = ranked.slice(0, 3);
   const attention = [...ranked].reverse().filter(p => p.stats.rate! < 0.7).slice(0, 3);
 
   // heatmap: last 12 weeks, share of scheduled habits completed per day
@@ -57,18 +54,18 @@ export default function ProgressPage() {
     const start = startOfWeek(addDays(today, -83), weekStart);
     const doneBy = new Map<LocalDate, number>();
     for (const c of comps) if (c.status === 'done') doneBy.set(c.local_date, (doneBy.get(c.local_date) ?? 0) + 1);
-    const weeks: { date: LocalDate; n: number; frac: number | null }[][] = [];
+    const weeks: DaySquare[][] = [];
     for (let w = start; w <= today; w = addDays(w, 7)) {
       weeks.push(Array.from({ length: 7 }, (_, i) => {
         const date = addDays(w, i);
-        if (date > today) return { date, n: -1, frac: null };
+        if (date > today) return { date, n: null, share: 0 };
         const n = doneBy.get(date) ?? 0;
         const sched = data.active.filter(h => {
           if (h.frequency_type === 'weekly_target' || h.start_date > date) return false;
           const st = rangeStats(h, data.mapFor(h.id), date, date, today, weekStart);
           return st.scheduled + st.skipped > 0;
         }).length;
-        return { date, n, frac: n === 0 ? 0 : Math.min(1, n / Math.max(sched, n)) };
+        return { date, n, share: n === 0 ? 0 : n / Math.max(sched, n) };
       }));
     }
     return weeks;
@@ -92,7 +89,7 @@ export default function ProgressPage() {
     return Array.from({ length: 8 }, (_, i) => {
       const w = addDays(thisWeek, -7 * (7 - i)), e = addDays(w, 6);
       const inW = plans.filter(p => !p.deleted_at && p.plan_date >= w && p.plan_date <= e && p.plan_date <= today);
-      return { label: `${parts(w).d} ${monthName(parts(w).m)}`, planned: inW.length, completed: inW.filter(p => p.status === 'done').length };
+      return { label: dayMonth(w), planned: inW.length, completed: inW.filter(p => p.status === 'done').length };
     });
   }, [plans, today, weekStart]);
   const planTotal = planWeeks.reduce((s, w) => s + w.planned, 0);
@@ -101,7 +98,7 @@ export default function ProgressPage() {
   const mood = useMemo(() => range.map(d => {
     const c = checkins.find(x => x.local_date === d);
     const v = c ? (c.evening_mood ?? c.morning_mood) : null;
-    return { date: d, label: `${parts(d).d} ${monthName(parts(d).m)}`, mood: v };
+    return { date: d, label: dayMonth(d), mood: v };
   }), [range, checkins]);
   const moodPoints = mood.filter(m => m.mood !== null).length;
 
@@ -115,162 +112,168 @@ export default function ProgressPage() {
 
   const xp = xpRows.reduce((s, e) => s + e.xp, 0);
   const lp = levelProgress(xp);
-  const earnedKeys = new Map(earned.map(a => [a.key, a.earned_on]));
+  const longest = perHabit.reduce<(typeof perHabit)[number] | null>((a, p) => (a && a.streak.best >= p.streak.best ? a : p), null);
+
+  const doneScrub = useScrub(totals.length);
+  const planScrub = useScrub(planWeeks.length);
+  const moodScrub = useScrub(mood.length);
+  const thisUnit = period === 'week' ? 'this week' : 'this month';
 
   const hasAny = comps.length > 0 || plans.length > 0 || gDates.size > 0 || journal.length > 0 || checkins.length > 0;
   if (!hasAny) {
-    return <div className="space-y-5"><MeHeader title="Progress" />
-      <Card><EmptyState icon={<BarChart3 size={24} />} title="Nothing to show yet">Complete a habit, write a gratitude line or finish a task, and your progress appears here. There are no placeholder numbers.</EmptyState></Card></div>;
+    return (
+      <div>
+        <MeHeader title="Progress" />
+        <Card><EmptyState icon={<BarChart3 size={24} strokeWidth={1.75} />} title="Nothing to show yet">Tick a habit, write a gratitude line or finish a to-do, and it shows up here.</EmptyState></Card>
+      </div>
+    );
   }
 
-  return (
-    <div className="space-y-6 dm-stagger">
-      <MeHeader title="Progress" />
-      <Segmented label="Time range" value={days} onChange={setDays} options={[{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]} />
+  const d = doneScrub.at != null ? totals[doneScrub.at]! : null;
+  const w = planScrub.at != null ? planWeeks[planScrub.at]! : null;
+  const m = moodScrub.at != null ? mood[moodScrub.at]! : null;
+  const planDone = planWeeks.reduce((sum, x) => sum + x.completed, 0);
+  const activeDays = heat.flat().filter(x => x.n).length;
 
-      <Section title="Habit completion">
-        <Card className="p-4 flex items-center gap-5">
-          <ProgressRing value={overall.rate ?? 0} size={96} label={`Overall completion ${pct(overall.rate)}`}><span className="tracking-tight text-lg font-semibold tabular-nums">{pct(overall.rate)}</span></ProgressRing>
-          <div className="text-sm space-y-1 tabular-nums">
-            {overall.scheduled > 0
-              ? <p>{overall.done} of {overall.scheduled} scheduled check-ins done{overall.skipped ? `, ${overall.skipped} skipped` : ''}.</p>
-              : <p className="text-ink-2">No habits have been due in this period yet.</p>}
-            <p className="text-ink-2">Skipped and unscheduled days are not counted against you.</p>
+  const left = (
+    <>
+      <Section title="Habits kept">
+        <Card className="overflow-hidden">
+          <div className="p-4">
+            <p className="mb-2"><CountFigure value={Math.round((overall.rate ?? 0) * 100)} format={v => `${Math.round(v)}%`} size="xl" /></p>
+            <p className="text-[13px] text-ink-3">
+              {overall.scheduled > 0
+                ? `${overall.done} of ${overall.scheduled} done${overall.skipped ? `, ${overall.skipped} skipped` : ''}. Skipped days are not counted against you.`
+                : 'No habits have been due in this period yet.'}
+            </p>
           </div>
+          {perHabit.length > 0 && (
+            <ul className="border-t border-sep">
+              {[...perHabit].sort((a, b) => (b.stats.rate ?? -1) - (a.stats.rate ?? -1)).map(p => (
+                <li key={p.habit.id} className="border-sep not-first:border-t">
+                  <Link to={`/me/habits/${p.habit.id}`} className="press-dim flex items-center gap-3 px-4 py-3">
+                    <Icon name={p.habit.icon} size={20} className="shrink-0 text-ink-3" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate text-[15px] font-medium">{p.habit.name}</span>
+                        <span className="shrink-0 text-[15px] font-medium">{pct(p.stats.rate)}</span>
+                      </span>
+                      <span className="mt-1.5 flex items-center gap-3">
+                        <span className="min-w-0 flex-1"><ProgressBar value={p.stats.rate ?? 0} tone="plain" dots={28} /></span>
+                        <span className="shrink-0 text-xs text-ink-3">{p.streak.current > 0 ? `${p.streak.current} ${p.streak.unit === 'weeks' ? 'wk' : p.streak.current === 1 ? 'day' : 'days'} in a row` : 'No streak'}</span>
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
-        {perHabit.length > 0 && (
-          <Card className="divide-y divide-line">
-            {perHabit.map(p => (
-              <div key={p.habit.id} className="p-3 flex items-center gap-3">
-                <Icon name={p.habit.icon} className="text-accent shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{p.habit.name}</p>
-                  <div className="h-1.5 rounded-full bg-muted mt-1.5 overflow-hidden" role="img" aria-label={`${p.habit.name}: ${pct(p.stats.rate)}`}>
-                    <div className="h-full w-full bg-accent rounded-full dm-bar" style={{ transform: `scaleX(${p.stats.rate ?? 0})` }} />
-                  </div>
-                </div>
-                <div className="text-right text-xs text-ink-2 min-w-16 shrink-0 whitespace-nowrap tabular-nums"><p className="text-sm font-semibold text-ink">{pct(p.stats.rate)}</p><p>{p.streak.current} {p.streak.unit === 'weeks' ? 'wk' : 'd'} streak</p></div>
-              </div>
-            ))}
-          </Card>
-        )}
-        {ranked.length === 0 && perHabit.length > 0 && <p className="text-sm text-ink-2">Strongest and needs-attention habits show up once a habit has at least {MIN_OPPORTUNITIES} check-ins in the period.</p>}
-        {strongest.length > 0 && <p className="text-sm"><span className="font-medium">Strongest:</span> {strongest.map(p => `${p.habit.name} (${pct(p.stats.rate)})`).join(', ')}</p>}
-        {attention.length > 0 && <p className="text-sm"><span className="font-medium">Could use some care:</span> {attention.map(p => `${p.habit.name} (${pct(p.stats.rate)})`).join(', ')}</p>}
-      </Section>
-
-      <Section title="Habits completed">
-        <Segmented label="Group by" value={period} onChange={setPeriod} options={[{ value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }]} />
-        <Card className="p-3">
-          <div role="img" aria-label={`Habits completed per ${unitWord}, last 12. ${totals.map(b => `${b.label}: ${b.count}`).join('; ')}`} style={{ height: 190 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={totals} margin={{ top: 8, right: 4, left: -24, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke="var(--c-line)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--c-ink-muted)' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={14} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--c-ink-muted)' }} tickLine={false} axisLine={false} />
-                <Tooltip cursor={{ fill: 'var(--c-surface-2)' }} formatter={(v) => [`${v} done`, 'Habits']} {...TIP} />
-                <Bar dataKey="count" name="Habits done" fill="var(--c-accent)" radius={[4, 4, 0, 0]} isAnimationActive={!noMotion()} animationDuration={400} animationEasing="ease-out" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <p className="text-xs text-ink-2 pt-2 tabular-nums">
-            {totalDone === 0 ? `Nothing completed in the last 12 ${unitWord}s yet.`
-              : `${totalDone} completed in 12 ${unitWord}s · about ${(totalDone / 12).toFixed(1).replace(/\.0$/, '')} per ${unitWord} · best: ${bestBucket.label} (${bestBucket.count}). The last bar is this ${unitWord} so far.`}
-          </p>
-        </Card>
+        {attention.length > 0 && <p className="text-[13px] text-ink-3">Could use some care: {attention.map(p => p.habit.name).join(', ')}.</p>}
+        {ranked.length === 0 && perHabit.length > 0 && <p className="text-[13px] text-ink-3">Rumah points out a habit that needs care once it has been due {MIN_OPPORTUNITIES} times.</p>}
       </Section>
 
       <Section title="Last 12 weeks">
         <Card className="p-4">
-          <div className="flex gap-1" role="img" aria-label="Heatmap of habits completed per day over the last 12 weeks">
-            {heat.map((w, i) => (
-              <div key={i} className="grid gap-1">
-                {w.map(d => (
-                  <div key={d.date} title={d.n < 0 ? '' : `${formatDate(d.date, dateFormat, { year: true })}: ${d.n} done`}
-                    className={cn('size-4 rounded-[4px]', d.n < 0 ? 'opacity-0' : 'bg-muted')}
-                    style={d.frac ? { background: `color-mix(in srgb, var(--c-accent) ${Math.round(25 + d.frac * 75)}%, var(--c-surface-2))` } : undefined} />
-                ))}
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-ink-2 mt-3">Darker means more of that day’s habits were completed.</p>
+          <DayGrid weeks={heat} say={x => formatDate(x, dateFormat, { year: true })} figure={`${activeDays} days`} note="with a habit done. Gold days are the ones where everything due was done." />
+        </Card>
+      </Section>
+    </>
+  );
+
+  const right = (
+    <>
+      <Section title="Habits done">
+        <Segmented label="Group by" value={period} onChange={setPeriod} options={[{ value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }]} />
+        <Card className="p-4">
+          <Readout
+            figure={d ? d.count : totalDone}
+            note={
+              d
+                ? doneScrub.at === totals.length - 1 ? `done ${thisUnit} so far` : `done in ${period === 'week' ? `the week of ${d.label}` : d.label}`
+                : totalDone === 0 ? `Nothing done in the last 12 ${unitWord}s yet` : `in 12 ${unitWord}s, best was ${bestBucket.label} with ${bestBucket.count}`
+            }
+          />
+          <Bars
+            label={`Habits done per ${unitWord}`}
+            cols={totals.map(b => ({ label: b.label, value: b.count, spoken: `${b.label}: ${b.count} done` }))}
+            scrub={doneScrub}
+            mark={totals.length - 1}
+            room={period === 'week' ? 4 : 6}
+            axis={32}
+          />
         </Card>
       </Section>
 
-      <Section title="Gratitude & journaling">
-        <div className="grid grid-cols-2 gap-3">
-          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{gDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with gratitude{gStreak.current ? ` · ${gStreak.current}-day streak` : ''}</p></Card>
-          <Card className="font-rounded p-4"><p className="text-2xl tracking-tight font-semibold tabular-nums">{jDays}<span className="text-base text-ink-2"> / {days}</span></p><p className="text-xs text-ink-2">days with a journal entry</p></Card>
-        </div>
-      </Section>
-
-      <Section title="Tasks, planned vs completed">
-        {planTotal === 0 ? <Card><p className="p-4 text-sm text-ink-2">No tasks with dates in the last 8 weeks.</p></Card> : (
-          <Card className="p-3">
-            <div role="img" aria-label={`Weekly planned and completed tasks. ${planWeeks.map(w => `${w.label}: ${w.completed} of ${w.planned} done`).join('; ')}`} style={{ height: 180 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={planWeeks} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke="var(--c-line)" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--c-ink-muted)' }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--c-ink-muted)' }} tickLine={false} axisLine={false} />
-                  <Tooltip cursor={{ fill: 'var(--c-surface-2)' }} {...TIP} />
-                  <Bar dataKey="planned" name="Planned" fill="var(--c-line-strong)" radius={[4, 4, 0, 0]} isAnimationActive={!noMotion()} animationDuration={400} />
-                  <Bar dataKey="completed" name="Completed" fill="var(--c-accent)" radius={[4, 4, 0, 0]} isAnimationActive={!noMotion()} animationDuration={400} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-            <p className="text-xs text-ink-2 pt-2"><span className="text-accent" aria-hidden>■</span> Completed · <span className="text-ink-3" aria-hidden>■</span> Planned</p>
+      <Section title="Mood">
+        {moodPoints < 2 ? <Card><p className="p-4 text-[15px] text-ink-2">Pick a mood in a few check-ins and a line appears here. It is a personal note, not a medical measure.</p></Card> : (
+          <Card className="p-4">
+            <Readout
+              figure={m ? (m.mood ? moodLabel(m.mood) : 'No check-in') : moodLabel(Math.round(mood.reduce((sum, x) => sum + (x.mood ?? 0), 0) / moodPoints))}
+              note={m ? `on ${formatDate(m.date, dateFormat)}` : `on average, over ${moodPoints} check-ins`}
+            />
+            <LineGraph
+              label="Mood by day"
+              points={mood.map(x => ({ label: x.label, value: x.mood, spoken: `${x.label}: ${x.mood ? moodLabel(x.mood) : 'no check-in'}` }))}
+              scrub={moodScrub}
+              domain={[1, 5]}
+              ticks={[1, 3, 5]}
+              tickText={v => moodLabel(v)}
+              axis={48}
+              height={116}
+            />
           </Card>
         )}
       </Section>
 
-      <Section title="Mood">
-        {moodPoints < 2 ? <Card><p className="p-4 text-sm text-ink-2">Log your mood in a few check-ins and a trend will appear here. Mood is a personal note, not a medical measure.</p></Card> : (
-          <Card className="p-3">
-            <div role="img" aria-label={`Mood trend, ${moodPoints} check-ins in this period`} style={{ height: 170 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={mood} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke="var(--c-line)" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--c-ink-muted)' }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={30} />
-                  <YAxis domain={[1, 5]} ticks={[1, 3, 5]} tick={{ fontSize: 11, fill: 'var(--c-ink-muted)' }} tickLine={false} axisLine={false} />
-                  <Tooltip formatter={(v) => [moodLabel(Number(v)), 'Mood']} {...TIP} />
-                  <Line type="monotone" dataKey="mood" stroke="var(--c-accent)" strokeWidth={2} dot={{ r: 3, fill: 'var(--c-accent)' }} connectNulls isAnimationActive={!noMotion()} animationDuration={400} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+      <Section title="To-dos">
+        {planTotal === 0 ? <Card><p className="p-4 text-[15px] text-ink-2">No to-dos with dates in the last 8 weeks.</p></Card> : (
+          <Card className="p-4">
+            <Readout figure={w ? `${w.completed} of ${w.planned}` : `${planDone} of ${planTotal}`} note={w ? `done in the week of ${w.label}` : 'done in 8 weeks. The pale bar is what was planned.'} />
+            <Bars
+              label="To-dos per week"
+              cols={planWeeks.map(x => ({ label: x.label, value: x.completed, behind: x.planned, spoken: `Week of ${x.label}: ${x.completed} of ${x.planned} done` }))}
+              scrub={planScrub}
+              mark={planWeeks.length - 1}
+              room={4}
+              axis={32}
+              height={116}
+            />
           </Card>
         )}
       </Section>
 
       <Section title="Records">
-        <Card className="p-4 text-sm space-y-1 tabular-nums">
-          <p>Active days this month: <span className="font-semibold">{monthly.thisMonth}</span></p>
-          {monthly.best ? <p>Best month: <span className="font-semibold">{monthName(parts(monthly.best.month).m, true)} {parts(monthly.best.month).y}</span> ({monthly.best.active} active days)</p> : <p className="text-ink-2">Complete a habit to start your records.</p>}
-          {perHabit.length > 0 && <p>Longest streak: <span className="font-semibold">{Math.max(0, ...perHabit.map(p => p.streak.best))}</span> {perHabit.some(p => p.streak.unit === 'weeks') ? '(days or weeks, per habit)' : 'days'}</p>}
+        <Card>
+          <dl className="divide-y divide-line px-4 text-[15px] [&>div]:flex [&>div]:min-h-12 [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&_dd]:text-right [&_dd]:font-medium [&_dt]:text-ink-2">
+            <div><dt>Days with gratitude</dt><dd>{gDays} of {days}{gStreak.current > 1 ? `, ${gStreak.current} in a row` : ''}</dd></div>
+            <div><dt>Days with a journal entry</dt><dd>{jDays} of {days}</dd></div>
+            <div><dt>Active days this month</dt><dd>{monthly.thisMonth}</dd></div>
+            {monthly.best && <div><dt>Best month</dt><dd>{monthName(parts(monthly.best.month).m, true)} {parts(monthly.best.month).y}, {monthly.best.active} days</dd></div>}
+            {longest && longest.streak.best > 0 && <div><dt>Longest streak</dt><dd>{longest.streak.best} {longest.streak.unit === 'weeks' ? 'weeks' : 'days'}, {longest.habit.name}</dd></div>}
+            {gamification && <div><dt>Level</dt><dd>{lp.level}, {levelTitle(lp.level)}</dd></div>}
+          </dl>
+          {gamification && (
+            <Link to="/me/badges" className="press-dim flex min-h-12 items-center border-t border-sep px-4 text-[15px] font-medium text-accent">
+              Badges, {earned.length} of {ACHIEVEMENTS.length}
+            </Link>
+          )}
         </Card>
       </Section>
+    </>
+  );
 
-      {gamification && (
-        <Section title="Level & badges">
-          <Card className="p-4 space-y-2">
-            <div className="flex items-baseline justify-between"><p className="tracking-tight font-semibold">Level {lp.level} · {levelTitle(lp.level)}</p><p className="text-sm text-ink-2 tabular-nums">{xp} XP</p></div>
-            <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(lp.fraction * 100)} aria-label="Progress to next level">
-              <div className="h-full w-full bg-accent dm-bar" style={{ transform: `scaleX(${lp.fraction})` }} /></div>
-            <p className="text-xs text-ink-2 tabular-nums">{lp.toNext} XP to level {lp.level + 1}</p>
-          </Card>
-          <ul className="grid grid-cols-2 gap-2">
-            {ACHIEVEMENTS.map(a => {
-              const on = earnedKeys.get(a.key);
-              return (
-                <li key={a.key}><Card className={cn('p-3 flex gap-2.5 h-full', !on && 'opacity-60')}>
-                  <span className={cn('size-9 rounded-full grid place-items-center shrink-0', on ? 'bg-accent text-accent-ink' : 'bg-muted text-ink-2')}><Icon name={a.icon} size={18} /></span>
-                  <div className="min-w-0"><p className="text-sm font-medium leading-tight">{a.title}</p>
-                    <p className="text-xs text-ink-2">{on ? `Earned ${formatDate(on, dateFormat)}` : a.description}</p></div>
-                </Card></li>
-              );
-            })}
-          </ul>
-        </Section>
+  return (
+    <div>
+      <MeHeader title="Progress" />
+      <Segmented label="Time range" value={days} onChange={setDays} options={[{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }]} className="mb-6 lg:max-w-md" />
+      {wide ? (
+        <div className="grid grid-cols-2 gap-x-14">
+          <div className="min-w-0 space-y-9">{left}</div>
+          <div className="min-w-0 space-y-9">{right}</div>
+        </div>
+      ) : (
+        <div className="space-y-9">{left}{right}</div>
       )}
     </div>
   );

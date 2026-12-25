@@ -1,22 +1,15 @@
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { LineGraph, Readout, useScrub } from '@/components/Chart';
 import { formatPriceInput, rm } from '@/lib/format';
 
-/** Price over time for one item (Item detail). Loaded on demand, see ItemDetail.tsx. */
+/** Price over time for one item (Item detail). Slide across to read each time you bought it. */
 export function PriceChart({ data }: { data: { date: string; price: number }[] }) {
+  const scrub = useScrub(data.length);
+  const at = data[scrub.at ?? data.length - 1];
+  if (!at) return null;
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-        <CartesianGrid stroke="var(--line)" vertical={false} />
-        <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} />
-        <YAxis tick={{ fontSize: 11, fill: 'var(--ink-3)' }} tickLine={false} axisLine={false} domain={['auto', 'auto']} tickFormatter={(v) => formatPriceInput(Number(v))} />
-        <Tooltip
-          formatter={(v) => [rm(Number(v)), 'Price']}
-          contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12, color: 'var(--ink)' }}
-          itemStyle={{ color: 'var(--ink)' }}
-          labelStyle={{ color: 'var(--ink-2)', fontWeight: 600 }}
-        />
-        <Line type="monotone" dataKey="price" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
-      </LineChart>
-    </ResponsiveContainer>
+    <>
+      <Readout figure={rm(at.price)} note={scrub.at == null ? `last paid, ${at.date}` : at.date} />
+      <LineGraph label="Price paid" points={data.map((d) => ({ label: d.date, value: d.price, spoken: `${d.date}: ${rm(d.price)}` }))} scrub={scrub} tickText={(v) => formatPriceInput(v)} height={112} />
+    </>
   );
 }

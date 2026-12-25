@@ -243,7 +243,7 @@ export function routineLabel(item: { routine?: Routine; routineDays?: string }, 
   if (!item.routine) return '';
   const base = short && item.routine === 'both' ? 'AM+PM' : ROUTINE_LABEL[item.routine];
   const days = routineDays(item);
-  return days.length ? `${base} · ${days.map((d) => WEEKDAYS[d]).join(', ')}` : base;
+  return days.length ? `${base}, ${days.map((d) => WEEKDAYS[d]).join(', ')}` : base;
 }
 
 export function isDurationItem(item: Item): boolean {
