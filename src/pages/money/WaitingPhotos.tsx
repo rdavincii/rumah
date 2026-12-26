@@ -1,5 +1,6 @@
-// On top of Money: receipts (and photos the script could not place) sent with the iPhone Shortcut.
-// Tapping one opens the usual receipt check, or the photo scan; saving there takes it off this list.
+// On top of Money, what waits for you: receipts (and photos the script could not place) sent with the iPhone
+// Shortcut, and bank statements that were read but not checked yet. Tapping one opens the usual check, or the
+// photo scan; saving there takes it off this list.
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight, ImageIcon, Receipt } from 'lucide-react';
@@ -7,6 +8,7 @@ import { remoteConfig, useApp } from '@/app/state';
 import { useSheets } from '@/app/sheets';
 import { useKnownStores } from '@/components/BuySheet';
 import { DotSpinner } from '@/components/Dots';
+import { useStatements } from '@/components/statement/tools';
 import { SwipeActions } from '@/components/SwipeActions';
 import { commitWithUndo, toast } from '@/components/toast';
 import { Card, SectionTitle } from '@/components/ui';
@@ -20,6 +22,7 @@ import type { InboxPhoto } from '@/lib/types';
 import { warmAi } from '@/lib/warm';
 import { setFabPhoto } from '@/pages/food/fabPhoto';
 import { AccountingRM } from './rows';
+import { StatementLink } from './StatementLink';
 import { TZ } from './shared';
 
 /** The first few photos are fetched as soon as the list shows, so a tap opens straight on the photo. */
@@ -37,11 +40,12 @@ export function WaitingPhotos({ memberId }: { memberId: string }) {
   const [opening, setOpening] = useState<string | null>(null);
   const list = waitingPhotos(tables.inbox, memberId);
   const stores = useKnownStores();
+  const statements = useStatements(memberId).filter((s) => s.fresh);
   const any = list.length > 0;
   useEffect(() => {
     if (any) warmAi();
   }, [any]);
-  if (!any) return null;
+  if (!any && !statements.length) return null;
 
   const open = async (p: InboxPhoto) => {
     const sent = { inboxId: p.id, at: Number(p.ts) || Date.now() };
@@ -63,6 +67,9 @@ export function WaitingPhotos({ memberId }: { memberId: string }) {
     <section className="mb-9 lg:max-w-md">
       <SectionTitle flush>To check</SectionTitle>
       <Card className="divide-y divide-line overflow-hidden [--sep-inset:68px]">
+        {statements.map((s) => (
+          <StatementLink key={s.id} s={s} />
+        ))}
         {list.map((p, i) => (
           <Row
             key={p.id}

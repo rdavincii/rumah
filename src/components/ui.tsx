@@ -263,6 +263,7 @@ export function Sheet({
   footer,
   header,
   tall,
+  closeLabel = 'Cancel',
 }: {
   open: boolean;
   onClose: () => void;
@@ -273,6 +274,8 @@ export function Sheet({
   header?: ReactNode;
   /** Fixed full height, so the top doesn't move when the content changes (e.g. switching tabs). */
   tall?: boolean;
+  /** On the left, when there is a footer. Something else when closing keeps the work. */
+  closeLabel?: string;
 }) {
   const host = useContext(SheetHost);
   const closeRef = useRef(onClose);
@@ -409,7 +412,7 @@ export function Sheet({
               <div className="min-w-0">
                 {c.footer && (
                   <button type="button" onClick={onClose} className="-ml-1 h-11 px-1 text-[17px] text-ink-2">
-                    Cancel
+                    {closeLabel}
                   </button>
                 )}
               </div>

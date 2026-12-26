@@ -1,299 +1,424 @@
-// Bank statement & transaction document/screenshot review sheet.
-// Accepts PDF bank statements, screenshots/photos, or CSV files, parses 130.45- as Expense
-// and 20.00+ as Income, flags already-logged rows to prevent duplicates, and lets you edit before saving.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Reads a bank statement (PDF, CSV or screenshots) and lets you check its lines before they go to Money.
+// The statement is kept as soon as it is read, so closing this sheet, or the app, loses nothing: it waits
+// under Money, Statements, and opens here again.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, FileText, Image as ImageIcon, LockKeyhole, RotateCcw, TriangleAlert } from 'lucide-react';
+import { commit, useApp, useMe } from '@/app/state';
 import { DotSpinner } from '@/components/Dots';
-import { Check, FileText, Image as ImageIcon, RotateCcw } from 'lucide-react';
-import { remoteConfig, useApp, useMe } from '@/app/state';
 import { PhotoScanStage, useCountUp, useStaggerScanItems } from '@/components/ScanAnimation';
 import { commitWithUndo, toast } from '@/components/toast';
-import { Badge, Button, DateInput, Input, Segmented, Select, Sheet, cx } from '@/components/ui';
-import { AI_SETUP_HINT, api, friendlyAiError } from '@/lib/api';
-import { useExpenseCategories } from '@/lib/categoryOrder';
-import { formatDate, isoDate } from '@/lib/dates';
-import { formatRM, parseToSen, senToInput } from '@/lib/food/money';
+import { Button, ChipStrip, Chip, ComboSelect, Field, Input, Segmented, Sheet, cx } from '@/components/ui';
+import { formatRM } from '@/lib/food/money';
 import type { SpendScope } from '@/lib/food/types';
-import { prepareImage } from '@/lib/photos';
-import { settlePriceText } from '@/lib/price';
-import {
-  STATEMENT_PROMPT,
-  STATEMENT_SCHEMA,
-  buildStatementDrafts,
-  parseStatementCsv,
-  statementSaveOps,
-  type ParsedStatementTx,
-  type StatementDraftRow,
-} from '@/lib/statement';
+import { newId } from '@/lib/ops';
+import { LockedPdfError } from '@/lib/pdfText';
+import { play } from '@/lib/sfx';
+import { markKnown, moneyOps, sameAs, saveStatementOps, span, statementOp, statementsOf, type StatementInfo, type StatementRow } from '@/lib/statement';
+import { STATEMENT_FILES, type StatementOpen } from '@/lib/statementFiles';
+import { readError, readStatement, splitFiles } from '@/lib/statementRead';
+import { dayHeading } from '@/pages/money/model';
 import { useMoneyPrefs } from '@/pages/money/prefs';
 import { TZ } from '@/pages/money/shared';
-import { titleCaseWords } from '@/pages/money/rows';
+import { RowCard } from './RowCard';
+import { accountFor, periodLabel, statementName, useStatementTools } from './tools';
 
-async function fileToBase64(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
-  const bytes = new Uint8Array(buf);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  }
-  return btoa(binary);
-}
+type Phase = 'pick' | 'reading' | 'locked' | 'review' | 'error';
+type Show = 'all' | 'check' | 'out' | 'in';
 
-export function StatementReview({ initialFile, onClose }: { initialFile?: File; onClose: () => void }) {
+const needsLook = (r: StatementRow) => !!r.dup || !!r.off || !!r.own || !r.who;
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function StatementReview({ files: given, id, onClose }: StatementOpen & { onClose: () => void }) {
   const { tables } = useApp();
   const me = useMe();
   const memberId = me?.id ?? 'default';
+  const tools = useStatementTools(memberId);
   const [prefs] = useMoneyPrefs(memberId);
-  const categories = useExpenseCategories().list;
-  const cfg = remoteConfig();
 
-  const [phase, setPhase] = useState<'pick' | 'reading' | 'review' | 'error'>(initialFile ? 'reading' : 'pick');
-  const [fileName, setFileName] = useState('');
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [rows, setRows] = useState<StatementDraftRow[]>([]);
-  const [scope, setScope] = useState<SpendScope>('personal');
+  // Going on with one that was read before: everything is there already.
+  const [opened] = useState(() => (id ? statementsOf(tables, memberId).find((s) => s.id === id) : undefined));
+  const [phase, setPhase] = useState<Phase>(opened ? 'review' : given?.length ? 'reading' : 'pick');
+  const [step, setStep] = useState('Opening');
+  const [files, setFiles] = useState<File[]>(given ?? []);
+  const [picture, setPicture] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const [wrong, setWrong] = useState(false);
   const [error, setError] = useState('');
+
+  const [info, setInfo] = useState<StatementInfo | null>(opened ?? null);
+  const [rows, setRows] = useState<StatementRow[]>(() => (opened ? markKnown(opened.waiting, tools.known(opened.id), false).map((r) => ({ ...r, on: r.on && !r.dup })) : []));
+  const [fresh] = useState(opened ? opened.fresh : true);
+  const already = opened ? opened.spends.length + opened.incomes.length : 0;
+  const [notes, setNotes] = useState<{ addsUp?: boolean; rough?: boolean; again?: boolean; more?: number }>({});
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  const [show, setShow] = useState<Show>('all');
+  const [scope, setScope] = useState<SpendScope>(opened?.spends[0]?.scope ?? opened?.incomes[0]?.scope ?? 'personal');
+  const [account, setAccount] = useState(() => opened?.spends[0]?.account ?? opened?.incomes[0]?.account ?? accountFor(opened?.bank ?? '', tools.accounts));
 
   const docRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const job = useRef<AbortController | null>(null);
   useStaggerScanItems(listRef, phase === 'review');
+  useEffect(() => {
+    const image = files[0]?.type.startsWith('image/') ? files[0] : undefined;
+    if (!image) return setPicture(null);
+    const url = URL.createObjectURL(image);
+    setPicture(url);
+    return () => URL.revokeObjectURL(url);
+  }, [files]);
 
-  const handleFile = async (file: File | undefined) => {
-    if (!file) return;
-    setFileName(file.name);
-    setError('');
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(file.type.startsWith('image/') ? URL.createObjectURL(file) : null);
+  // Several PDFs at once are several statements: read one after the other, then the first is shown and the
+  // rest wait under Money, To check.
+  const queue = useRef<File[][]>([]);
+  const done = useRef<{ info: StatementInfo; rows: StatementRow[]; notes: typeof notes }[]>([]);
+  const [turn, setTurn] = useState({ n: 1, of: 1 });
 
-    // 1. Plain CSV / text file
-    if (file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv' || file.type === 'text/plain') {
-      const text = await file.text();
-      const parsed = parseStatementCsv(text);
-      if (parsed.length > 0) {
-        setRows(buildStatementDrafts(parsed, tables.expenses, tables.incomes, prefs.defaultPayment ?? 'Bank', isoDate(), TZ));
-        setPhase('review');
-        return;
-      }
-    }
+  const showFirst = () => {
+    const first = done.current[0]!;
+    setInfo(first.info);
+    setRows(first.rows);
+    setNotes({ ...first.notes, more: done.current.length - 1 });
+    setAccount(accountFor(first.info.bank, tools.accounts) || (prefs.defaultAccount ?? ''));
+    setTouched(new Set());
+    setPassword('');
+    play('done');
+    setPhase('review');
+  };
 
-    if (!cfg) {
-      setError(`Statement reading needs a connected Google Sheet. ${AI_SETUP_HINT}`);
-      setPhase('error');
-      return;
-    }
-
+  const next = async (pass?: string) => {
+    job.current?.abort();
+    const mine = new AbortController();
+    job.current = mine;
     setPhase('reading');
-    try {
-      let dataBase64: string;
-      let mime: string;
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        if (file.size > 6 * 1024 * 1024) {
-          throw new Error('This PDF is larger than 6 MB. Try exporting fewer pages or taking a screenshot.');
+    setError('');
+    let typed = !!pass; // banks lock every statement with the same password, so it is tried on the next ones too
+    while (queue.current.length) {
+      const list = queue.current[0]!;
+      setFiles(list);
+      setTurn({ n: done.current.length + 1, of: done.current.length + queue.current.length });
+      setStep('Opening');
+      try {
+        const got = await readStatement(list, tools.context(mine.signal, (t) => !mine.signal.aborted && setStep(t)), pass);
+        if (mine.signal.aborted) return;
+        const days = span(got.rows);
+        const same = statementsOf(tables, memberId).filter((s) => s.from === days.from && s.to === days.to && s.count === got.rows.length && s.bank === got.bank);
+        // Read twice before it was checked: the second reading takes the place of the first.
+        const one: StatementInfo = { id: same.find((s) => s.fresh)?.id ?? newId(), bank: got.bank, file: got.file, ...days, memberId, ts: Date.now() };
+        const marked = markKnown(got.rows, tools.known(), true);
+        commit([statementOp(one, marked, marked.length, false, TZ)]);
+        done.current.push({ info: one, rows: marked, notes: { addsUp: got.addsUp, rough: got.rough, again: same.some((s) => !s.fresh) } });
+        queue.current.shift();
+        typed = false;
+      } catch (e) {
+        if (mine.signal.aborted) return;
+        if (e instanceof LockedPdfError) {
+          setWrong(e.wrong && typed);
+          setPassword('');
+          setPhase('locked');
+          return;
         }
-        dataBase64 = await fileToBase64(file);
-        mime = 'application/pdf';
-      } else {
-        const img = await prepareImage(file, 1600, 0.82);
-        dataBase64 = img.data;
-        mime = img.mime;
-      }
-
-      const res = await api.ai<{ bankOrWallet?: string; transactions?: ParsedStatementTx[] }>(cfg, {
-        prompt: STATEMENT_PROMPT,
-        schema: STATEMENT_SCHEMA,
-        image: dataBase64,
-        mimeType: mime,
-        level: 'low',
-      });
-      const txs = res?.transactions ?? [];
-      if (!txs.length) {
-        setError('No transactions were found in that file. Try a clearer screenshot or statement page.');
+        setError(readError(e));
         setPhase('error');
         return;
       }
-      const bank = res?.bankOrWallet?.trim() || prefs.defaultPayment || 'Bank';
-      const built = buildStatementDrafts(
-        txs.map((t: ParsedStatementTx) => ({
-          ...t,
-          description: titleCaseWords(t.description || 'Transaction'),
-          paymentMethod: t.paymentMethod || bank,
-        })),
-        tables.expenses,
-        tables.incomes,
-        bank,
-        isoDate(),
-        TZ,
-      );
-      setRows(built);
-      setPhase('review');
-    } catch (e) {
-      setError(friendlyAiError((e as Error)?.message, 'Could not read that statement.'));
-      setPhase('error');
     }
+    if (done.current.length) showFirst();
+    else setPhase('pick');
+  };
+  const read = (list: readonly File[]) => {
+    queue.current = splitFiles(list);
+    done.current = [];
+    void next();
+  };
+  /** Leaves out a file that cannot be read, so the others still can. */
+  const skip = () => {
+    queue.current.shift();
+    void next();
   };
 
-  const startedRef = useRef<File | null>(null);
   useEffect(() => {
-    if (!initialFile || startedRef.current === initialFile) return;
-    startedRef.current = initialFile;
-    void handleFile(initialFile);
+    if (given?.length) read(given);
+    return () => job.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialFile]);
+  }, []);
 
-  const summary = useMemo(() => statementSaveOps(rows, { memberId, scope }), [rows, memberId, scope]);
-  const dupCount = rows.filter((r) => r.duplicateOf).length;
-  const animExpSen = useCountUp(summary.totalExpenseSen, phase === 'review');
-  const animIncSen = useCountUp(summary.totalIncomeSen, phase === 'review');
+  // ---- Changes are kept with the statement when the sheet closes, or when the app goes to the background.
+  const dirty = useRef(false);
+  const latest = useRef({ info, rows, account });
+  latest.current = { info, rows, account };
+  const keep = useCallback(() => {
+    const now = latest.current;
+    if (!dirty.current || !now.info) return;
+    dirty.current = false;
+    commit([statementOp(now.info, now.rows, already + now.rows.length, !fresh, TZ)]);
+  }, [already, fresh]);
+  useEffect(() => {
+    const hide = () => document.visibilityState === 'hidden' && keep();
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, [keep]);
 
-  const updateRow = (key: string, patch: Partial<StatementDraftRow>) => {
+  const change = useCallback((key: string, patch: Partial<StatementRow>) => {
+    dirty.current = true;
+    if ('who' in patch || 'what' in patch || 'category' in patch) setTouched((t) => (t.has(key) ? t : new Set(t).add(key)));
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  };
+  }, []);
+  const spread = useCallback((from: StatementRow) => {
+    dirty.current = true;
+    const keys = new Set(sameAs(latest.current.rows, from).map((r) => r.key));
+    setRows((all) => all.map((r) => (keys.has(r.key) ? { ...r, who: from.who, what: from.what, category: from.category } : r)));
+    toast(`Changed ${count(keys.size, 'more line', 'more lines')}`);
+  }, []);
 
-  const save = () => {
-    if (!summary.ops.length) {
-      toast('Tick at least one transaction to save');
-      return;
-    }
-    const parts: string[] = [];
-    if (summary.expenseCount) parts.push(`${summary.expenseCount} spend${summary.expenseCount === 1 ? '' : 's'} (${formatRM(summary.totalExpenseSen)})`);
-    if (summary.incomeCount) parts.push(`${summary.incomeCount} income${summary.incomeCount === 1 ? '' : 's'} (+${formatRM(summary.totalIncomeSen)})`);
-    commitWithUndo(summary.ops, `Imported ${parts.join(' and ')}`);
+  const sums = useMemo(() => moneyOps(rows, { statementId: '', memberId, scope, account, tz: TZ }), [rows, memberId, scope, account]);
+  const ticked = sums.spends + sums.incomes;
+  const outSen = useCountUp(sums.outSen, phase === 'review');
+  const inSen = useCountUp(sums.inSen, phase === 'review');
+  const totals = useMemo(() => ({ check: rows.filter(needsLook).length, out: rows.filter((r) => r.kind === 'expense').length, in: rows.filter((r) => r.kind === 'income').length }), [rows]);
+  const dups = rows.filter((r) => r.dup).length;
+  const own = rows.filter((r) => r.own && !r.dup).length;
+  const off = rows.filter((r) => r.off).length;
+  const shown = useMemo(() => rows.filter((r) => (show === 'check' ? needsLook(r) : show === 'out' ? r.kind === 'expense' : show === 'in' ? r.kind === 'income' : true)), [rows, show]);
+  /** Six figures would wrap on a phone. */
+  const sumSize = Math.max(sums.outSen, sums.inSen) >= 10_000_000 ? 'text-base' : 'text-xl';
+  const allOn = shown.length > 0 && shown.every((r) => r.on);
+
+  /** The same statement again with nothing left to add: no second copy of it. */
+  const nothingNew = !!notes.again && !ticked;
+  const dropIt = () => {
+    if (info) commit([{ t: 'delete', table: 'receipts', id: info.id }]);
+    dirty.current = false;
+    toast('Nothing new on it, so it was not kept');
     onClose();
   };
 
+  const close = () => {
+    if (phase === 'review' && nothingNew) return dropIt();
+    if (phase === 'review') {
+      keep();
+      if (fresh && info) toast('Kept in Money, under Bank statements');
+    } else if (done.current.length) toast(`Kept ${count(done.current.length, 'statement')} in Money, under Bank statements`);
+    onClose();
+  };
+
+  const save = () => {
+    if (!info) return;
+    const r = saveStatementOps(info, rows, already, { scope, account, tz: TZ });
+    const parts = [r.spends ? `${count(r.spends, 'spend')} (${formatRM(r.outSen)})` : '', r.incomes ? `${count(r.incomes, 'income')} (+${formatRM(r.inSen)})` : ''].filter(Boolean);
+    commitWithUndo(r.ops, parts.length ? `Added ${parts.join(' and ')}` : 'Statement kept, nothing added');
+    dirty.current = false;
+    onClose();
+  };
+
+  const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = [...(e.target.files ?? [])];
+    e.target.value = '';
+    if (list.length) read(list);
+  };
+
+  let day = '';
   return (
     <Sheet
       open
-      onClose={onClose}
-      title="Import statement"
+      onClose={close}
+      title={phase === 'review' ? 'Check the statement' : 'Bank statement'}
       tall={phase === 'review'}
+      closeLabel={fresh ? 'Later' : 'Close'}
       footer={
         phase === 'review' ? (
-          <Button variant="primary" size="lg" className="w-full" disabled={summary.ops.length === 0} onClick={save}>
-            Save {summary.expenseCount + summary.incomeCount} transaction{summary.expenseCount + summary.incomeCount === 1 ? '' : 's'}
+          <Button variant="primary" size="lg" className="w-full" onClick={nothingNew ? dropIt : save}>
+            {ticked ? `Add ${ticked} to Money` : nothingNew ? 'Close, nothing to add' : 'Keep it, add nothing'}
           </Button>
         ) : undefined
       }
     >
-      <input
-        ref={docRef}
-        type="file"
-        accept="application/pdf,.pdf,.csv,text/csv,image/*"
-        className="hidden"
-        onChange={(e) => {
-          void handleFile(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={imgRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          void handleFile(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
+      <input ref={docRef} type="file" accept={STATEMENT_FILES} multiple hidden onChange={pick} />
+      <input ref={imgRef} type="file" accept="image/*" multiple hidden onChange={pick} />
+      <datalist id="statement-stores">
+        {tools.stores.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
 
       {phase === 'pick' && (
         <div className="space-y-4 py-2">
-          <p className="text-sm text-ink-2">
-            Upload a bank statement PDF, CSV, or screenshot (e.g. Maybank MAE, CIMB, Touch ’n Go). Amounts ending with{' '}
-            <span className="font-medium text-ink">130.45-</span> count as expenses and{' '}
-            <span className="font-medium text-ok">20.00+</span> as income. Transactions already in your log are skipped automatically.
-          </p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="primary" size="lg" onClick={() => docRef.current?.click()}>
-              <FileText size={18} /> PDF or file
-            </Button>
-            <Button variant="soft" size="lg" onClick={() => imgRef.current?.click()}>
-              <ImageIcon size={18} /> Screenshot
-            </Button>
-          </div>
+          <p className="text-[15px] text-ink-2">Pick a statement from your bank or e-wallet. You check every line before anything is added, and lines already in Money are left out.</p>
+          <Button variant="primary" size="lg" className="w-full" onClick={() => docRef.current?.click()}>
+            <FileText size={18} aria-hidden="true" /> PDF or CSV
+          </Button>
+          <Button variant="soft" size="lg" className="w-full" onClick={() => imgRef.current?.click()}>
+            <ImageIcon size={18} aria-hidden="true" /> Screenshots
+          </Button>
+          <p className="text-[13px] text-ink-3">For a long list, take several screenshots and pick them together.</p>
         </div>
       )}
 
-      {phase === 'reading' && (
-        <div className="mt-2 overflow-hidden rounded-2xl bg-muted">
-          {previewUrl ? (
-            <PhotoScanStage photoUrl={previewUrl} alt="Statement being read" label={`Reading ${fileName || 'statement'}`} maxHeight={300} />
-          ) : (
-            <div className="flex h-48 flex-col items-center justify-center gap-3 p-6 text-center">
-              <DotSpinner size={26} className="text-accent" />
-              <p className="text-[15px] font-medium text-ink">Reading {fileName || 'statement'}…</p>
-              <p className="text-xs text-ink-3">Checking amounts, +/- signs, and matching against your existing log.</p>
-            </div>
+      {phase === 'reading' &&
+        (picture ? (
+          <PhotoScanStage photoUrl={picture} alt="Statement being read" label={step} maxHeight={300} />
+        ) : (
+          <div className="flex h-48 flex-col items-center justify-center gap-3 p-6 text-center">
+            <DotSpinner size={26} className="text-accent" />
+            <p role="status" className="text-[15px] font-medium text-ink">
+              {step}
+            </p>
+            <p className="max-w-full truncate text-[13px] text-ink-3">{[turn.of > 1 && `${turn.n} of ${turn.of}`, files[0]?.name].filter(Boolean).join(', ')}</p>
+          </div>
+        ))}
+
+      {phase === 'locked' && (
+        <form
+          className="py-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (password) void next(password);
+          }}
+        >
+          <p className="mb-4 flex items-start gap-3 text-[15px] text-ink-2">
+            <LockKeyhole size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink-3" aria-hidden="true" />
+            <span className="min-w-0 wrap-anywhere">{turn.of > 1 ? files[0]?.name : 'This PDF'} is locked by your bank. The email it came with says what the password is, often part of your IC number or birthday.</span>
+          </p>
+          <Field label="PDF password" hint={wrong ? undefined : 'Used on this device to open the file. It is not saved or sent.'}>
+            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus autoComplete="off" />
+          </Field>
+          {wrong && (
+            <p role="alert" className="-mt-1 mb-3 px-1 text-[13px] text-danger">
+              That password does not open it. Try again.
+            </p>
           )}
-        </div>
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!password}>
+            Open the statement
+          </Button>
+        </form>
       )}
 
       {phase === 'error' && (
-        <div className="space-y-3 rounded-2xl bg-muted p-4">
-          <p className="text-[15px] font-medium text-ink">Couldn’t read statement</p>
-          <p className="text-sm text-ink-3">{error}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" size="sm" onClick={() => docRef.current?.click()}>
-              <RotateCcw size={15} /> Pick another file
+        <div className="space-y-4 py-2">
+          <p role="alert" className="flex items-start gap-3 text-[15px] text-ink-2">
+            <TriangleAlert size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+            <span className="min-w-0 wrap-anywhere">
+              {turn.of > 1 && `${files[0]?.name}: `}
+              {error}
+            </span>
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button variant="primary" size="lg" onClick={() => void next()}>
+              <RotateCcw size={16} aria-hidden="true" /> Try again
             </Button>
-            <Button variant="soft" size="sm" onClick={() => imgRef.current?.click()}>
-              <ImageIcon size={15} /> Pick screenshot
-            </Button>
+            {turn.of > 1 ? (
+              <Button variant="soft" size="lg" onClick={skip}>
+                Skip this one
+              </Button>
+            ) : (
+              <Button variant="soft" size="lg" onClick={() => docRef.current?.click()}>
+                Pick another
+              </Button>
+            )}
           </div>
         </div>
       )}
 
-      {phase === 'review' && (
+      {phase === 'review' && info && (
         <div ref={listRef} className="space-y-3 pb-2">
+          <p className="text-[15px] text-ink-2" data-scan-item>
+            <span className="font-medium text-ink">{statementName(info)}</span>
+            {info.from && `, ${periodLabel(info.from, info.to)}`}
+          </p>
           <div className="grid grid-cols-2 gap-2" data-scan-item>
             <div className="rounded-2xl bg-muted p-3">
-              <p className="text-xs text-ink-3">Expenses ({summary.expenseCount})</p>
-              <p className="mt-0.5 font-rounded text-xl font-semibold text-ink">
-                −{formatRM(Math.round(animExpSen))}
-              </p>
+              <p className="text-[13px] text-ink-3">{count(sums.spends, 'spend')}</p>
+              <p className={cx('mt-0.5 font-rounded font-semibold leading-7 text-ink', sumSize)}>{formatRM(Math.round(outSen))}</p>
             </div>
             <div className="rounded-2xl bg-muted p-3">
-              <p className="text-xs text-ink-3">Income ({summary.incomeCount})</p>
-              <p className="mt-0.5 font-rounded text-xl font-semibold text-ok">
-                +{formatRM(Math.round(animIncSen))}
-              </p>
+              <p className="text-[13px] text-ink-3">{count(sums.incomes, 'income')}</p>
+              <p className={cx('mt-0.5 font-rounded font-semibold leading-7 text-ok', sumSize)}>+{formatRM(Math.round(inSen))}</p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2" data-scan-item>
-            <Segmented
-              aria-label="Scope"
-              value={scope}
-              onChange={setScope}
-              options={[
-                { value: 'personal', label: 'My spend' },
-                { value: 'household', label: 'Household' },
-              ]}
-            />
+          <ul className="space-y-1.5 px-1 text-[13px] text-ink-2" data-scan-item>
+            {notes.addsUp && (
+              <Note icon={<Check size={16} className="text-ok" aria-hidden="true" />}>All {rows.length} lines fit the bank’s own balance.</Note>
+            )}
+            {off > 0 && (
+              <Note icon={<TriangleAlert size={16} className="text-warn" aria-hidden="true" />}>{off === 1 ? '1 line does' : `${off} lines do`} not fit the balance on the statement. Compare the amount with the paper.</Note>
+            )}
+            {dups > 0 && <Note>{dups === 1 ? '1 line is' : `${dups} lines are`} in Money already, so {dups === 1 ? 'it is' : 'they are'} not ticked.</Note>}
+            {own > 0 && <Note>{own === 1 ? '1 line is' : `${own} lines are`} your own money moving, not a spend or income. Tick {own === 1 ? 'it' : 'them'} if that is wrong.</Note>}
+            {!!notes.more && <Note>{notes.more === 1 ? '1 more statement waits' : `${notes.more} more statements wait`} in Money, under To check.</Note>}
+            {notes.again && <Note>You scanned this statement before.</Note>}
+            {notes.rough && <Note>The AI could not be reached, so the names are as the bank wrote them.</Note>}
+          </ul>
+
+          <div className="grid grid-cols-2 items-start gap-x-2.5" data-scan-item>
+            <Field label="Whose money">
+              <Segmented
+                aria-label="Whose money"
+                value={scope}
+                onChange={setScope}
+                options={[
+                  { value: 'personal', label: 'Mine' },
+                  { value: 'household', label: 'Household' },
+                ]}
+              />
+            </Field>
+            <Field label="Account">
+              <ComboSelect value={account} onChange={setAccount} options={tools.accounts} emptyLabel="Not set" addLabel="+ Add account…" aria-label="Account" />
+            </Field>
+          </div>
+
+          <div className="flex items-center gap-2" data-scan-item>
+            <div className="min-w-0 flex-1 pr-4 md:pr-0">
+              <ChipStrip aria-label="Which lines">
+                {(
+                  [
+                    ['all', `All ${rows.length}`, rows.length],
+                    ['check', `Look at ${totals.check}`, totals.check],
+                    ['out', `Out ${totals.out}`, totals.out],
+                    ['in', `In ${totals.in}`, totals.in],
+                  ] as const
+                ).map(
+                  ([k, label, n]) =>
+                    n > 0 && (
+                      <Chip key={k} active={show === k} onClick={() => setShow(k)}>
+                        {label}
+                      </Chip>
+                    ),
+                )}
+              </ChipStrip>
+            </div>
             <button
               type="button"
-              onClick={() => setPhase('pick')}
-              className="shrink-0 px-2 text-xs font-medium text-accent active:opacity-60"
+              className="hit-44 shrink-0 px-1 text-[15px] font-medium text-accent"
+              onClick={() => {
+                dirty.current = true;
+                const keys = new Set(shown.map((r) => r.key));
+                setRows((all) => all.map((r) => (keys.has(r.key) ? { ...r, on: !allOn } : r)));
+              }}
             >
-              Change file
+              {allOn ? 'Untick all' : 'Tick all'}
             </button>
           </div>
 
-          {dupCount > 0 && (
-            <p className="rounded-xl bg-muted/70 px-3 py-2 text-xs text-ink-2" data-scan-item>
-              <span className="font-semibold text-ink">{dupCount}</span> transaction{dupCount === 1 ? ' matches' : 's match'} your existing log and {dupCount === 1 ? 'is' : 'are'} unticked so nothing duplicates.
-            </p>
-          )}
-
           <div className="space-y-2">
-            {rows.map((r) => (
-              <StatementRowCard
-                key={r.key}
-                row={r}
-                categories={categories}
-                onChange={(patch) => updateRow(r.key, patch)}
-              />
-            ))}
+            {shown.map((r, i) => {
+              const head = r.date !== day;
+              day = r.date;
+              return (
+                <div key={r.key} className="space-y-2">
+                  {head && <p className="px-1 pt-2 text-[13px] font-medium text-ink-2">{dayHeading(r.date)}</p>}
+                  <RowCard
+                    row={r}
+                    categories={tools.categories}
+                    incomeTypes={tools.incomeTypes}
+                    same={touched.has(r.key) ? sameAs(rows, r).filter((x) => x.who !== r.who || x.what !== r.what || x.category !== r.category).length : 0}
+                    reveal={i < 10}
+                    onChange={change}
+                    onSame={spread}
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -301,132 +426,11 @@ export function StatementReview({ initialFile, onClose }: { initialFile?: File; 
   );
 }
 
-function StatementRowCard({
-  row,
-  categories,
-  onChange,
-}: {
-  row: StatementDraftRow;
-  categories: string[];
-  onChange: (patch: Partial<StatementDraftRow>) => void;
-}) {
-  const [amtText, setAmtText] = useState(() => senToInput(row.amountSen));
-  const [expanded, setExpanded] = useState(false);
-
+function Note({ icon, children }: { icon?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div data-scan-item className={cx('rounded-2xl bg-muted p-3 transition-opacity', !row.selected && 'opacity-60')}>
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={row.selected}
-          aria-label={`Include ${row.description}`}
-          onClick={() => onChange({ selected: !row.selected })}
-          className={cx(
-            'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors',
-            row.selected ? 'border-accent bg-accent text-accent-ink' : 'border-ink-3/50 bg-surface text-transparent',
-          )}
-        >
-          <Check size={14} strokeWidth={2.5} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setExpanded((e) => !e)}
-          className="min-w-0 flex-1 text-left"
-        >
-          <p className="truncate text-[15px] font-medium text-ink">{row.description}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
-            <span>{formatDate(row.date)}</span>
-            <span>,</span>
-            <span>{row.category}</span>
-            {row.paymentMethod && (
-              <>
-                <span>,</span>
-                <span>{row.paymentMethod}</span>
-              </>
-            )}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            const nextKind = row.kind === 'expense' ? 'income' : 'expense';
-            onChange({
-              kind: nextKind,
-              category: nextKind === 'income' ? 'Transfer' : 'Other',
-            });
-          }}
-          aria-label={row.kind === 'expense' ? 'Expense (tap to switch to Income)' : 'Income (tap to switch to Expense)'}
-          className={cx(
-            'shrink-0 rounded-lg px-2 py-1 text-right text-sm font-semibold active:opacity-70',
-            row.kind === 'income' ? 'bg-ok/15 text-ok' : 'bg-surface text-ink',
-          )}
-        >
-          {row.kind === 'income' ? '+' : '−'}RM {amtText}
-        </button>
-      </div>
-
-      {row.duplicateOf && (
-        <div className="mt-2 flex items-center gap-1.5 pl-8">
-          <Badge tone="warn">Already logged</Badge>
-          <span className="truncate text-xs text-ink-3">
-            Matches “{row.duplicateOf.item}” on {formatDate(row.duplicateOf.date)}
-          </span>
-        </div>
-      )}
-
-      {expanded && (
-        <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
-          <div className="col-span-2">
-            <Input
-              value={row.description}
-              onChange={(e) => onChange({ description: e.target.value })}
-              placeholder="Description"
-              aria-label="Description"
-            />
-          </div>
-          <DateInput value={row.date} clearable={false} onChange={(d) => onChange({ date: d })} aria-label="Date" />
-          <Input
-            type="text"
-            inputMode="decimal"
-            value={amtText}
-            onChange={(e) => {
-              setAmtText(e.target.value);
-              const sen = parseToSen(e.target.value);
-              if (sen != null && sen > 0) onChange({ amountSen: sen });
-            }}
-            onBlur={() => setAmtText((t) => settlePriceText(t))}
-            placeholder="0.00"
-            aria-label="Amount (RM)"
-            className="text-right"
-          />
-          {row.kind === 'expense' ? (
-            <Select value={row.category} onChange={(e) => onChange({ category: e.target.value })} aria-label="Category">
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <Select value={row.category} onChange={(e) => onChange({ category: e.target.value })} aria-label="Income type">
-              {['Salary', 'Bonus', 'Transfer', 'Refund', 'Other'].map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          )}
-          <Input
-            value={row.paymentMethod}
-            onChange={(e) => onChange({ paymentMethod: e.target.value })}
-            placeholder="Payment method"
-            aria-label="Payment method"
-          />
-        </div>
-      )}
-    </div>
+    <li className="flex items-start gap-2">
+      {icon && <span className="mt-px shrink-0">{icon}</span>}
+      <span>{children}</span>
+    </li>
   );
 }

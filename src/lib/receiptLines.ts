@@ -344,13 +344,13 @@ export function findDuplicateReceipt(
   };
   const hits: DuplicateReceipt[] = [];
   for (const r of tables.receipts ?? []) {
-    if (r.date !== q.date || !sameStore(r.store)) continue;
+    if (r.kind === 'statement' || r.date !== q.date || !sameStore(r.store)) continue;
     const sen = toSen(r.total);
     if (Math.abs(sen - q.totalSen) <= 1) hits.push({ date: r.date, store: r.store ?? '', totalSen: sen, receiptId: r.id });
   }
   const groups = new Map<string, DuplicateReceipt>();
   for (const e of tables.expenses ?? []) {
-    if (e.source !== 'receipt' || !Number.isFinite(e.ts)) continue;
+    if ((e.source !== 'receipt' && e.source !== 'statement') || !Number.isFinite(e.ts)) continue;
     const date = dayKey(e.ts, tz);
     if (date !== q.date || !sameStore(e.merchant)) continue;
     const key = e.receiptId || e.id;

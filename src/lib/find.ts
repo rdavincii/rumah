@@ -24,6 +24,7 @@ export const PLACES: Place[] = [
   { to: '/spending', label: 'Money', where: 'Tab', words: 'spending expense budget income bills net csv export' },
   { to: '/spending?add=income', label: 'Add income', where: 'Money', words: 'salary pay' },
   { to: '/spending?add=bill', label: 'Add a bill', where: 'Money', words: 'subscription recurring rent internet electricity' },
+  { to: '/spending/statements', label: 'Bank statements', where: 'Money', words: 'statement pdf csv scan import maybank cimb tng transactions undo' },
   { to: '/me', label: 'Me', where: 'Tab', words: 'habits personal' },
   { to: '/me/habits', label: 'Habits', where: 'Me', words: 'streak routine daily tick water' },
   { to: '/me/workout', label: 'Workout', where: 'Me', words: 'gym exercise training body muscle session' },

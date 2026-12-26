@@ -32,7 +32,7 @@ export function MoneyFab({ className }: { className: string }) {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    openStatement({ file: f });
+    openStatement({ files: [f] });
   };
 
   return (

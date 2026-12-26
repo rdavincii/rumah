@@ -25,6 +25,8 @@ const arrived = <T,>(v: T): T => {
   return v;
 };
 const SpendingPage = lazy(() => chunks.spending().then((m) => arrived({ default: m.SpendingPage })));
+const StatementsPage = lazy(() => chunks.statements().then((m) => ({ default: m.StatementsPage })));
+const StatementPage = lazy(() => chunks.statements().then((m) => ({ default: m.StatementPage })));
 const FoodRoutes = lazy(() => chunks.food().then((m) => arrived({ default: m.FoodRoutes })));
 const MeRoutes = lazy(() => chunks.me().then((m) => arrived({ default: m.MeRoutes })));
 const SettingsPage = lazy(() => chunks.settings().then((m) => arrived({ default: m.SettingsPage })));
@@ -109,6 +111,8 @@ export function App() {
             <Route path="shopping" element={<ShoppingPage />} />
             <Route path="chores" element={<ChoresPage />} />
             <Route path="spending" element={lazyPage(<SpendingPage />)} />
+            <Route path="spending/statements" element={lazyPage(<StatementsPage />)} />
+            <Route path="spending/statements/:id" element={lazyPage(<StatementPage />)} />
             <Route path="money" element={<Navigate to="/spending" replace />} />
             <Route path="food/*" element={lazyPage(<FoodRoutes />)} />
             <Route path="me/*" element={lazyPage(<MeRoutes />)} />

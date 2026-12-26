@@ -12,10 +12,11 @@ export const chunks = {
   scan: () => import('@/components/ScanSheet'),
   receipt: () => import('@/components/receipt/ReceiptReview'),
   statement: () => import('@/components/statement/StatementReview'),
+  statements: () => import('@/pages/money/Statements'),
 };
 
 /** Chunks worth warming up after start, most likely first. Setup and the shortcut page are rare. */
-const WARM: (keyof typeof chunks)[] = ['itemForm', 'food', 'me', 'spending', 'receipt', 'scan', 'settings', 'statement'];
+const WARM: (keyof typeof chunks)[] = ['itemForm', 'food', 'me', 'spending', 'receipt', 'scan', 'settings', 'statement', 'statements'];
 
 let warmed = false;
 /** Load the on-demand parts one at a time while the app is idle. Safe to call more than once. */

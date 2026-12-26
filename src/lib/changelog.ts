@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.57',
+    date: '2026-12-26',
+    items: [
+      'Bank statements now go in the right place: the shop or person has its own field, and the name says what it was for. "ZUS Coffee" is the shop, "Coffee" is the name.',
+      'Every statement you scan is kept in Money, under Bank statements. Open one to see its lines, change them, take one or all of them out of Money again, or add what you left out.',
+      'Scanned statements before this version? Open Bank statements and tap Tidy up. It moves the shops and people to their own field in one go, and you can undo it.',
+      'PDF and CSV statements are read from the text of the bank, not guessed from a picture, so amounts and dates are the ones printed. Rumah checks them against the balance on the statement and tells you if a line does not fit.',
+      'Locked PDFs open too. Type the password from your bank. It is only used on your phone, to open the file.',
+      'Pick several screenshots or PDFs at once. A line that is on two screenshots is counted once, and every PDF becomes a statement of its own.',
+      'Fix a shop once and use it for every line like it. Next time, Rumah remembers.',
+      'Moving money between your own accounts and paying your card are no longer counted as spending. They are not ticked, and you decide.',
+      'You can close a statement halfway. It waits in Money, under To check, with your changes.',
+      'Income has a From field, for the person or company it came from.',
+    ],
+  },
+  {
     version: '1.56',
     date: '2026-12-26',
     items: [

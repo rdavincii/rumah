@@ -56,6 +56,7 @@ import { CategoryPicker } from './CategoryPicker';
 import { entryCatIcon } from './catIcons';
 import { receiptWithPhoto } from '@/lib/receiptPhotos';
 import { ReceiptPhotoRow } from './ReceiptPhotoRow';
+import { StatementLineRow } from './StatementLineRow';
 import { AccountChips, PAY_ICONS, PaymentChips, paymentList } from './EntryChips';
 import { ArrangeSheet } from '@/components/Arrange';
 import { useListOrder } from '@/lib/order';
@@ -125,7 +126,7 @@ export function MoneyEntrySheet({
     return item && item !== expense?.category ? item : '';
   });
   const [location, setLocation] = useState(init.location ?? '');
-  const [merchant, setMerchant] = useState(expense?.merchant ?? bill?.merchant ?? '');
+  const [merchant, setMerchant] = useState(expense?.merchant ?? income?.from ?? bill?.merchant ?? '');
   const [scope, setScope] = useState<SpendScope>(init.scope ?? (bill ? 'household' : 'personal'));
   // Bill-only fields.
   const [billName, setBillName] = useState(bill?.name ?? '');
@@ -271,6 +272,7 @@ export function MoneyEntrySheet({
         id: income?.id ?? newId(),
         ts,
         source: incomeCat.trim() || 'Other',
+        from: merchant.trim(),
         amountSen: sen,
         paymentMethod: payment.trim(),
         account: account.trim(),
@@ -448,6 +450,7 @@ export function MoneyEntrySheet({
       </div>
 
       {kind === 'expense' && receiptWithPhoto(tables.receipts, expense?.receiptId) && <ReceiptPhotoRow receiptId={expense!.receiptId!} />}
+      {kind !== 'bill' && <StatementLineRow row={expense ?? income} onOpen={onClose} />}
       {kind === 'expense' && receiptLines.length > 0 && (
         <ReceiptLinesCard expense={{ amountSen: sen }} lines={receiptLines} onAdjust={addAdjustment} onOpen={onClose} />
       )}
@@ -593,7 +596,8 @@ export function MoneyEntrySheet({
           <>
             <div className={cx(rowCls)}>
               <CalendarDays size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-              <span className="flex-1 text-base text-ink-2">When</span>
+              {/* On another day the "Today" shortcut needs the room (a phone would cut the time off). */}
+              <span className={cx('flex-1 text-base text-ink-2', date !== today && 'max-sm:sr-only')}>When</span>
               <DateTimeInput
                 variant="pill"
                 mode="datetime"
@@ -619,12 +623,18 @@ export function MoneyEntrySheet({
                 {locating ? <DotSpinner size={16} /> : <LocateFixed size={16} />}
               </button>
             </div>
-            {kind === 'expense' && (
-              <label className={cx(rowCls)}>
-                <Store size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
-                <input value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="Shop" aria-label="Shop" autoComplete="off" list="money-entry-stores" className={fieldCls} />
-              </label>
-            )}
+            <label className={cx(rowCls)}>
+              <Store size={19} className="shrink-0 text-ink-3" aria-hidden="true" />
+              <input
+                value={merchant}
+                onChange={(e) => setMerchant(e.target.value)}
+                placeholder={kind === 'income' ? 'From (company or person)' : 'Shop or person'}
+                aria-label={kind === 'income' ? 'From' : 'Shop or person'}
+                autoComplete="off"
+                list="money-entry-stores"
+                className={fieldCls}
+              />
+            </label>
           </>
         )}
         <div className={rowCls}>

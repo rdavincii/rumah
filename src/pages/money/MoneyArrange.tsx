@@ -5,7 +5,7 @@ import { Card } from '@/components/ui';
 import { useExpenseCategories } from '@/lib/categoryOrder';
 import { toggleHidden, type SectionLayout } from '@/lib/order';
 
-export const MONEY_SECTIONS = ['chart', 'breakdown', 'budgets', 'summary', 'bills', 'week', 'allspends', 'compare', 'payment', 'biggest', 'topitems', 'wasted', 'receipts'] as const;
+export const MONEY_SECTIONS = ['chart', 'breakdown', 'budgets', 'summary', 'bills', 'week', 'allspends', 'compare', 'payment', 'biggest', 'topitems', 'wasted', 'receipts', 'statements'] as const;
 export type MoneySection = (typeof MONEY_SECTIONS)[number];
 
 const LABELS: Record<MoneySection, string> = {
@@ -22,6 +22,7 @@ const LABELS: Record<MoneySection, string> = {
   allspends: 'All spends',
   wasted: 'Wasted',
   receipts: 'Receipts',
+  statements: 'Bank statements',
 };
 
 export function MoneyArrangeSheet({

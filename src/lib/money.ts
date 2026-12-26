@@ -30,7 +30,10 @@ export interface Income {
   id: string;
   /** Epoch ms. */
   ts: number;
+  /** The kind of income, e.g. "Salary". */
   source: string;
+  /** Who paid it: a person or a company. */
+  from?: string;
   amountSen: number;
   paymentMethod?: string;
   /** Which account it was paid into, e.g. "Maybank". */
@@ -39,6 +42,10 @@ export interface Income {
   scope: SpendScope;
   memberId?: string;
   notes?: string;
+  /** Set when it came from a scanned bank statement (lib/statement.ts). */
+  statementId?: string;
+  /** The bank's own words for it. */
+  printed?: string;
 }
 
 export const BILL_FREQUENCIES: { value: BillFrequency; label: string }[] = [
@@ -60,7 +67,7 @@ export const PAYMENT_METHODS = [
   'Online banking',
 ] as const;
 
-export const INCOME_SOURCES = ['Salary', 'Bonus', 'Side income', 'Allowance', 'Refund', 'Gift', 'Investment', 'Other'] as const;
+export const INCOME_SOURCES = ['Salary', 'Bonus', 'Side income', 'Allowance', 'Refund', 'Gift', 'Investment', 'Transfer', 'Other'] as const;
 
 /** Merge preset payment methods with ones already used, most used first after presets. */
 export function paymentMethodOptions(used: (string | undefined)[]): string[] {

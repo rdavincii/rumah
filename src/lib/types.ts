@@ -2,6 +2,7 @@
 // (see apps-script/Code.gs). All dates are ISO strings.
 import type { Budget, Expense, FoodProfile, FoodRow, Meal, WeightRow } from './food/types';
 import type { Bill, Income } from './money';
+import type { PackedRows } from './statement';
 import type {
   Achievement,
   DailyCheckin,
@@ -166,6 +167,20 @@ export interface Receipt {
   storeRead?: string;
   /** Its photo, private in the Drive photo folder. Opened with api.sharedPhoto(receipt id). */
   fileId?: string;
+  /** "statement": a scanned bank statement, not a receipt. The fields below are only used by those (lib/statement.ts). */
+  kind?: 'statement';
+  /** When it was read (ms). */
+  ts?: number;
+  bank?: string;
+  /** The name of the file it came from. */
+  file?: string;
+  /** First and last day on it. */
+  from?: string;
+  to?: string;
+  /** "new" until it was checked. */
+  state?: 'new' | 'done';
+  /** Its lines that are not in Money. */
+  rows?: PackedRows;
 }
 
 /** A photo sent with the iPhone Shortcut that still has to be checked. Written by Code.gs, removed when it is saved. */
@@ -326,7 +341,7 @@ export const NUMERIC_FIELDS: Partial<Record<TableName, string[]>> = {
   items: ['qty', 'lowThreshold', 'useStep', 'lifetimeDays', 'bufferDays', 'defaultPrice', 'paoMonths', 'usesPerUnit', 'unitKcal', 'unitProteinG', 'unitCarbsG', 'unitFatG', 'packG', 'servingG', 'usesPerPack', 'packPercent'],
   events: ['qty'],
   purchases: ['qty', 'unitPrice', 'total'],
-  receipts: ['total', 'itemCount'],
+  receipts: ['total', 'itemCount', 'ts'],
   shopping: ['qty'],
   chores: ['frequencyDays'],
   expenses: ['ts', 'amountSen'],
@@ -368,6 +383,7 @@ export const BOOLEAN_FIELDS: Partial<Record<TableName, string[]>> = {
 export const JSON_FIELDS: Partial<Record<TableName, string[]>> = {
   items: ['receiptNames'],
   expenses: ['lines'],
+  receipts: ['rows'],
   foods: ['aliases', 'ingredients'],
   meals: ['components'],
   foodProfiles: ['moneyPrefs'],

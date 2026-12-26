@@ -61,7 +61,7 @@ export function TransactionsSheet(p: TxSheetProps) {
     return p.incomes
       .map((i) => ({ i, day: incomeDay(i, TZ) }))
       .filter(({ i, day }) => day.startsWith(p.month) && inView(i, view, p.memberId))
-      .filter(({ i }) => !q || `${i.source} ${i.notes ?? ''} ${i.paymentMethod ?? ''} ${i.account ?? ''} ${i.location ?? ''}`.toLowerCase().includes(q))
+      .filter(({ i }) => !q || `${i.source} ${i.from ?? ''} ${i.notes ?? ''} ${i.paymentMethod ?? ''} ${i.account ?? ''} ${i.location ?? ''}`.toLowerCase().includes(q))
       .sort((a, b) => b.i.ts - a.i.ts);
   }, [p.incomes, p.month, view, p.memberId, query]);
   const incomeTotal = monthIncomes.reduce((s, x) => s + (Number(x.i.amountSen) || 0), 0);

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useMe } from '@/app/state';
 import { useSheets } from '@/app/sheets';
+import { STATEMENT_FILES } from '@/lib/statementFiles';
 import { createOpener } from '@/lib/opener';
 import { useSettings } from '@/lib/me/data';
 import { setFabPhoto } from '@/pages/food/fabPhoto';
@@ -64,10 +65,11 @@ function AddBody({ onTodo }: { onTodo: (kind: 'plan' | 'chore') => void }) {
     add.close();
     f();
   };
-  const picked = (e: React.ChangeEvent<HTMLInputElement>, use: (f: File) => void) => {
-    const f = e.target.files?.[0];
+  const picked = (e: React.ChangeEvent<HTMLInputElement>, use: (f: File, all: File[]) => void) => {
+    const all = [...(e.target.files ?? [])];
     e.target.value = '';
-    if (f) run(() => use(f));
+    const f = all[0];
+    if (f) run(() => use(f, all));
   };
 
   const WAYS: Record<More, { label: string; icon: LucideIcon; run: () => void }[]> = {
@@ -87,7 +89,7 @@ function AddBody({ onTodo }: { onTodo: (kind: 'plan' | 'chore') => void }) {
     ],
     money: [
       { label: 'Receipt from gallery', icon: ImagePlus, run: () => receiptPhoto.current?.click() },
-      { label: 'Statement or PDF', icon: FileText, run: () => statement.current?.click() },
+      { label: 'Bank statement', icon: FileText, run: () => statement.current?.click() },
       { label: 'Income', icon: HandCoins, run: () => go('/spending?add=income') },
       { label: 'Bill', icon: ReceiptText, run: () => go('/spending?add=bill') },
     ],
@@ -146,7 +148,7 @@ function AddBody({ onTodo }: { onTodo: (kind: 'plan' | 'chore') => void }) {
       </div>
       <input ref={mealPhoto} type="file" accept="image/*" hidden onChange={(e) => picked(e, (f) => { setFabPhoto(f); navigate(`/food?add=photo&t=${Date.now()}`); })} />
       <input ref={receiptPhoto} type="file" accept="image/*" hidden onChange={(e) => picked(e, (f) => openReceipt({ file: f, from: 'money' }))} />
-      <input ref={statement} type="file" accept="application/pdf,.pdf,.csv,text/csv,image/*" hidden onChange={(e) => picked(e, (f) => openStatement({ file: f }))} />
+      <input ref={statement} type="file" accept={STATEMENT_FILES} multiple hidden onChange={(e) => picked(e, (_f, files) => openStatement({ files }))} />
     </div>
   );
 }

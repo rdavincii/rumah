@@ -4,7 +4,7 @@
 - **Local Repo Path:** `C:\dev\rumah`
 - **GitHub Repository:** `https://github.com/rdavincii/rumah.git` (branch: `main`)
 - **Live Production URL:** `https://rdavincii.github.io/rumah/` (deployed automatically via GitHub Actions on push to `main`)
-- **Current Version:** **v1.56** (section 11; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
+- **Current Version:** **v1.57** (section 12; version convention is `1.<commit-count>`, tracked in `src/lib/changelog.ts`)
 - **Knowledge Graph:** `C:\dev\rumah\graphify-out\graph.json` & `GRAPH_REPORT.md` (run `graphify update .` after modifying code files)
 - **Important Constraint:** Do **not** touch `d:\Google Drive\...\Daywell` or `Daymark` repos; all active work is in `C:\dev\rumah`.
 
@@ -29,7 +29,7 @@ git add -A
 git commit -m "v1.XX: <summary>"
 git push origin main
 ```
-*(All 91 test files / 1,097 unit tests currently pass.)*
+*(All 93 test files / 1,146 unit tests currently pass.)*
 
 ---
 
@@ -90,9 +90,8 @@ Rumah unifies household inventory, food & nutrition logging, personal habits/ski
      - Uses `HoldMenuFab` (`Scan camera`, `Scan gallery`, `Statement / PDF`, `Add manually`).
      - `Scan gallery` and `Statement / PDF` open the native file picker in one tap and start reading immediately.
    - **Bank Statement & Transaction Scanner (`src/components/statement/StatementReview.tsx`, `src/lib/statement.ts`):**
-     - Accepts PDF bank statements, screenshots, or CSV files.
-     - Parses trailing minus (`130.45-`, `-130.45`, `DR`) as **Expense** and trailing plus (`20.00+`, `+20.00`, `CR`) as **Income**.
-     - Automatically flags & unticks rows that match existing logged expenses/incomes (`findStatementDuplicate`) so nothing is duplicated.
+     - See section 12. Reads PDFs and CSVs from their own text on the device; the AI only names shops and picks categories.
+     - Every statement is kept under Money, Bank statements (`/#/spending/statements`), where its lines can be edited, taken out of Money, put in, or the statement deleted.
 
 ---
 
@@ -234,10 +233,33 @@ No change to `Code.gs`: everything goes through its existing `ai`, `parseReceipt
 ### Sheets
 - **`Sheet` is drawn in `document.body`** (`createPortal`). Drawn in place, one opened from the page header sat in the header's layer, so the tab bar covered its foot: that hid Settings on iPhone. Inside a native `<dialog>` (My day) `SheetHost` names that dialog instead.
 
-- **Known gaps in statements (Add, Statement or PDF), not fixed:** CSV amounts without thousands commas can be misread, one amount column for money in and out counts income as spending, dates like "01 Dec 2026" are skipped, long PDFs can come back empty, locked PDFs do not open.
+- **Statements:** the gaps listed here before (CSV amounts, one amount column, dates in words, long and locked PDFs) are fixed in v1.57, section 12.
 
 ## 11. v1.56 (26 Dec 2026): the wax seal logo
 - **Source:** `scripts/logo-seal.png` (662 px, cut out from the user's own picture). `npm run icons` (`scripts/make-icons.py`, needs Python with Pillow) makes every icon in `public/` from it.
 - **Icons:** `icon-192` / `icon-512` and `favicon.png` are see-through; `apple-touch-icon` (seal at 90%) and `icon-maskable-512` (78%, Android's safe circle) stand on `#0a0a0b`. The two 512 px ones are not precached: only the system asks for them, at install.
 - **In the app:** `src/components/Logo.tsx` (uses `icon-192.png`) in the laptop menu, setup, the Who's using Rumah screen and at the foot of Settings.
 - **iPhone:** the Home Screen picture is fixed when the app is added. Adding it again makes a second app with its own storage, so connect that one before removing the old one; removing it erases what was not synced.
+
+## 12. v1.57 (26 Dec 2026): bank statements, read properly and kept
+### Reading (all on the device, no AI needed for amounts)
+- **`src/lib/pdfText.ts`** opens a PDF with `pdfjs-dist` (Apache-2.0, legacy build, loaded only when a PDF is picked; engine and worker, about 1.7 MB, are precached so it works offline). Locked PDFs ask for the password (`LockedPdfError`); it is never stored or sent.
+- **`src/lib/statementText.ts`** turns positioned words into transactions: columns by their heading (Malay or English), dates in any usual form, the wording on the lines below, repeated page feet dropped. `proveRows` walks the running balance: it settles the direction where the bank prints none and marks lines that do not fit (`off`).
+- **`src/lib/statementNames.ts`** `describe()` splits the bank's wording into `who` (shop, company or person), `what` (what it was for), category, how it was paid, and `own` (moving your own money or paying a card).
+- **`src/lib/statementRead.ts`** joins it up. The AI gets only the wording of new names (long numbers blanked, 40 at a time) and may improve who, what and category; a name that is not printed on the line is refused. It reads amounts itself only for screenshots, scanned PDFs and layouts the reader does not understand. Without AI the phone's own names are used.
+- **Several files:** `splitFiles`. Every PDF or CSV is a statement of its own; screenshots are pages of one, and overlapping lines are counted once.
+- **Learning:** `statementMemory` takes who, what and category from what is in Money already, by the bank's wording (`printed`).
+
+### Where it is kept (`src/lib/statement.ts`)
+- A statement is a row in the `receipts` table with `kind: 'statement'`, `state: 'new' | 'done'` and `rows` (lines **not** in Money, packed to fit one cell, at most 800). Lines in Money are ordinary expenses and incomes with `statementId` and `printed`. **No change to `Code.gs`:** it adds new columns by itself. Code that lists receipts must skip `kind: 'statement'` (`isStatement`).
+- Expense: `merchant` = who, `item` = what. Income: `from` = who (new field), `source` = kind of income, `notes` = what for.
+- Stored as soon as it is read, so closing the sheet or the app loses nothing. Scanning the same one again replaces an unchecked one; with nothing new to add it is not kept.
+- `takeOutOps`, `putInOps`, `deleteStatementOps` (Money entries stay), `tidyOldOps` (moves the names from imports before v1.57 and groups them as "Earlier scans").
+
+### Screens
+- `src/pages/money/Statements.tsx` (list and one statement), `src/components/statement/StatementReview.tsx` and `RowCard.tsx` (checking), `StatementLink.tsx`, `StatementLineRow.tsx` (in the spend editor, back to its statement). Unchecked ones are on Money under To check.
+- `Sheet` has `closeLabel` ("Later" where closing keeps the work).
+
+### Tested, and not
+- Seven made-up PDFs in `tests/fixtures/statements` (Maybank short, long and locked, CIMB, Public Bank, a card, Touch 'n Go; every name in them is invented) and a round trip through the real `Code.gs`. The locked one opens with `01JAN1990`.
+- **Not tested:** real statements from a bank, a real iPhone, and the real AI. If a bank's layout is misread, add a made-up PDF with the same layout as a fixture first.

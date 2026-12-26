@@ -3,26 +3,13 @@ import { SwipeActions } from '@/components/SwipeActions';
 import { Badge, cx } from '@/components/ui';
 import { formatDate } from '@/lib/dates';
 import { formatSen } from '@/lib/price';
+import { nameCase, titleCaseWords } from '@/lib/titleCase';
 import type { Income } from '@/lib/money';
 import type { Entry } from './model';
 import { useCatIcon } from './catIcons';
 import type { EntryKind } from '@/lib/moneyForm';
 
-const ACRONYMS = new Set(['QR', 'TNG', 'FPX', 'SST', 'ATOME', 'ATM', 'RM', 'MYR', 'KL', 'PJ', 'SS2', 'BNPL', 'COD', 'E-WALLET']);
-
-/** Capitalise each word (Title Case) while keeping known payment/tax acronyms uppercase. */
-export function titleCaseWords(text: string): string {
-  return text
-    .trim()
-    .split(/\s+/)
-    .map((word) => {
-      const bare = word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
-      if (!bare) return word;
-      if (ACRONYMS.has(bare.toUpperCase())) return word.toUpperCase();
-      return word.toLowerCase().replace(/(^|[-/(&])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
-    })
-    .join(' ');
-}
+export { titleCaseWords };
 
 /** An amount at the end of a row. Figures line up on the right. */
 export function AccountingRM({
@@ -67,7 +54,8 @@ export const EntryRow = memo(function EntryRow({
 }) {
   const shop = [e.store || (e.kind === 'purchase' ? 'Groceries' : null), e.location].filter(Boolean).join(', ');
   const payment = [e.paymentMethod, e.account].filter(Boolean).join(' ');
-  const meta = [showDate ? formatDate(e.day) : null, payment ? titleCaseWords(payment) : null, shop ? titleCaseWords(shop) : null]
+  // Where or who first: on a phone the end of the line is cut off.
+  const meta = [showDate ? formatDate(e.day) : null, shop ? nameCase(shop) : null, payment ? titleCaseWords(payment) : null]
     .filter(Boolean)
     .join(', ');
   return (
@@ -99,6 +87,7 @@ export const IncomeRow = memo(function IncomeRow({
   const payment = [i.paymentMethod, i.account].filter(Boolean).join(' ');
   const meta = [
     day ? formatDate(day) : null,
+    i.from ? nameCase(i.from) : null,
     payment ? titleCaseWords(payment) : null,
     i.location ? titleCaseWords(i.location) : null,
     i.scope === 'household' ? 'Household' : null,

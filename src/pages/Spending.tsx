@@ -1,9 +1,10 @@
 // Money tab: household grocery spending (receipts / Bought) plus everyone's logged expenses, income and bills.
 // Household = purchases + household expenses. Mine = my personal expenses. Both = all of that.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { CreditCard, Download, Receipt, Wallet } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronRight, CreditCard, Download, Receipt, Wallet } from 'lucide-react';
 import { useApp, useMe } from '@/app/state';
+import { useStatements } from '@/components/statement/tools';
 import { ArrangeFooter, PageHeader } from '@/components/Layout';
 import { Fold } from '@/components/Fold';
 import { commitWithUndo } from '@/components/toast';
@@ -15,6 +16,7 @@ import { budgetProgress } from '@/lib/food/stats';
 import { dayKey } from '@/lib/food/time';
 import type { Budget } from '@/lib/food/types';
 import { monthNet, type Bill, type Income, type TxFilter } from '@/lib/money';
+import { oldImports } from '@/lib/statement';
 import type { Op } from '@/lib/types';
 import { useWide } from '@/lib/useMedia';
 import { BillsSection } from './money/Bills';
@@ -32,9 +34,9 @@ import { MONEY_SECTIONS, MoneyArrangeSheet, type MoneySection } from './money/Mo
 import { useSectionLayout } from '@/lib/order';
 
 /** Sections that wait as one line and open in place. */
-const FOLDED = new Set<MoneySection>(['compare', 'payment', 'biggest', 'topitems', 'wasted', 'receipts']);
+const FOLDED = new Set<MoneySection>(['compare', 'payment', 'biggest', 'topitems', 'wasted', 'receipts', 'statements']);
 /** On a laptop: where the money went on the left, what is planned on the right. */
-const RIGHT = new Set<MoneySection>(['budgets', 'summary', 'bills', 'week', 'wasted', 'receipts']);
+const RIGHT = new Set<MoneySection>(['budgets', 'summary', 'bills', 'week', 'wasted', 'receipts', 'statements']);
 
 /** What an entry counts under in the breakdown. */
 const partKey = (e: Entry, by: BreakdownBy) => (by === 'category' ? e.catKey : e.store || (e.kind === 'purchase' ? 'Unknown shop' : 'No shop'));
@@ -156,8 +158,13 @@ export function SpendingPage() {
     }
     return { value, list };
   }, [tables.events, tables.items, selected]);
+  const statements = useStatements(memberId);
+  const untidy = useMemo(() => {
+    const old = oldImports(tables, memberId);
+    return old.spends.length + old.incomes.length;
+  }, [tables, memberId]);
   const receipts = useMemo(
-    () => tables.receipts.filter((r) => r.date.startsWith(selected)).sort((a, b) => b.date.localeCompare(a.date)),
+    () => tables.receipts.filter((r) => r.kind !== 'statement' && r.date.startsWith(selected)).sort((a, b) => b.date.localeCompare(a.date)),
     [tables.receipts, selected],
   );
 
@@ -222,7 +229,7 @@ export function SpendingPage() {
     }));
     for (const i of incomes) {
       if (!inView(i, view, memberId) || !incomeDay(i, TZ).startsWith(selected)) continue;
-      rows.push({ type: 'income', ts: Number(i.ts) || 0, item: i.source, category: 'Income', paymentMethod: i.paymentMethod, scope: i.scope, account: i.account, location: i.location, sen: Number(i.amountSen) || 0 });
+      rows.push({ type: 'income', ts: Number(i.ts) || 0, item: i.source, category: 'Income', merchant: i.from, paymentMethod: i.paymentMethod, scope: i.scope, account: i.account, location: i.location, sen: Number(i.amountSen) || 0 });
     }
     const blob = new Blob([moneyCSV(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -425,6 +432,13 @@ export function SpendingPage() {
           ))}
         </ul>
       </Fold>
+    ),
+    statements: (
+      <Link to="/spending/statements" className="panel press-dim flex min-h-14 items-center gap-3 px-4">
+        <span className="shrink-0 text-[17px] font-semibold">Bank statements</span>
+        <span className="min-w-0 flex-1 truncate text-right text-[15px] text-ink-3">{untidy ? `${untidy} to tidy up` : statements.length ? `${statements.length} scanned` : 'Scan a PDF'}</span>
+        <ChevronRight size={18} className="shrink-0 text-ink-3" aria-hidden="true" />
+      </Link>
     ),
   };
   const wide = useWide();

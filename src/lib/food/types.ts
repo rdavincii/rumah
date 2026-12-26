@@ -22,7 +22,7 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 export const MEAL_TYPES: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
-export type InputSource = 'manual' | 'text' | 'voice' | 'image' | 'receipt' | 'inventory' | 'import' | 'shortcut';
+export type InputSource = 'manual' | 'text' | 'voice' | 'image' | 'receipt' | 'inventory' | 'import' | 'shortcut' | 'statement';
 export type Portion = 'small' | 'regular' | 'large';
 export type Confidence = 'high' | 'medium' | 'low' | 'none';
 export type WeightGoal = 'lose' | 'maintain' | 'gain';
@@ -57,6 +57,10 @@ export interface Expense {
   location?: string;
   /** A scanned receipt saved as one spend: what was on it, line by line (net of discounts). */
   lines?: ExpenseLine[];
+  /** Set when it came from a scanned bank statement (lib/statement.ts). */
+  statementId?: string;
+  /** The bank's own words for it, so the next statement with the same words is right straight away. */
+  printed?: string;
 }
 
 /** One line of a receipt spend. Lines add up to the spend's amountSen (tax and rounding go in an 'other' line). */
